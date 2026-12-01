@@ -107,7 +107,7 @@ export default async function AnalyticsPage() {
           {
             label: "Attrition, last 12 months",
             value: `${avgHeadcount ? Math.round((exitsLastYear / avgHeadcount) * 1000) / 10 : 0}%`,
-            sub: `${exitsLastYear} exits`,
+            sub: `${exitsLastYear} ${exitsLastYear === 1 ? "exit" : "exits"}`,
           },
           { label: "Average tenure", value: `${avgTenure.toFixed(1)} yrs`, sub: "current employees" },
           { label: "Monthly CTC", value: `₹${formatCompact(monthlyCost)}`, sub: "including employer PF" },

@@ -47,12 +47,13 @@ function ChartPanel({ title, data, unit = "", children }: { title: string; data:
   );
 }
 
-/** Round a maximum up to a tidy axis top (1, 2, 5 × 10ⁿ). */
-function niceMax(v: number) {
+/** A tidy tick step (1, 2, 5 × 10ⁿ) giving about four intervals up to `v`. */
+function niceStep(v: number) {
   if (v <= 0) return 1;
-  const p = 10 ** Math.floor(Math.log10(v));
-  const n = v / p;
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  const raw = v / 4;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / p;
+  return Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p);
 }
 
 function Readout({ left, top, label, value }: { left: string; top: string; label: string; value: string }) {
@@ -90,13 +91,14 @@ function ColumnChart({
   format?: (v: number) => string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const top = max ?? niceMax(Math.max(...data.map((d) => d.value)));
+  const stepV = max ? max / 4 : niceStep(Math.max(...data.map((d) => d.value)));
+  const top = max ?? stepV * Math.max(1, Math.ceil(Math.max(...data.map((d) => d.value)) / stepV));
   const iw = W - PAD.left - PAD.right;
   const ih = H - PAD.top - PAD.bottom;
   const step = iw / Math.max(1, data.length);
   const x = (i: number) => PAD.left + step * i + step / 2;
   const y = (v: number) => PAD.top + ih - (v / top) * ih;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(top * f));
+  const ticks = Array.from({ length: Math.round(top / stepV) + 1 }, (_, i) => i * stepV);
   const line = data.map((d, i) => `${i ? "L" : "M"}${x(i)},${y(d.value)}`).join(" ");
   const area = `${line} L${x(data.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
   const gid = `g-${color.replace(/[^a-z]/g, "")}`;
@@ -111,20 +113,8 @@ function ColumnChart({
           </linearGradient>
         </defs>
         {ticks.map((t) => (
-          <g key={t}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
-            <text x={PAD.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--ink-3)">
-              {format(t)}
-            </text>
-          </g>
+          <line key={t} x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
         ))}
-        {data.map((d, i) =>
-          i % tickEvery === 0 ? (
-            <text key={d.label} x={x(i)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
-              {d.label}
-            </text>
-          ) : null,
-        )}
         {kind === "area" ? (
           <>
             <path d={area} fill={`url(#${gid})`} />
@@ -155,6 +145,27 @@ function ColumnChart({
           <rect key={d.label} x={PAD.left + step * i} y={PAD.top} width={step} height={ih} fill="transparent" onMouseEnter={() => setHover(i)} />
         ))}
       </svg>
+      {/* Axis labels as HTML so the stretched SVG doesn't distort the text. */}
+      {ticks.map((t) => (
+        <span
+          key={t}
+          className="text-ink-3 tabular pointer-events-none absolute -translate-y-1/2 pr-1.5 text-right text-[11px]"
+          style={{ top: `${(y(t) / H) * 100}%`, left: 0, width: `${(PAD.left / W) * 100}%` }}
+        >
+          {format(t)}
+        </span>
+      ))}
+      {data.map((d, i) =>
+        i % tickEvery === 0 ? (
+          <span
+            key={d.label}
+            className="text-ink-3 pointer-events-none absolute bottom-0 -translate-x-1/2 text-[11px] whitespace-nowrap"
+            style={{ left: `${(x(i) / W) * 100}%` }}
+          >
+            {d.label}
+          </span>
+        ) : null,
+      )}
       {hover !== null ? (
         <Readout
           left={`${(x(hover) / W) * 100}%`}
