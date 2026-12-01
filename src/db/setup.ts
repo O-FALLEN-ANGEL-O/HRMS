@@ -20,6 +20,16 @@ export function ensureDatabase(db: D1Database): Promise<void> {
 }
 
 async function setup(db: D1Database) {
+  // Fast path, taken by every new Worker instance once the database is set up:
+  // one read, no writes. The slow path below only runs on a fresh database or after a schema change.
+  try {
+    const { results } = await db.prepare(`SELECT name FROM "${TABLE}"`).all<{ name: string }>();
+    const done = new Set(results.map((r) => r.name));
+    if (done.has("demo-seed") && MIGRATIONS.every((m) => done.has(m.name))) return;
+  } catch {
+    // Table doesn't exist yet: fall through and create it.
+  }
+
   await db.exec(
     `CREATE TABLE IF NOT EXISTS "${TABLE}"(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);`,
   );

@@ -35,6 +35,11 @@
 		// 02:00 IST every day: reset the demo data.
 		"crons": ["30 20 * * *"]
 	},
+	// Run the Worker next to the D1 database rather than next to the visitor: each page makes
+	// several database queries, and those hops dominate response time otherwise.
+	"placement": {
+		"mode": "smart"
+	},
 	"observability": {
 		"enabled": true
 	}

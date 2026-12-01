@@ -118,13 +118,13 @@ async function fortnight(user: CurrentUser, today: string, holidayDates: string[
   return { scope, bars, head, avg, max: scope === "me" ? Math.max(10, ...bars.map((b) => b.value)) : Math.max(head, 1) };
 }
 
-async function roleKpis(user: CurrentUser, today: string, trend: Awaited<ReturnType<typeof fortnight>>): Promise<Kpi[]> {
+async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaited<ReturnType<typeof fortnight>>>): Promise<Kpi[]> {
+  // The trend comes in as a promise so its queries run alongside these instead of before them.
   const db = await getDb();
   const month = today.slice(0, 7);
-  const presentSeries = trend.bars.filter((b) => !b.muted).map((b) => b.value);
 
   if (isPeopleTeam(user)) {
-    const [headcount, present, onLeave, openTickets, joining, run, enps] = await Promise.all([
+    const [headcount, present, onLeave, openTickets, joining, run, enps, trend] = await Promise.all([
       db.$count(employees, ne(employees.status, "exited")),
       db.$count(attendance, eq(attendance.date, today)),
       db.$count(leaveRequests, and(eq(leaveRequests.status, "approved"), lte(leaveRequests.startDate, today), gte(leaveRequests.endDate, today))),
@@ -132,7 +132,9 @@ async function roleKpis(user: CurrentUser, today: string, trend: Awaited<ReturnT
       db.$count(employees, inArray(employees.status, ["onboarding", "offboarding"])),
       db.query.payrollRuns.findFirst({ where: eq(payrollRuns.month, month) }),
       db.select({ s: surveyResponses.score }).from(surveyResponses).where(eq(surveyResponses.surveyId, "srv_enps")),
+      trendP,
     ]);
+    const presentSeries = trend.bars.filter((b) => !b.muted).map((b) => b.value);
     const prom = enps.filter((r) => r.s >= 9).length;
     const det = enps.filter((r) => r.s <= 6).length;
     const enpsScore = enps.length ? Math.round(((prom - det) / enps.length) * 100) : null;
@@ -170,7 +172,7 @@ async function roleKpis(user: CurrentUser, today: string, trend: Awaited<ReturnT
   }
 
   if (user.role === "recruiter") {
-    const [open, active, fresh, offers, recent] = await Promise.all([
+    const [open, active, fresh, offers, recent, trend] = await Promise.all([
       db.$count(jobs, eq(jobs.status, "open")),
       db.$count(candidates, inArray(candidates.stage, ["screening", "interview", "offer"])),
       db.$count(candidates, eq(candidates.stage, "applied")),
@@ -179,7 +181,9 @@ async function roleKpis(user: CurrentUser, today: string, trend: Awaited<ReturnT
         .select({ at: candidates.createdAt })
         .from(candidates)
         .where(gte(candidates.createdAt, addDays(today, -14))),
+      trendP,
     ]);
+    const presentSeries = trend.bars.filter((b) => !b.muted).map((b) => b.value);
     const perDay = lastWorkdays(today, 10).map((d) => recent.filter((r) => r.at.slice(0, 10) === d).length);
     return [
       { label: "New applicants", value: fresh, sub: "waiting to be screened", href: "/recruitment", series: perDay, tone: "marigold", icon: <Inbox /> },
@@ -197,7 +201,7 @@ async function roleKpis(user: CurrentUser, today: string, trend: Awaited<ReturnT
     ];
   }
 
-  const [balances, lastSlip] = await Promise.all([
+  const [balances, lastSlip, trend] = await Promise.all([
     leaveBalances(user.id, today.slice(0, 4)),
     db
       .select({ net: payslips.net, month: payrollRuns.month })
@@ -206,7 +210,9 @@ async function roleKpis(user: CurrentUser, today: string, trend: Awaited<ReturnT
       .where(and(eq(payslips.employeeId, user.id), eq(payrollRuns.status, "finalized")))
       .orderBy(desc(payrollRuns.month))
       .limit(1),
+    trendP,
   ]);
+  const presentSeries = trend.bars.filter((b) => !b.muted).map((b) => b.value);
   const kpis: Kpi[] = [];
   if (user.reportCount > 0) {
     const todayBar = trend.bars.find((b) => b.today);
@@ -281,7 +287,21 @@ export default async function HomePage() {
   const today = todayIST();
   const weekAhead = addDays(today, 14);
 
-  const [todayRow, approvals, myPending, hol, upcomingLeave, people, pinned, recentKudos, goals, myTasks, holidayRows] = await Promise.all([
+  // Everything below runs concurrently: one database round trip's worth of waiting, not three.
+  const trendP = db
+    .select({ date: holidays.date })
+    .from(holidays)
+    .where(and(eq(holidays.optional, false), gte(holidays.date, addDays(today, -21)), lte(holidays.date, today)))
+    .then((rows) =>
+      fortnight(
+        user,
+        today,
+        rows.map((h) => h.date),
+      ),
+    );
+  const kpisP = roleKpis(user, today, trendP);
+
+  const [todayRow, approvals, myPending, hol, upcomingLeave, people, pinned, recentKudos, goals, myTasks, trend, kpis] = await Promise.all([
     db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, user.id), eq(attendance.date, today)) }),
     pendingApprovals(user),
     db
@@ -344,18 +364,9 @@ export default async function HomePage() {
       )
       .orderBy(lifecycleTasks.dueOn)
       .limit(5),
-    db
-      .select({ date: holidays.date })
-      .from(holidays)
-      .where(and(eq(holidays.optional, false), gte(holidays.date, addDays(today, -21)), lte(holidays.date, today))),
+    trendP,
+    kpisP,
   ]);
-
-  const trend = await fortnight(
-    user,
-    today,
-    holidayRows.map((h) => h.date),
-  );
-  const kpis = await roleKpis(user, today, trend);
 
   const onLeaveToday = upcomingLeave.find((l) => l.r.employeeId === user.id && l.r.startDate <= today && l.r.endDate >= today);
   const holidayToday = hol.find((h) => h.date === today && !h.optional);

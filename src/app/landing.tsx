@@ -1,11 +1,10 @@
 "use client";
 
-import { motion } from "motion/react";
 import { useState } from "react";
 import { ChevronDown, LogIn } from "lucide-react";
 import { signInAs } from "./actions/auth";
 import { ShiftDial, useIstClock } from "@/components/shift-dial";
-import { Avatar, Button, SubmitButton } from "@/components/ui";
+import { Avatar, Button, SubmitButton } from "@/components/ui-base";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Logo } from "@/components/logo";
 import { cn } from "@/lib/utils";
@@ -14,17 +13,9 @@ export type Persona = { code: string; role: string; name: string; title: string;
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", hr: "HR", manager: "Manager", employee: "Employee", recruiter: "Recruiter" };
 
-const ease = [0.2, 0.7, 0.2, 1] as const;
-
 function PersonCard({ p, i }: { p: Persona; i: number }) {
   return (
-    <motion.form
-      action={signInAs}
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 1.0 + i * 0.09, duration: 0.45, ease }}
-      className="group relative"
-    >
+    <form action={signInAs} className="group rise-in relative" style={{ ["--delay" as string]: "1s", ["--i" as string]: i }}>
       <input type="hidden" name="code" value={p.code} />
       <button
         type="submit"
@@ -44,7 +35,7 @@ function PersonCard({ p, i }: { p: Persona; i: number }) {
           </span>
         </span>
       </button>
-    </motion.form>
+    </form>
   );
 }
 
@@ -94,23 +85,13 @@ export function Landing({
       <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
         <section className="grid items-center gap-10 pt-6 pb-14 md:grid-cols-[1.1fr_0.9fr] md:pt-12">
           <div>
-            <motion.h1
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, ease }}
-              className="max-w-[16ch] text-[2.6rem] leading-[1.02] font-[680] sm:text-5xl md:text-[3.9rem]"
-            >
+            <h1 className="rise-in max-w-[16ch] text-[2.6rem] leading-[1.02] font-[680] sm:text-5xl md:text-[3.9rem]">
               Everything your people team does, on one workday.
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.25, duration: 0.6 }}
-              className="text-ink-2 mt-5 max-w-[52ch] text-lg"
-            >
+            </h1>
+            <p style={{ ["--delay" as string]: "250ms", ["--rise" as string]: "0px" }} className="rise-in text-ink-2 mt-5 max-w-[52ch] text-lg">
               HR+ handles attendance, time off, expenses, Indian payroll, hiring, onboarding, goals and the helpdesk — with an AI assistant that answers from
               your own policies. Pick a person below to try it from their side.
-            </motion.p>
+            </p>
             {error ? (
               <p className="bg-rose-soft text-rose mt-4 rounded-lg px-3 py-2 text-sm">That person couldn&apos;t be signed in. Pick someone from the list.</p>
             ) : null}
@@ -174,11 +155,7 @@ export function Landing({
                 Or sign in as anyone else at Northwind Labs ({everyone.length})
               </button>
               {showAll ? (
-                <motion.ul
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  className="mt-3 grid gap-1 overflow-hidden sm:grid-cols-2"
-                >
+                <ul style={{ ["--rise" as string]: "-6px" }} className="rise-in mt-3 grid gap-1 overflow-hidden sm:grid-cols-2">
                   {everyone.map((e) => (
                     <li key={e.code}>
                       <form action={signInAs} className="hover:bg-surface flex items-center gap-3 rounded-lg px-2 py-1.5">
@@ -194,7 +171,7 @@ export function Landing({
                       </form>
                     </li>
                   ))}
-                </motion.ul>
+                </ul>
               ) : null}
             </div>
           ) : null}
