@@ -15,6 +15,8 @@
 			"service": "hr-plus"
 		}
 	],
+	// Serve the app on hr.praxel.space. Deploy creates the custom domain and its DNS record.
+	"routes": [{ "pattern": "hr.praxel.space", "custom_domain": true }],
 	"d1_databases": [
 		{
 			"binding": "DB",
