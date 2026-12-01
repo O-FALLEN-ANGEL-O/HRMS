@@ -60,19 +60,17 @@ export async function addEmployee(_: unknown, fd: FormData) {
     await db.insert(employees).values({ id, code, ...profile, status: "onboarding", hue: Math.floor(Math.random() * 360) });
     await db.insert(salaryStructures).values({ employeeId: id, annualCtc, effectiveFrom: v.joinedOn });
     // Onboarding checklist, due dates relative to the joining date.
-    await db
-      .insert(lifecycleTasks)
-      .values(
-        ONBOARDING.map(([title, ownerRole, off], i) => ({
-          id: newId("lct"),
-          employeeId: id,
-          kind: "onboarding" as const,
-          title,
-          ownerRole,
-          dueOn: addDays(v.joinedOn, off),
-          sort: i,
-        })),
-      );
+    await db.insert(lifecycleTasks).values(
+      ONBOARDING.map(([title, ownerRole, off], i) => ({
+        id: newId("lct"),
+        employeeId: id,
+        kind: "onboarding" as const,
+        title,
+        ownerRole,
+        dueOn: addDays(v.joinedOn, off),
+        sort: i,
+      })),
+    );
     await notify(v.managerId, `${v.name} joins your team on ${v.joinedOn} — onboarding checklist created`, "/lifecycle");
     await audit(user.id, "employee.create", "employee", id, { code });
     revalidatePath("/people");
@@ -134,19 +132,17 @@ export async function startOffboarding(_: unknown, fd: FormData) {
     if (!emp) throw new UserError("Employee not found.");
     if (emp.status === "offboarding") throw new UserError(`${emp.name} is already leaving.`);
     await db.update(employees).set({ status: "offboarding", exitOn: v.exitOn }).where(eq(employees.id, v.id));
-    await db
-      .insert(lifecycleTasks)
-      .values(
-        OFFBOARDING.map(([title, ownerRole, off], i) => ({
-          id: newId("lct"),
-          employeeId: v.id,
-          kind: "offboarding" as const,
-          title,
-          ownerRole,
-          dueOn: addDays(v.exitOn, off) < todayIST() ? todayIST() : addDays(v.exitOn, off),
-          sort: i,
-        })),
-      );
+    await db.insert(lifecycleTasks).values(
+      OFFBOARDING.map(([title, ownerRole, off], i) => ({
+        id: newId("lct"),
+        employeeId: v.id,
+        kind: "offboarding" as const,
+        title,
+        ownerRole,
+        dueOn: addDays(v.exitOn, off) < todayIST() ? todayIST() : addDays(v.exitOn, off),
+        sort: i,
+      })),
+    );
     if (emp.managerId) await notify(emp.managerId, `${emp.name}'s last day is ${v.exitOn} — exit checklist created`, "/lifecycle");
     await audit(user.id, "employee.offboard", "employee", v.id, { exitOn: v.exitOn, reason: v.reason });
     revalidatePath(`/people/${v.id}`);

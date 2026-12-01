@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { Role } from "@/db/schema";
 
@@ -45,8 +45,13 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const id = jar.get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const db = await getDb();
+  // One round trip: the session, the employee, their team name and how many people report to them.
   const rows = await db
-    .select({ e: schema.employees, departmentName: schema.departments.name })
+    .select({
+      e: schema.employees,
+      departmentName: schema.departments.name,
+      reportCount: sql<number>`(select count(*) from employees r where r.manager_id = ${schema.employees.id})`,
+    })
     .from(schema.sessions)
     .innerJoin(schema.employees, eq(schema.sessions.employeeId, schema.employees.id))
     .leftJoin(schema.departments, eq(schema.employees.departmentId, schema.departments.id))
@@ -54,8 +59,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  const reports = await db.$count(schema.employees, eq(schema.employees.managerId, row.e.id));
-  return { ...row.e, departmentName: row.departmentName, reportCount: reports };
+  return { ...row.e, departmentName: row.departmentName, reportCount: Number(row.reportCount) };
 });
 
 export async function requireUser(): Promise<CurrentUser> {

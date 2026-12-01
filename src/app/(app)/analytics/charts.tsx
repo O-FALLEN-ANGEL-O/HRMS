@@ -1,25 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LabelList } from "recharts";
 import { Panel, Stat } from "@/components/ui";
 
+/*
+ * Hand-drawn SVG charts. These replaced recharts, which added ~370 KB of
+ * JavaScript for four simple single-series charts.
+ */
+
 type Point = { label: string; value: number };
-
-const axis = { stroke: "var(--ink-3)", fontSize: 12, tickLine: false, axisLine: false } as const;
-
-function Tip({ active, payload, label, unit }: { active?: boolean; payload?: { value: number }[]; label?: string; unit?: string }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="border-line bg-surface rounded-[8px] border px-3 py-2 text-sm shadow-[var(--shadow)]">
-      <p className="text-ink-2">{label}</p>
-      <p className="font-display tabular font-semibold">
-        {payload[0]!.value}
-        {unit}
-      </p>
-    </div>
-  );
-}
 
 /** Each chart can flip to a plain table, so no reading depends on the picture. */
 function ChartPanel({ title, data, unit = "", children }: { title: string; data: Point[]; unit?: string; children: React.ReactNode }) {
@@ -58,6 +47,152 @@ function ChartPanel({ title, data, unit = "", children }: { title: string; data:
   );
 }
 
+/** Round a maximum up to a tidy axis top (1, 2, 5 × 10ⁿ). */
+function niceMax(v: number) {
+  if (v <= 0) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+}
+
+function Readout({ left, top, label, value }: { left: string; top: string; label: string; value: string }) {
+  return (
+    <div
+      className="border-line bg-surface pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-[8px] border px-3 py-2 text-sm whitespace-nowrap shadow-[var(--shadow)]"
+      style={{ left, top: `calc(${top} - 8px)` }}
+    >
+      <p className="text-ink-2">{label}</p>
+      <p className="font-display tabular font-semibold">{value}</p>
+    </div>
+  );
+}
+
+const W = 600;
+const H = 256;
+const PAD = { top: 12, right: 8, bottom: 24, left: 34 };
+
+/** Single-series column or area chart with a y axis, gridlines and a hover readout. */
+function ColumnChart({
+  data,
+  kind,
+  max,
+  unit,
+  color,
+  tickEvery = 1,
+  format = (v: number) => String(v),
+}: {
+  data: Point[];
+  kind: "area" | "bars";
+  max?: number;
+  unit: string;
+  color: string;
+  tickEvery?: number;
+  format?: (v: number) => string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const top = max ?? niceMax(Math.max(...data.map((d) => d.value)));
+  const iw = W - PAD.left - PAD.right;
+  const ih = H - PAD.top - PAD.bottom;
+  const step = iw / Math.max(1, data.length);
+  const x = (i: number) => PAD.left + step * i + step / 2;
+  const y = (v: number) => PAD.top + ih - (v / top) * ih;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(top * f));
+  const line = data.map((d, i) => `${i ? "L" : "M"}${x(i)},${y(d.value)}`).join(" ");
+  const area = `${line} L${x(data.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
+  const gid = `g-${color.replace(/[^a-z]/g, "")}`;
+
+  return (
+    <div className="relative h-full w-full" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible" aria-hidden>
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.16} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
+            <text x={PAD.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--ink-3)">
+              {format(t)}
+            </text>
+          </g>
+        ))}
+        {data.map((d, i) =>
+          i % tickEvery === 0 ? (
+            <text key={d.label} x={x(i)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+              {d.label}
+            </text>
+          ) : null,
+        )}
+        {kind === "area" ? (
+          <>
+            <path d={area} fill={`url(#${gid})`} />
+            <path d={line} fill="none" stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+            {hover !== null ? (
+              <>
+                <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={y(0)} stroke="var(--ink-3)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+                <circle cx={x(hover)} cy={y(data[hover]!.value)} r={5} fill={color} stroke="var(--surface)" strokeWidth={2} />
+              </>
+            ) : null}
+          </>
+        ) : (
+          data.map((d, i) => {
+            const bw = Math.max(2, step - 4);
+            const h = y(0) - y(d.value);
+            return (
+              <path
+                key={d.label}
+                d={roundedTop(x(i) - bw / 2, y(d.value), bw, h, Math.min(4, h))}
+                fill={color}
+                opacity={hover === null || hover === i ? 1 : 0.55}
+              />
+            );
+          })
+        )}
+        {/* Hit targets wider than the marks. */}
+        {data.map((d, i) => (
+          <rect key={d.label} x={PAD.left + step * i} y={PAD.top} width={step} height={ih} fill="transparent" onMouseEnter={() => setHover(i)} />
+        ))}
+      </svg>
+      {hover !== null ? (
+        <Readout
+          left={`${(x(hover) / W) * 100}%`}
+          top={`${(y(data[hover]!.value) / H) * 100}%`}
+          label={data[hover]!.label}
+          value={`${data[hover]!.value}${unit}`}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function roundedTop(x: number, y: number, w: number, h: number, r: number) {
+  if (h <= 0) return "";
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+}
+
+/** Horizontal bars with category labels on the left and values on the right. */
+function BarList({ data, unit, color }: { data: Point[]; unit: string; color: string }) {
+  const max = Math.max(1, ...data.map((d) => d.value));
+  return (
+    <ul className="flex h-full flex-col justify-center gap-2.5">
+      {data.map((d) => (
+        <li key={d.label} className="group grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm" title={`${d.label}: ${d.value}${unit}`}>
+          <span className="text-ink-2 truncate">{d.label}</span>
+          <span className="bg-surface-2 h-[18px] overflow-hidden rounded-r-[4px]">
+            <span
+              className="block h-full rounded-r-[4px] transition-[width,opacity] duration-700 ease-out group-hover:opacity-80"
+              style={{ width: `${(d.value / max) * 100}%`, background: color }}
+            />
+          </span>
+          <span className="tabular text-ink-2 w-8 text-right">{d.value}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Charts({
   tiles,
   headcount,
@@ -85,68 +220,21 @@ export function Charts({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ChartPanel title="Headcount, last 12 months" data={headcount}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={headcount} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-              <defs>
-                <linearGradient id="hc" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--ink)" stopOpacity={0.14} />
-                  <stop offset="100%" stopColor="var(--ink)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid vertical={false} stroke="var(--line)" />
-              <XAxis dataKey="label" {...axis} />
-              <YAxis allowDecimals={false} {...axis} domain={[0, "auto"]} />
-              <Tooltip content={<Tip />} cursor={{ stroke: "var(--ink-3)", strokeDasharray: "3 3" }} />
-              <Area
-                type="monotone"
-                dataKey="value"
-                stroke="var(--ink)"
-                strokeWidth={2}
-                fill="url(#hc)"
-                activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--surface)" }}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          <ColumnChart data={headcount} kind="area" unit=" people" color="var(--ink)" tickEvery={2} />
         </ChartPanel>
 
         <ChartPanel title="Attendance, last 20 working days" data={attendance} unit="%">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={attendance} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barCategoryGap={2}>
-              <CartesianGrid vertical={false} stroke="var(--line)" />
-              <XAxis dataKey="label" {...axis} interval={3} />
-              <YAxis domain={[0, 100]} {...axis} tickFormatter={(v) => `${v}%`} />
-              <Tooltip content={<Tip unit="% present" />} cursor={{ fill: "var(--surface-2)" }} />
-              <Bar dataKey="value" fill="var(--sky)" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          <ColumnChart data={attendance} kind="bars" max={100} unit="% present" color="var(--sky)" tickEvery={4} format={(v) => `${v}%`} />
         </ChartPanel>
 
         {company ? (
           <ChartPanel title="People by team" data={byDept}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={byDept} layout="vertical" margin={{ top: 0, right: 32, left: 8, bottom: 0 }} barCategoryGap={8}>
-                <XAxis type="number" dataKey="value" hide allowDecimals={false} domain={[0, "dataMax"]} />
-                <YAxis type="category" dataKey="label" {...axis} width={140} />
-                <Tooltip content={<Tip unit=" people" />} cursor={{ fill: "var(--surface-2)" }} />
-                <Bar dataKey="value" fill="var(--ink)" radius={[0, 4, 4, 0]} maxBarSize={22}>
-                  <LabelList dataKey="value" position="right" fill="var(--ink-2)" fontSize={12} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            <BarList data={byDept} unit=" people" color="var(--ink)" />
           </ChartPanel>
         ) : null}
 
         <ChartPanel title="Leave days taken this year" data={leaveByType} unit=" days">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={leaveByType} layout="vertical" margin={{ top: 0, right: 32, left: 8, bottom: 0 }} barCategoryGap={8}>
-              <XAxis type="number" dataKey="value" hide domain={[0, "dataMax"]} />
-              <YAxis type="category" dataKey="label" {...axis} width={110} />
-              <Tooltip content={<Tip unit=" days" />} cursor={{ fill: "var(--surface-2)" }} />
-              <Bar dataKey="value" fill="var(--teal)" radius={[0, 4, 4, 0]} maxBarSize={22}>
-                <LabelList dataKey="value" position="right" fill="var(--ink-2)" fontSize={12} />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+          <BarList data={leaveByType} unit=" days" color="var(--teal)" />
         </ChartPanel>
       </div>
     </div>

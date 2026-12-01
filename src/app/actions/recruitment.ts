@@ -148,19 +148,17 @@ export async function moveCandidate(id: string, stage: (typeof CANDIDATE_STAGES)
         ["Add to payroll and PF", "hr", 2],
         ["Set first-quarter goals", "manager", 14],
       ];
-      await db
-        .insert(lifecycleTasks)
-        .values(
-          steps.map(([title, ownerRole, off], i) => ({
-            id: newId("lct"),
-            employeeId: empId,
-            kind: "onboarding" as const,
-            title,
-            ownerRole,
-            dueOn: addDays(joinedOn, off),
-            sort: i,
-          })),
-        );
+      await db.insert(lifecycleTasks).values(
+        steps.map(([title, ownerRole, off], i) => ({
+          id: newId("lct"),
+          employeeId: empId,
+          kind: "onboarding" as const,
+          title,
+          ownerRole,
+          dueOn: addDays(joinedOn, off),
+          sort: i,
+        })),
+      );
       if (job.hiringManagerId) await notify(job.hiringManagerId, `${c.name} accepted — joining ${joinedOn}. Onboarding checklist created.`, "/lifecycle");
       revalidatePath("/lifecycle");
       revalidatePath("/people");

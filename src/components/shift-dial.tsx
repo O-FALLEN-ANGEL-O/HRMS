@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 
 /**
@@ -69,7 +68,7 @@ export function ShiftDial({
           opacity={0.7}
         />
         {inF !== null ? (
-          <motion.circle
+          <circle
             cx={c}
             cy={c}
             r={r}
@@ -77,9 +76,8 @@ export function ShiftDial({
             stroke="var(--ink)"
             strokeWidth={stroke}
             strokeLinecap="round"
-            initial={animateIn ? { strokeDasharray: `0 ${circ}`, strokeDashoffset: -inF * circ } : false}
-            animate={arc(inF, workedF)}
-            transition={{ duration: 1.2, ease: [0.3, 0.7, 0.1, 1], delay: 0.2 }}
+            className={animateIn ? "dial-sweep" : undefined}
+            style={{ ...arc(inF, workedF), ["--dial-from" as string]: `0 ${circ}` }}
           />
         ) : null}
       </svg>
@@ -89,14 +87,9 @@ export function ShiftDial({
           return <line key={h} {...t} stroke="var(--ink-3)" strokeWidth={1.5} strokeLinecap="round" />;
         })}
         {nowF !== null ? (
-          <motion.g
-            initial={animateIn ? { opacity: 0, scale: 0.6 } : false}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 1.1, type: "spring", stiffness: 260, damping: 18 }}
-            style={{ originX: `${c}px`, originY: `${c}px` }}
-          >
+          <g className={animateIn ? "dial-now" : undefined} style={{ transformOrigin: `${c}px ${c}px` }}>
             <line {...tick(nowF, r - stroke * 0.95, r + stroke * 0.95)} stroke="var(--marigold)" strokeWidth={stroke * 0.42} strokeLinecap="round" />
-          </motion.g>
+          </g>
         ) : null}
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">
