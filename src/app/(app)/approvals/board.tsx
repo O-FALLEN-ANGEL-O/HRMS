@@ -5,14 +5,16 @@ import { toast } from "sonner";
 import { Check, X, Inbox, AlertTriangle } from "lucide-react";
 import { approveAll, decide } from "@/app/actions/workday";
 import { AnimatedItem, AnimatedList, Avatar, Button, EmptyState, Segmented } from "@/components/ui";
-import { timeAgo } from "@/lib/utils";
+import { useFmt, useT } from "@/lib/i18n/client";
+import type { ApprovalKind } from "@/app/actions/workday";
 
 export type ApprovalRow = {
   id: string;
-  kind: "leave" | "regularization" | "expense";
+  kind: ApprovalKind;
   name: string;
   hue: number;
   title: string;
+  place: string | null;
   mine: boolean;
   headline: string;
   detail: string;
@@ -22,12 +24,14 @@ export type ApprovalRow = {
   warn: boolean;
 };
 
-type Tab = "leave" | "regularization" | "expense";
+type Tab = ApprovalKind;
 
 function Row({ row, onDone }: { row: ApprovalRow; onDone: (id: string) => void }) {
   const [declining, setDeclining] = useState(false);
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();
+  const t = useT();
+  const fmt = useFmt();
 
   const act = (decision: "approved" | "rejected") =>
     start(async () => {
@@ -43,7 +47,11 @@ function Row({ row, onDone }: { row: ApprovalRow; onDone: (id: string) => void }
           <Avatar name={row.name} hue={row.hue} size={38} />
           <div className="min-w-0">
             <p className="text-sm">
-              <span className="font-semibold">{row.name}</span> <span className="text-ink-3">{row.title}</span>
+              <span className="font-semibold">{row.name}</span>{" "}
+              <span className="text-ink-3">
+                {row.title}
+                {row.place ? ` · ${row.place}` : ""}
+              </span>
             </p>
             <p className="font-display mt-0.5 text-[1.05rem] font-semibold">{row.headline}</p>
             <p className="text-ink-2 text-sm">{row.detail}</p>
@@ -51,14 +59,14 @@ function Row({ row, onDone }: { row: ApprovalRow; onDone: (id: string) => void }
             {row.context.length ? (
               <ul className="text-ink-2 mt-2 space-y-0.5 text-sm">
                 {row.context.map((c, i) => (
-                  <li key={i} className={row.warn && c.startsWith("Also off") ? "text-marigold-ink flex items-center gap-1.5" : ""}>
-                    {row.warn && c.startsWith("Also off") ? <AlertTriangle className="size-3.5" aria-hidden /> : null}
+                  <li key={i} className={row.warn && i === row.context.length - 1 ? "text-marigold-ink flex items-center gap-1.5" : ""}>
+                    {row.warn && i === row.context.length - 1 ? <AlertTriangle className="size-3.5" aria-hidden /> : null}
                     {c}
                   </li>
                 ))}
               </ul>
             ) : null}
-            <p className="text-ink-3 mt-2 text-xs">Requested {timeAgo(row.createdAt)}</p>
+            <p className="text-ink-3 mt-2 text-xs">{t("Requested {when}", { when: fmt.timeAgo(row.createdAt) })}</p>
           </div>
         </div>
         <div className="flex flex-col gap-2 md:w-56">
@@ -71,32 +79,32 @@ function Row({ row, onDone }: { row: ApprovalRow; onDone: (id: string) => void }
               className="space-y-2"
             >
               <label className="sr-only" htmlFor={`note-${row.id}`}>
-                Reason for declining
+                {t("Reason for declining")}
               </label>
               <textarea
                 id={`note-${row.id}`}
                 autoFocus
                 className="field min-h-20 text-sm"
-                placeholder="Tell them why, or suggest other dates"
+                placeholder={t("Tell them why, or suggest other dates")}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
               <div className="flex gap-2">
                 <Button type="submit" variant="danger" size="sm" className="flex-1" disabled={pending}>
-                  Decline
+                  {t("Decline")}
                 </Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setDeclining(false)}>
-                  Back
+                  {t("Back")}
                 </Button>
               </div>
             </form>
           ) : (
             <div className="flex gap-2 md:flex-col">
               <Button variant="approve" className="flex-1 md:w-full md:flex-none" onClick={() => act("approved")} disabled={pending}>
-                <Check aria-hidden /> Approve
+                <Check aria-hidden /> {t("Approve")}
               </Button>
               <Button variant="outline" className="flex-1 md:w-full md:flex-none" onClick={() => setDeclining(true)} disabled={pending}>
-                <X aria-hidden /> Decline
+                <X aria-hidden /> {t("Decline")}
               </Button>
             </div>
           )}
@@ -110,21 +118,24 @@ export function ApprovalsBoard({
   leave,
   regularizations,
   expenses,
+  swaps,
   peopleTeam,
 }: {
   leave: ApprovalRow[];
   regularizations: ApprovalRow[];
   expenses: ApprovalRow[];
+  swaps: ApprovalRow[];
   peopleTeam: boolean;
 }) {
-  const [tab, setTab] = useState<Tab>(leave.length ? "leave" : regularizations.length ? "regularization" : "expense");
+  const t = useT();
+  const [tab, setTab] = useState<Tab>(leave.length ? "leave" : regularizations.length ? "regularization" : expenses.length ? "expense" : swaps.length ? "swap" : "leave");
   const [hidden, hide] = useOptimistic<string[], string>([], (s, id) => [...s, id]);
   const [, start] = useTransition();
-  const all = { leave, regularization: regularizations, expense: expenses };
+  const all = { leave, regularization: regularizations, expense: expenses, swap: swaps };
   const rows = all[tab].filter((r) => !hidden.includes(r.id));
   const mine = rows.filter((r) => r.mine);
   const others = rows.filter((r) => !r.mine);
-  const count = (t: Tab) => all[t].filter((r) => !hidden.includes(r.id)).length;
+  const count = (k: Tab) => all[k].filter((r) => !hidden.includes(r.id)).length;
 
   const bulk = () =>
     start(async () => {
@@ -150,31 +161,32 @@ export function ApprovalsBoard({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
-          label="Request type"
+          label={t("Request type")}
           value={tab}
           onChange={setTab}
           options={[
-            { value: "leave", label: "Time off", count: count("leave") },
-            { value: "regularization", label: "Attendance", count: count("regularization") },
-            { value: "expense", label: "Expenses", count: count("expense") },
+            { value: "leave", label: t("Time off"), count: count("leave") },
+            { value: "regularization", label: t("Attendance"), count: count("regularization") },
+            { value: "swap", label: t("Shift swaps"), count: count("swap") },
+            { value: "expense", label: t("Expenses"), count: count("expense") },
           ]}
         />
         {rows.length > 1 ? (
           <Button variant="outline" size="sm" onClick={bulk}>
-            <Check aria-hidden /> Approve all {mine.length && peopleTeam ? "from your team" : ""} ({(mine.length ? mine : rows).length})
+            <Check aria-hidden /> {mine.length && peopleTeam ? t("Approve all from your team") : t("Approve all")} ({(mine.length ? mine : rows).length})
           </Button>
         ) : null}
       </div>
       {rows.length === 0 ? (
         <div className="panel">
-          <EmptyState icon={<Inbox />} title="Nothing waiting here">
-            New requests from your team show up here and in your notifications.
+          <EmptyState icon={<Inbox />} title={t("Nothing waiting here")}>
+            {t("New requests from your team show up here and in your notifications.")}
           </EmptyState>
         </div>
       ) : peopleTeam ? (
         <>
-          {section("Your team", mine)}
-          {section("Everyone else", others)}
+          {section(t("Your team"), mine)}
+          {section(t("Everyone else"), others)}
         </>
       ) : (
         section(null, rows)

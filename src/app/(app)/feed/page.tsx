@@ -1,3 +1,5 @@
+import { getFmt } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
 import { Suspense } from "react";
 import { desc, eq, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -5,7 +7,7 @@ import { Pin } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, canPostAnnouncements } from "@/lib/auth";
 import { Avatar, PageHeader, Panel, Pill } from "@/components/ui";
-import { timeAgo } from "@/lib/utils";
+
 import { GiveKudos, NewAnnouncement } from "./client";
 
 export const metadata = { title: "Feed" };
@@ -17,6 +19,8 @@ const VALUE_LABEL: Record<string, string> = { ownership: "Ownership", craft: "Cr
 
 export default async function FeedPage() {
   const user = await requireUser();
+  const t = await getT();
+  const fmt = await getFmt();
   const db = await getDb();
   const [posts, kudos, people] = await Promise.all([
     db
@@ -44,8 +48,8 @@ export default async function FeedPage() {
   return (
     <>
       <PageHeader
-        title="Feed"
-        description="Company news and thanks between colleagues."
+        title={t("Feed")}
+        description={t("Company news and thanks between colleagues.")}
         actions={
           <Suspense>
             <GiveKudos people={people.filter((p) => p.id !== user.id)} />
@@ -54,7 +58,7 @@ export default async function FeedPage() {
         }
       />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <section aria-label="Announcements" className="space-y-4">
+        <section aria-label={t("Announcements")} className="space-y-4">
           {posts.map((p) => (
             <article key={p.a.id} className={`panel p-5 ${p.a.pinned ? "border-marigold/60" : ""}`}>
               <header className="mb-3 flex items-center gap-3">
@@ -62,12 +66,12 @@ export default async function FeedPage() {
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="font-medium">{p.name}</p>
                   <p className="text-ink-3">
-                    {p.title}, {timeAgo(p.a.createdAt)}
+                    {p.title}, {fmt.timeAgo(p.a.createdAt)}
                   </p>
                 </div>
                 {p.a.pinned ? (
                   <Pill t="warn">
-                    <Pin className="size-3" aria-hidden /> Pinned
+                    <Pin className="size-3" aria-hidden /> {t("Pinned")}
                   </Pill>
                 ) : null}
               </header>
@@ -77,26 +81,26 @@ export default async function FeedPage() {
           ))}
         </section>
         <div className="space-y-6">
-          <Panel title="Kudos" bodyClassName="p-0">
+          <Panel title={t("Kudos")} bodyClassName="p-0">
             <ul className="divide-line divide-y">
               {kudos.map((k) => (
                 <li key={k.k.id} className="flex gap-3 px-5 py-3.5">
                   <Avatar name={k.to} hue={k.toHue} size={32} />
                   <div className="min-w-0 text-sm">
                     <p>
-                      <span className="font-medium">{k.from.split(" ")[0]}</span> <span className="text-ink-3">to</span>{" "}
+                      <span className="font-medium">{k.from.split(" ")[0]}</span> <span className="text-ink-3">{t("to")}</span>{" "}
                       <span className="font-medium">{k.to}</span>
                     </p>
                     <p className="mt-0.5">{k.k.message}</p>
                     <p className="text-ink-3 mt-1 text-xs">
-                      {VALUE_LABEL[k.k.value]}, {timeAgo(k.k.createdAt)}
+                      {VALUE_LABEL[k.k.value]}, {fmt.timeAgo(k.k.createdAt)}
                     </p>
                   </div>
                 </li>
               ))}
             </ul>
           </Panel>
-          <Panel title="Most thanked lately">
+          <Panel title={t("Most thanked lately")}>
             <ol className="space-y-2.5">
               {[...counts.values()]
                 .sort((a, b) => b.n - a.n)

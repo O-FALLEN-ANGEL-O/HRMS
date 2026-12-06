@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/client";
 
 export { Avatar, Button, SubmitButton, buttonVariants, type ButtonProps } from "./ui-base";
 
@@ -38,7 +39,8 @@ export function statusTone(status: string): Tone {
 export const statusLabel = (s: string) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 export function StatusPill({ status }: { status: string }) {
-  return <Pill t={statusTone(status)}>{statusLabel(status)}</Pill>;
+  const t = useT();
+  return <Pill t={statusTone(status)}>{t(statusLabel(status))}</Pill>;
 }
 
 /* ---------------- Layout helpers ---------------- */
@@ -157,6 +159,7 @@ export function DialogContent({
   side?: "right";
   className?: string;
 }) {
+  const t = useT();
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 fixed inset-0 z-50 bg-[#0b1020]/40 backdrop-blur-[2px]" />
@@ -164,7 +167,7 @@ export function DialogContent({
         className={cn(
           "bg-surface fixed z-50 flex flex-col shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] focus:outline-none",
           side === "right"
-            ? "border-line data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right inset-y-0 right-0 w-full max-w-xl border-l"
+            ? "border-line data-[state=open]:animate-in ltr:data-[state=open]:slide-in-from-right rtl:data-[state=open]:slide-in-from-left data-[state=closed]:animate-out ltr:data-[state=closed]:slide-out-to-right rtl:data-[state=closed]:slide-out-to-left inset-y-0 end-0 w-full max-w-xl border-s"
             : "border-line data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 top-1/2 left-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-panel)] border",
           className,
         )}
@@ -178,7 +181,7 @@ export function DialogContent({
               <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
             )}
           </div>
-          <DialogPrimitive.Close className="text-ink-3 hover:bg-surface-2 hover:text-ink -mr-1 rounded-md p-1" aria-label="Close">
+          <DialogPrimitive.Close className="text-ink-3 hover:bg-surface-2 hover:text-ink -me-1 rounded-md p-1" aria-label={t("Close")}>
             <X className="size-5" />
           </DialogPrimitive.Close>
         </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
+
 import { useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
@@ -40,6 +42,7 @@ const tone = (p: number): "teal" | "marigold" | "rose" => (p >= 0.7 ? "teal" : p
 const fmt = (n: number, unit: string) => (unit === "₹L" ? `₹${n}L` : unit === "%" ? `${n}%` : `${n} ${unit}`);
 
 function KrRow({ kr, canEdit }: { kr: KR; canEdit: boolean }) {
+  const t = useT();
   const [val, setVal] = useState(String(kr.current));
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
@@ -71,7 +74,7 @@ function KrRow({ kr, canEdit }: { kr: KR; canEdit: boolean }) {
             className="flex items-center gap-1"
           >
             <label className="sr-only" htmlFor={`kr-${kr.id}`}>
-              Current value
+              {t("Current value")}
             </label>
             <input
               id={`kr-${kr.id}`}
@@ -101,6 +104,7 @@ function KrRow({ kr, canEdit }: { kr: KR; canEdit: boolean }) {
 }
 
 function ObjectiveCard({ o }: { o: Objective }) {
+  const t = useT();
   const p = o.krs.length ? o.krs.reduce((s, k) => s + progress(k), 0) / o.krs.length : 0;
   const [pending, start] = useTransition();
   return (
@@ -131,7 +135,7 @@ function ObjectiveCard({ o }: { o: Objective }) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Remove goal"
+            aria-label={t("Remove goal")}
             disabled={pending}
             onClick={() =>
               confirm("Remove this goal and its key results?") &&
@@ -155,6 +159,7 @@ function ObjectiveCard({ o }: { o: Objective }) {
 }
 
 function NewObjective() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [krs, setKrs] = useState([{ title: "", start: "0", target: "100", unit: "%" }]);
@@ -176,10 +181,10 @@ function NewObjective() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="accent">
-          <Plus aria-hidden /> Add a goal
+          <Plus aria-hidden /> {t("Add a goal")}
         </Button>
       </DialogTrigger>
-      <DialogContent title="Add a goal" description="An outcome you want this quarter, measured by 1–5 key results.">
+      <DialogContent title={t("Add a goal")} description={t("An outcome you want this quarter, measured by 1–5 key results.")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -187,7 +192,7 @@ function NewObjective() {
           }}
           className="space-y-4"
         >
-          <Field label="Goal" htmlFor="obj-title">
+          <Field label={t("Goal")} htmlFor="obj-title">
             <input
               id="obj-title"
               className="field"
@@ -199,7 +204,7 @@ function NewObjective() {
             />
           </Field>
           <fieldset className="space-y-2">
-            <legend className="label">Key results</legend>
+            <legend className="label">{t("Key results")}</legend>
             {krs.map((k, i) => (
               <div key={i} className="grid grid-cols-[1fr_64px_64px_56px] gap-2">
                 <input
@@ -207,10 +212,10 @@ function NewObjective() {
                   className="field"
                   value={k.title}
                   onChange={(e) => setKrs(krs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))}
-                  placeholder="What you'll measure"
+                  placeholder={t("What you'll measure")}
                 />
                 <input
-                  aria-label="Start"
+                  aria-label={t("Start")}
                   className="field tabular px-2"
                   type="number"
                   step="any"
@@ -218,7 +223,7 @@ function NewObjective() {
                   onChange={(e) => setKrs(krs.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))}
                 />
                 <input
-                  aria-label="Target"
+                  aria-label={t("Target")}
                   className="field tabular px-2"
                   type="number"
                   step="any"
@@ -226,17 +231,17 @@ function NewObjective() {
                   onChange={(e) => setKrs(krs.map((x, j) => (j === i ? { ...x, target: e.target.value } : x)))}
                 />
                 <input
-                  aria-label="Unit"
+                  aria-label={t("Unit")}
                   className="field px-2"
                   value={k.unit}
                   onChange={(e) => setKrs(krs.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}
                 />
               </div>
             ))}
-            <p className="text-ink-3 text-xs">Start, target and unit for each. A lower target works too, e.g. response time from 12 to 3 s.</p>
+            <p className="text-ink-3 text-xs">{t("Start, target and unit for each. A lower target works too, e.g. response time from 12 to 3 s.")}</p>
             {krs.length < 5 ? (
               <Button type="button" variant="ghost" size="sm" onClick={() => setKrs([...krs, { title: "", start: "0", target: "100", unit: "%" }])}>
-                <Plus aria-hidden /> Another key result
+                <Plus aria-hidden /> {t("Another key result")}
               </Button>
             ) : null}
           </fieldset>
@@ -279,6 +284,7 @@ function Stars({ value, onChange, readOnly }: { value: number | null; onChange?:
 }
 
 function ReviewEditor({ r }: { r: Review }) {
+  const t = useT();
   const [strengths, setStrengths] = useState(r.strengths);
   const [growth, setGrowth] = useState(r.growth);
   const [summary, setSummary] = useState(r.summary);
@@ -323,38 +329,38 @@ function ReviewEditor({ r }: { r: Review }) {
             <p className="whitespace-pre-line">{r.summary}</p>
             {r.strengths ? (
               <div>
-                <p className="font-medium">Strengths</p>
+                <p className="font-medium">{t("Strengths")}</p>
                 <p className="text-ink-2">{r.strengths}</p>
               </div>
             ) : null}
             {r.growth ? (
               <div>
-                <p className="font-medium">To grow</p>
+                <p className="font-medium">{t("To grow")}</p>
                 <p className="text-ink-2">{r.growth}</p>
               </div>
             ) : null}
           </div>
         ) : (
           <div className="space-y-4">
-            <Field label="Strengths you saw" htmlFor={`s-${r.id}`}>
+            <Field label={t("Strengths you saw")} htmlFor={`s-${r.id}`}>
               <textarea
                 id={`s-${r.id}`}
                 className="field min-h-20"
                 value={strengths}
                 onChange={(e) => setStrengths(e.target.value)}
-                placeholder="Specific things they did well"
+                placeholder={t("Specific things they did well")}
               />
             </Field>
-            <Field label="Where they can grow" htmlFor={`g-${r.id}`}>
+            <Field label={t("Where they can grow")} htmlFor={`g-${r.id}`}>
               <textarea id={`g-${r.id}`} className="field min-h-20" value={growth} onChange={(e) => setGrowth(e.target.value)} />
             </Field>
             <div className="bg-surface-2 flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5">
-              <p className="text-ink-2 text-sm">Uses your notes, their goal progress and kudos.</p>
+              <p className="text-ink-2 text-sm">{t("Uses your notes, their goal progress and kudos.")}</p>
               <Button variant="outline" size="sm" onClick={draft} disabled={drafting}>
                 {drafting ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />} Draft summary
               </Button>
             </div>
-            <Field label="Summary they'll read" htmlFor={`sum-${r.id}`}>
+            <Field label={t("Summary they'll read")} htmlFor={`sum-${r.id}`}>
               <textarea
                 id={`sum-${r.id}`}
                 className={cn("field min-h-40", drafting && "animate-pulse")}
@@ -363,12 +369,12 @@ function ReviewEditor({ r }: { r: Review }) {
               />
             </Field>
             <div>
-              <p className="label">Rating</p>
+              <p className="label">{t("Rating")}</p>
               <Stars value={rating} onChange={setRating} />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" onClick={() => save(false)} disabled={saving}>
-                Save draft
+                {t("Save draft")}
               </Button>
               <Button variant="accent" onClick={() => save(true)} disabled={saving}>
                 {saving ? <Loader2 className="animate-spin" aria-hidden /> : null} Submit and share
@@ -382,6 +388,7 @@ function ReviewEditor({ r }: { r: Review }) {
 }
 
 export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: Objective[]; reviews: Review[]; hasTeam: boolean }) {
+  const t = useT();
   const [tab, setTab] = useState<"goals" | "reviews">("goals");
   const [scope, setScope] = useState<"mine" | "team" | "company">("mine");
   const shown = objectives.filter((o) => o.group === scope);
@@ -392,7 +399,7 @@ export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: 
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
-          label="Section"
+          label={t("Section")}
           value={tab}
           onChange={setTab}
           options={[
@@ -405,7 +412,7 @@ export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: 
 
       {tab === "goals" ? (
         <>
-          <div className="flex gap-1.5" role="group" aria-label="Whose goals">
+          <div className="flex gap-1.5" role="group" aria-label={t("Whose goals")}>
             {([["mine", "Mine"], ...(hasTeam ? [["team", "My team"]] : []), ["company", "Company"]] as [typeof scope, string][]).map(([v, l]) => (
               <button
                 key={v}
@@ -447,17 +454,17 @@ export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: 
                         {r.rating ? `, rated ${r.rating}/5` : ""}
                       </p>
                     </div>
-                    {r.status === "draft" ? <Pill t="warn">Due</Pill> : <Pill t="good">Shared</Pill>}
+                    {r.status === "draft" ? <Pill t="warn">{t("Due")}</Pill> : <Pill t="good">{t("Shared")}</Pill>}
                     <ReviewEditor r={r} />
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-ink-2 px-5 py-6 text-sm">You have no reviews to write this cycle.</p>
+              <p className="text-ink-2 px-5 py-6 text-sm">{t("You have no reviews to write this cycle.")}</p>
             )}
           </section>
           <section className="panel">
-            <h2 className="border-line font-display border-b px-5 py-3.5 font-semibold">Your reviews</h2>
+            <h2 className="border-line font-display border-b px-5 py-3.5 font-semibold">{t("Your reviews")}</h2>
             {aboutMe.length ? (
               <ul className="divide-line divide-y">
                 {aboutMe.map((r) => (
@@ -472,7 +479,7 @@ export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: 
                 ))}
               </ul>
             ) : (
-              <p className="text-ink-2 px-5 py-6 text-sm">Shared reviews about you will appear here.</p>
+              <p className="text-ink-2 px-5 py-6 text-sm">{t("Shared reviews about you will appear here.")}</p>
             )}
           </section>
         </div>

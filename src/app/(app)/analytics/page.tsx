@@ -1,24 +1,33 @@
+import { getFmt, getOrg } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireRole, canSeeAnalytics, isPeopleTeam } from "@/lib/auth";
 import { holidayDates } from "@/lib/queries";
-import { salaryBreakup } from "@/lib/payroll";
+import { computePayslip, type PayrollRules } from "@/lib/payroll/engine";
+import { presetFor } from "@/lib/payroll/presets";
+import { toBase } from "@/lib/format";
+import { country as countryInfo } from "@/lib/countries";
 import { PageHeader } from "@/components/ui";
-import { addDays, daysBetween, formatCompact, isWeekend, todayIST } from "@/lib/utils";
+import { addDays, daysBetween, isWeekend, safeJson } from "@/lib/utils";
 import { Charts } from "./charts";
 
 export const metadata = { title: "Analytics" };
 
 export default async function AnalyticsPage() {
   const user = await requireRole(canSeeAnalytics);
+  const t = await getT();
+  const fmt = await getFmt();
   const db = await getDb();
-  const today = todayIST();
+  const org = await getOrg();
+  const today = fmt.today();
   const company = isPeopleTeam(user);
 
   const allPeople = await db
-    .select({ e: schema.employees, dept: schema.departments.name })
+    .select({ e: schema.employees, dept: schema.departments.name, country: schema.offices.country })
     .from(schema.employees)
-    .leftJoin(schema.departments, eq(schema.employees.departmentId, schema.departments.id));
+    .leftJoin(schema.departments, eq(schema.employees.departmentId, schema.departments.id))
+    .leftJoin(schema.offices, eq(schema.employees.officeId, schema.offices.id));
   // Managers see their own team (direct reports plus themselves).
   const people = company ? allPeople : allPeople.filter((p) => p.e.managerId === user.id || p.e.id === user.id);
   const ids = people.map((p) => p.e.id);
@@ -33,19 +42,22 @@ export default async function AnalyticsPage() {
     return end > today ? today : end;
   });
   const headcount = months.map((end) => ({
-    label: new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", month: "short" }).format(new Date(`${end}T00:00:00Z`)),
+    label: fmt.date(end, { month: "short" }),
     value: people.filter((p) => p.e.joinedOn <= end && (!p.e.exitOn || p.e.exitOn > end || p.e.status !== "exited")).length,
   }));
 
-  const byDept = [...new Set(current.map((p) => p.dept ?? "Unassigned"))]
-    .map((d) => ({ label: d, value: current.filter((p) => (p.dept ?? "Unassigned") === d).length }))
+  const byDept = [...new Set(current.map((p) => p.dept ?? t("Unassigned")))]
+    .map((d) => ({ label: d, value: current.filter((p) => (p.dept ?? t("Unassigned")) === d).length }))
+    .sort((a, b) => b.value - a.value);
+  const byCountry = [...new Set(current.map((p) => p.country ?? org.country))]
+    .map((c) => ({ label: `${countryInfo(c).flag} ${t(countryInfo(c).name)}`, value: current.filter((p) => (p.country ?? org.country) === c).length }))
     .sort((a, b) => b.value - a.value);
 
   // Attendance: share of expected people clocked in, last 20 working days.
-  const hol = await holidayDates();
+  const hol = await holidayDates(user.office);
   const days: string[] = [];
-  for (let d = addDays(today, -1); days.length < 20; d = addDays(d, -1)) if (!isWeekend(d) && !hol.includes(d)) days.unshift(d);
-  const [att, leave, structures, enps] = await Promise.all([
+  for (let d = addDays(today, -1); days.length < 20; d = addDays(d, -1)) if (!isWeekend(d, fmt.cfg.weekend) && !hol.includes(d)) days.unshift(d);
+  const [att, leave, structures, enps, ruleRows] = await Promise.all([
     ids.length
       ? db
           .select({ date: schema.attendance.date, n: sql<number>`count(*)` })
@@ -67,26 +79,37 @@ export default async function AnalyticsPage() {
           .where(and(eq(schema.leaveRequests.status, "approved"), inArray(schema.leaveRequests.employeeId, ids)))
       : [],
     db.select().from(schema.salaryStructures),
-    db.select({ s: schema.surveyResponses.score }).from(schema.surveyResponses).where(eq(schema.surveyResponses.surveyId, "srv_enps")),
+    db
+      .select({ s: schema.surveyResponses.score })
+      .from(schema.surveyResponses)
+      .innerJoin(schema.surveys, eq(schema.surveyResponses.surveyId, schema.surveys.id))
+      .where(and(eq(schema.surveys.kind, "enps"), eq(schema.surveys.status, "open"))),
+    db.select().from(schema.payrollRules),
   ]);
+  const rulesByCountry = new Map(ruleRows.map((r) => [r.country, JSON.parse(r.rules) as PayrollRules]));
   const attendance = days.map((d) => {
     const expected = current.filter((p) => p.e.joinedOn <= d).length - leave.filter((l) => l.start <= d && l.end >= d).length;
     const n = att.find((a) => a.date === d)?.n ?? 0;
     return {
-      label: new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${d}T00:00:00Z`)),
+      label: fmt.date(d, { day: "numeric", month: "short" }),
       value: expected ? Math.round((Math.min(n, expected) / expected) * 100) : 0,
     };
   });
   const leaveByType = [...new Set(leave.map((l) => l.code))]
-    .map((t) => ({ label: t, value: leave.filter((l) => l.code === t && l.start.startsWith(today.slice(0, 4))).reduce((a, l) => a + l.days, 0) }))
+    .map((code) => ({ label: t(code), value: leave.filter((l) => l.code === code && l.start.startsWith(today.slice(0, 4))).reduce((a, l) => a + l.days, 0) }))
     .sort((a, b) => b.value - a.value);
 
   const exitsLastYear = people.filter((p) => p.e.exitOn && p.e.exitOn <= today && p.e.exitOn > addDays(today, -365)).length;
   const avgHeadcount = headcount.reduce((a, h) => a + h.value, 0) / headcount.length;
   const avgTenure = current.length ? current.reduce((a, p) => a + Math.max(0, daysBetween(p.e.joinedOn, today)), 0) / current.length / 365 : 0;
+  // Monthly cost to the company (pay plus employer contributions), converted to the reporting currency.
   const monthlyCost = current.reduce((a, p) => {
     const s = structures.find((x) => x.employeeId === p.e.id);
-    return a + (s ? salaryBreakup(s.annualCtc).monthlyCtc : 0);
+    if (!s) return a;
+    const country = p.country ?? org.country;
+    const rules = rulesByCountry.get(country) ?? presetFor(country, s.currency);
+    const slip = computePayslip(rules, { annualPay: s.annualPay, daysInPeriod: 30, options: safeJson(s.options, {}) });
+    return a + toBase(slip.employerCost, s.currency, org.currency, org.fx);
   }, 0);
   const prom = enps.filter((r) => r.s >= 9).length;
   const det = enps.filter((r) => r.s <= 6).length;
@@ -94,29 +117,30 @@ export default async function AnalyticsPage() {
   return (
     <>
       <PageHeader
-        title="Analytics"
-        description={company ? "Company-wide people numbers, refreshed every time you open this page." : "Numbers for you and your direct reports."}
+        title={t("Analytics")}
+        description={company ? t("Company-wide people numbers, refreshed every time you open this page.") : t("Numbers for you and your direct reports.")}
       />
       <Charts
         tiles={[
           {
-            label: "Headcount",
+            label: t("Headcount"),
             value: String(current.length),
-            sub: `${current.filter((p) => p.e.status === "onboarding").length} joining, ${current.filter((p) => p.e.status === "offboarding").length} leaving`,
+            sub: t("{a} joining, {b} leaving", { a: current.filter((p) => p.e.status === "onboarding").length, b: current.filter((p) => p.e.status === "offboarding").length }),
           },
           {
-            label: "Attrition, last 12 months",
+            label: t("Attrition, last 12 months"),
             value: `${avgHeadcount ? Math.round((exitsLastYear / avgHeadcount) * 1000) / 10 : 0}%`,
-            sub: `${exitsLastYear} ${exitsLastYear === 1 ? "exit" : "exits"}`,
+            sub: t.plural(exitsLastYear, "{n} exit", "{n} exits"),
           },
-          { label: "Average tenure", value: `${avgTenure.toFixed(1)} yrs`, sub: "current employees" },
-          { label: "Monthly CTC", value: `₹${formatCompact(monthlyCost)}`, sub: "including employer PF" },
+          { label: t("Average tenure"), value: t("{n} yrs", { n: avgTenure.toFixed(1) }), sub: t("current employees") },
+          { label: t("Monthly payroll cost"), value: fmt.moneyCompact(monthlyCost, org.currency), sub: t("in {currency}, incl. employer contributions", { currency: org.currency }) },
           ...(company
-            ? [{ label: "eNPS", value: enps.length ? `${Math.round(((prom - det) / enps.length) * 100)}` : "—", sub: `${enps.length} responses` }]
+            ? [{ label: "eNPS", value: enps.length ? `${Math.round(((prom - det) / enps.length) * 100)}` : "—", sub: t.plural(enps.length, "{n} response", "{n} responses") }]
             : []),
         ]}
         headcount={headcount}
         byDept={byDept}
+        byCountry={byCountry}
         attendance={attendance}
         leaveByType={leaveByType}
         company={company}

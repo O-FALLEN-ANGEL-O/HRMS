@@ -2,9 +2,11 @@ import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { Suspense } from "react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
-import { leaveBalances } from "@/lib/queries";
+import { holidayScope, leaveBalances, leaveTypesFor } from "@/lib/queries";
+import { getFmt } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
 import { PageHeader, Panel } from "@/components/ui";
-import { addDays, todayIST } from "@/lib/utils";
+import { addDays, startOfWeek } from "@/lib/utils";
 import { ApplyLeave, Balances, MyRequests, TeamCalendar } from "./client";
 
 export const metadata = { title: "Time off" };
@@ -12,10 +14,11 @@ export const metadata = { title: "Time off" };
 export default async function TimeOffPage() {
   const user = await requireUser();
   const db = await getDb();
-  const today = todayIST();
+  const [fmt, t] = await Promise.all([getFmt(), getT()]);
+  const today = fmt.today();
   const year = today.slice(0, 4);
   const monthStart = `${today.slice(0, 7)}-01`;
-  const calStart = addDays(monthStart, -new Date(`${monthStart}T00:00:00Z`).getUTCDay());
+  const calStart = startOfWeek(monthStart, fmt.cfg.weekStart);
   const calEnd = addDays(calStart, 41);
 
   // Calendar scope: People team sees everyone, managers their reports, others their department.
@@ -26,8 +29,8 @@ export default async function TimeOffPage() {
       : eq(schema.employees.departmentId, user.departmentId ?? "");
 
   const [balances, types, mine, teamLeave, holidays] = await Promise.all([
-    leaveBalances(user.id, year),
-    db.select().from(schema.leaveTypes),
+    leaveBalances(user.id, year, user.office?.country),
+    leaveTypesFor(user.office?.country),
     db
       .select({ r: schema.leaveRequests, type: schema.leaveTypes.name, hue: schema.leaveTypes.hue, approver: schema.employees.name })
       .from(schema.leaveRequests)
@@ -60,19 +63,19 @@ export default async function TimeOffPage() {
     db
       .select()
       .from(schema.holidays)
-      .where(and(gte(schema.holidays.date, addDays(calStart, -28)), lte(schema.holidays.date, addDays(today, 365))))
+      .where(and(holidayScope(user.office), gte(schema.holidays.date, addDays(calStart, -28)), lte(schema.holidays.date, addDays(today, 365))))
       .orderBy(schema.holidays.date),
   ]);
 
   return (
     <>
       <PageHeader
-        title="Time off"
-        description="Your balances for this year, your requests, and who's away."
+        title={t("Time off")}
+        description={t("Your balances for this year, your requests, and who's away.")}
         actions={
           <Suspense>
             <ApplyLeave
-              types={types.map((t) => ({ id: t.id, name: t.name, code: t.code }))}
+              types={types.map((x) => ({ id: x.id, name: x.name, code: x.code, paid: x.paid, quota: x.annualQuota }))}
               balances={balances.map((b) => ({ id: b.id, remaining: b.remaining }))}
               today={today}
               holidays={holidays.filter((h) => !h.optional).map((h) => h.date)}
@@ -86,6 +89,7 @@ export default async function TimeOffPage() {
             id: b.id,
             name: b.name,
             code: b.code,
+            paid: b.paid,
             quota: b.annualQuota,
             used: b.used,
             pending: b.pending,
@@ -95,7 +99,7 @@ export default async function TimeOffPage() {
         />
         <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
           <Panel
-            title={isPeopleTeam(user) ? "Who's away" : user.reportCount > 0 ? "Your team's calendar" : `${user.departmentName ?? "Team"} calendar`}
+            title={isPeopleTeam(user) ? t("Who's away") : user.reportCount > 0 ? t("Your team's calendar") : t("{team} calendar", { team: user.departmentName ?? t("Team") })}
             bodyClassName="p-3 sm:p-5"
           >
             <TeamCalendar
@@ -103,12 +107,12 @@ export default async function TimeOffPage() {
               month={today.slice(0, 7)}
               today={today}
               leave={teamLeave}
-              holidays={holidays.map((h) => ({ date: h.date, name: h.name }))}
+              holidays={holidays.filter((h) => !h.optional).map((h) => ({ date: h.date, name: h.name }))}
               meId={user.id}
             />
           </Panel>
           <div className="space-y-6">
-            <Panel title="Your requests" bodyClassName="p-0">
+            <Panel title={t("Your requests")} bodyClassName="p-0">
               <MyRequests
                 rows={mine.map((m) => ({
                   id: m.r.id,
@@ -125,7 +129,7 @@ export default async function TimeOffPage() {
                 today={today}
               />
             </Panel>
-            <Panel title="Holidays ahead" bodyClassName="p-0">
+            <Panel title={t("Holidays ahead")} bodyClassName="p-0">
               <ul className="divide-line divide-y text-sm">
                 {holidays
                   .filter((h) => h.date >= today)
@@ -133,14 +137,10 @@ export default async function TimeOffPage() {
                   .map((h) => (
                     <li key={h.id} className="flex justify-between gap-3 px-5 py-2.5">
                       <span>
-                        {h.name}
-                        {h.optional ? <span className="text-ink-3 ml-2 text-xs">optional</span> : null}
+                        {t(h.name)}
+                        {h.optional ? <span className="text-ink-3 ms-2 text-xs">{t("optional")}</span> : null}
                       </span>
-                      <span className="text-ink-2 tabular">
-                        {new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(
-                          new Date(`${h.date}T00:00:00Z`),
-                        )}
-                      </span>
+                      <span className="text-ink-2 tabular">{fmt.date(h.date, { weekday: "short", day: "numeric", month: "short" })}</span>
                     </li>
                   ))}
               </ul>

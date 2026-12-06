@@ -4,7 +4,11 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireUser, canRunPayroll } from "@/lib/auth";
 import { Logo } from "@/components/logo";
-import { formatINR, monthLabel } from "@/lib/utils";
+import { safeJson } from "@/lib/utils";
+import type { PayLine } from "@/db/schema";
+import { getFmt, getOrg } from "@/lib/org";
+import { getLang, getT } from "@/lib/i18n/server";
+import { country as countryInfo } from "@/lib/countries";
 import { PrintButton } from "../../client";
 
 export const metadata = { title: "Payslip" };
@@ -52,26 +56,32 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const user = await requireUser();
   const db = await getDb();
+  const [fmt, t, lang, org] = await Promise.all([getFmt(), getT(), getLang(), getOrg()]);
   const rows = await db
-    .select({ p: schema.payslips, run: schema.payrollRuns, e: schema.employees, dept: schema.departments.name })
+    .select({ p: schema.payslips, run: schema.payrollRuns, e: schema.employees, dept: schema.departments.name, office: schema.offices })
     .from(schema.payslips)
     .innerJoin(schema.payrollRuns, eq(schema.payslips.runId, schema.payrollRuns.id))
     .innerJoin(schema.employees, eq(schema.payslips.employeeId, schema.employees.id))
     .leftJoin(schema.departments, eq(schema.employees.departmentId, schema.departments.id))
+    .leftJoin(schema.offices, eq(schema.employees.officeId, schema.offices.id))
     .where(eq(schema.payslips.id, id))
     .limit(1);
   const row = rows[0];
   if (!row) notFound();
   if (row.e.id !== user.id && !canRunPayroll(user)) notFound();
   if (row.run.status !== "finalized" && !canRunPayroll(user)) notFound();
-  const { p, run, e } = row;
-  const deductions = p.pf + p.esi + p.pt + p.tds;
+  const { p, run, e, office } = row;
+  const earnings = safeJson<PayLine[]>(p.earnings, []);
+  const deductions = safeJson<PayLine[]>(p.deductions, []);
+  const employer = safeJson<PayLine[]>(p.employer, []);
+  const money = (n: number) => fmt.moneyExact(n, p.currency);
+  const c = countryInfo(office?.country ?? org.country);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="no-print flex items-center justify-between">
         <Link href="/payroll" className="text-ink-3 hover:text-ink text-sm">
-          Back to payroll
+          {t("Back to payroll")}
         </Link>
         <PrintButton />
       </div>
@@ -79,22 +89,25 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
         <header className="border-line flex items-start justify-between border-b pb-5">
           <div>
             <Logo href="/home" />
-            <p className="text-ink-2 mt-2 text-sm">Northwind Labs Pvt. Ltd., Bengaluru 560001</p>
+            <p className="text-ink-2 mt-2 text-sm">
+              {org.name}
+              {office ? `, ${office.city}, ${t(c.name)}` : ""}
+            </p>
           </div>
-          <div className="text-right">
-            <p className="font-display text-xl font-semibold">Payslip</p>
-            <p className="text-ink-2">{monthLabel(run.month)}</p>
-            {run.status !== "finalized" ? <p className="text-marigold-ink mt-1 text-sm font-medium">Draft, not yet published</p> : null}
+          <div className="text-end">
+            <p className="font-display text-xl font-semibold">{t("Payslip")}</p>
+            <p className="text-ink-2">{fmt.month(run.month)}</p>
+            {run.status !== "finalized" ? <p className="text-marigold-ink mt-1 text-sm font-medium">{t("Draft, not yet published")}</p> : null}
           </div>
         </header>
         <dl className="border-line grid grid-cols-2 gap-x-8 gap-y-1.5 border-b py-5 text-sm sm:grid-cols-3">
           {[
-            ["Name", e.name],
-            ["Employee ID", e.code],
-            ["Designation", e.title],
-            ["Team", row.dept ?? "—"],
-            ["Location", e.location],
-            ["Days paid", String(p.daysPayable)],
+            [t("Name"), e.name],
+            [t("Employee ID"), e.code],
+            [t("Designation"), e.title],
+            [t("Team"), row.dept ?? "—"],
+            [t("Office"), office?.name ?? e.location],
+            [t("Days paid"), `${p.daysPayable} / ${p.daysInPeriod}`],
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-ink-3">{k}</dt>
@@ -104,54 +117,65 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
         </dl>
         <div className="grid gap-8 py-5 sm:grid-cols-2">
           <table className="w-full text-sm">
-            <caption className="font-display pb-2 text-left font-semibold">Earnings</caption>
+            <caption className="font-display pb-2 text-start font-semibold">{t("Earnings")}</caption>
             <tbody className="divide-line divide-y">
-              {[
-                ["Basic", p.basic],
-                ["House rent allowance", p.hra],
-                ["Special allowance", p.special],
-                ...(p.reimbursements ? [["Reimbursements", p.reimbursements] as const] : []),
-              ].map(([k, v]) => (
-                <tr key={k as string}>
+              {[...earnings.map((l) => [t(l.label), l.amount] as const), ...(p.reimbursements ? [[t("Reimbursements"), p.reimbursements] as const] : [])].map(([k, v]) => (
+                <tr key={k}>
                   <td className="py-1.5">{k}</td>
-                  <td className="tabular py-1.5 text-right">{formatINR(v as number)}</td>
+                  <td className="tabular py-1.5 text-end">{money(v)}</td>
                 </tr>
               ))}
               <tr className="font-semibold">
-                <td className="py-2">Total earnings</td>
-                <td className="tabular py-2 text-right">{formatINR(p.gross)}</td>
+                <td className="py-2">{t("Total earnings")}</td>
+                <td className="tabular py-2 text-end">{money(p.gross)}</td>
               </tr>
             </tbody>
           </table>
           <table className="w-full text-sm">
-            <caption className="font-display pb-2 text-left font-semibold">Deductions</caption>
+            <caption className="font-display pb-2 text-start font-semibold">{t("Deductions")}</caption>
             <tbody className="divide-line divide-y">
-              {[
-                ["Provident fund", p.pf],
-                ["ESI", p.esi],
-                ["Professional tax", p.pt],
-                ["Income tax (TDS)", p.tds],
-              ].map(([k, v]) => (
-                <tr key={k as string}>
-                  <td className="py-1.5">{k}</td>
-                  <td className="tabular py-1.5 text-right">{formatINR(v as number)}</td>
+              {deductions.length ? (
+                deductions.map((l) => (
+                  <tr key={l.code}>
+                    <td className="py-1.5">{t(l.label)}</td>
+                    <td className="tabular py-1.5 text-end">{money(l.amount)}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td className="text-ink-3 py-1.5" colSpan={2}>
+                    {t("No deductions")}
+                  </td>
                 </tr>
-              ))}
+              )}
               <tr className="font-semibold">
-                <td className="py-2">Total deductions</td>
-                <td className="tabular py-2 text-right">{formatINR(deductions)}</td>
+                <td className="py-2">{t("Total deductions")}</td>
+                <td className="tabular py-2 text-end">{money(p.totalDeductions)}</td>
               </tr>
             </tbody>
           </table>
         </div>
         <footer className="bg-surface-2 rounded-[10px] px-5 py-4 print:bg-transparent print:px-0">
           <div className="flex items-baseline justify-between gap-4">
-            <p className="font-display text-lg font-semibold">Net pay</p>
-            <p className="font-display tabular text-3xl font-semibold">{formatINR(p.net)}</p>
+            <p className="font-display text-lg font-semibold">{t("Net pay")}</p>
+            <p className="font-display tabular text-3xl font-semibold">{money(p.net)}</p>
           </div>
-          <p className="text-ink-2 mt-1 text-sm">Rupees {words(p.net)} only</p>
+          {p.currency === "INR" && lang === "en" ? <p className="text-ink-2 mt-1 text-sm">Rupees {words(Math.round(p.net))} only</p> : null}
         </footer>
-        <p className="text-ink-3 mt-5 text-xs">Computer-generated payslip for a fictional company in the HR+ demo. No signature required.</p>
+        {employer.length ? (
+          <div className="mt-5 text-sm">
+            <p className="font-display font-semibold">{t("Paid by the company on top of your salary")}</p>
+            <ul className="text-ink-2 mt-1.5 grid gap-x-8 gap-y-1 sm:grid-cols-2">
+              {employer.map((l) => (
+                <li key={l.code} className="flex justify-between">
+                  <span>{t(l.label)}</span>
+                  <span className="tabular">{money(l.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <p className="text-ink-3 mt-5 text-xs">{t("Computer-generated payslip. No signature required.")}</p>
       </article>
     </div>
   );

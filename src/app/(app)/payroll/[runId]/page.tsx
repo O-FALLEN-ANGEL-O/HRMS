@@ -3,9 +3,13 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { AlertCircle, AlertTriangle, Info, Sparkles } from "lucide-react";
 import { getDb, schema } from "@/db/client";
+import type { PayLine } from "@/db/schema";
 import { requireRole, canRunPayroll } from "@/lib/auth";
 import { Avatar, Pill, StatusPill } from "@/components/ui";
-import { formatINR, monthLabel } from "@/lib/utils";
+import { getFmt } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
+import { country as countryInfo } from "@/lib/countries";
+import { safeJson } from "@/lib/utils";
 import { RunActions } from "../client";
 import type { PayrollFinding } from "@/lib/ai";
 
@@ -13,54 +17,60 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
   const { runId } = await params;
   await requireRole(canRunPayroll);
   const db = await getDb();
+  const [fmt, t] = await Promise.all([getFmt(), getT()]);
   const run = await db.query.payrollRuns.findFirst({ where: eq(schema.payrollRuns.id, runId) });
   if (!run) notFound();
-  const slips = await db
+  const rows = await db
     .select({ p: schema.payslips, name: schema.employees.name, hue: schema.employees.hue, code: schema.employees.code })
     .from(schema.payslips)
     .innerJoin(schema.employees, eq(schema.payslips.employeeId, schema.employees.id))
     .where(eq(schema.payslips.runId, runId))
     .orderBy(schema.employees.name);
+  const slips = rows.map((r) => ({ ...r, deductions: safeJson<PayLine[]>(r.p.deductions, []) }));
+  // One column per kind of deduction that appears in this run.
+  const cols = new Map<string, string>();
+  for (const s of slips) for (const d of s.deductions) cols.set(d.code, d.label);
   const review = run.aiReview ? (JSON.parse(run.aiReview) as { summary: string; source: "ai" | "rules"; findings: PayrollFinding[] }) : null;
-  const sum = (k: "gross" | "pf" | "esi" | "pt" | "tds" | "net" | "reimbursements") => slips.reduce((a, s) => a + s.p[k], 0);
+  const sum = (k: "gross" | "net" | "reimbursements" | "totalDeductions" | "employerCost") => slips.reduce((a, s) => a + s.p[k], 0);
   const errors = review?.findings.filter((f) => f.severity === "error") ?? [];
   const flagged = new Map((review?.findings ?? []).filter((f) => f.severity !== "info").map((f) => [f.employee, f]));
+  const money = (n: number) => fmt.money(n, run.currency);
+  const c = countryInfo(run.country);
 
   return (
     <div className="space-y-6">
       <nav className="no-print text-ink-3 text-sm">
         <Link href="/payroll" className="hover:text-ink">
-          Payroll
+          {t("Payroll")}
         </Link>{" "}
-        / {monthLabel(run.month)}
+        / {fmt.month(run.month)} / {c.flag} {t(c.name)}
       </nav>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-3xl">Payroll, {monthLabel(run.month)}</h1>
+            <h1 className="text-3xl">
+              {c.flag} {t("Payroll, {month}", { month: fmt.month(run.month) })}
+            </h1>
             <StatusPill status={run.status} />
           </div>
-          <p className="text-ink-2 mt-1">
-            {slips.length} people, {formatINR(sum("net"))} to pay out
-          </p>
+          <p className="text-ink-2 mt-1">{t("{country} · {n} people, {amount} to pay out", { country: t(c.name), n: slips.length, amount: money(sum("net")) })}</p>
         </div>
-        <RunActions runId={run.id} month={run.month} status={run.status} hasErrors={errors.length > 0} />
+        <RunActions runId={run.id} month={run.month} country={run.country} status={run.status} hasErrors={errors.length > 0} />
       </div>
 
-      <section aria-label="Totals" className="panel bg-line grid grid-cols-2 gap-px overflow-hidden sm:grid-cols-3 lg:grid-cols-6">
+      <section aria-label={t("Totals")} className="panel bg-line grid grid-cols-2 gap-px overflow-hidden sm:grid-cols-3 lg:grid-cols-5">
         {(
           [
             ["Gross", sum("gross")],
             ["Reimbursements", sum("reimbursements")],
-            ["PF", sum("pf")],
-            ["ESI + PT", sum("esi") + sum("pt")],
-            ["TDS", sum("tds")],
+            ["Deductions", sum("totalDeductions")],
             ["Net pay", sum("net")],
+            ["Employer cost", sum("employerCost")],
           ] as const
         ).map(([l, v]) => (
           <div key={l} className="bg-surface px-4 py-3.5">
-            <p className="text-ink-2 text-sm">{l}</p>
-            <p className="font-display tabular text-xl font-semibold">{formatINR(v)}</p>
+            <p className="text-ink-2 text-sm">{t(l)}</p>
+            <p className="font-display tabular text-xl font-semibold">{money(v)}</p>
           </div>
         ))}
       </section>
@@ -70,9 +80,9 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           <div className="flex items-center gap-2">
             <Sparkles className="text-marigold size-4" aria-hidden />
             <h2 id="audit" className="font-display font-semibold">
-              Payroll check
+              {t("Payroll check")}
             </h2>
-            <Pill t={review.source === "ai" ? "info" : "neutral"}>{review.source === "ai" ? "Workers AI" : "Rule checks"}</Pill>
+            <Pill t={review.source === "ai" ? "info" : "neutral"}>{review.source === "ai" ? "Workers AI" : t("Rule checks")}</Pill>
           </div>
           <p className="mt-2 max-w-[75ch]">{review.summary}</p>
           {review.findings.length ? (
@@ -83,11 +93,11 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
                 .map((f, i) => (
                   <li key={i} className="flex items-start gap-2">
                     {f.severity === "error" ? (
-                      <AlertCircle className="text-rose mt-0.5 size-4 shrink-0" aria-label="Error" />
+                      <AlertCircle className="text-rose mt-0.5 size-4 shrink-0" aria-label={t("Error")} />
                     ) : f.severity === "warning" ? (
-                      <AlertTriangle className="text-marigold mt-0.5 size-4 shrink-0" aria-label="Warning" />
+                      <AlertTriangle className="text-marigold mt-0.5 size-4 shrink-0" aria-label={t("Warning")} />
                     ) : (
-                      <Info className="text-ink-3 mt-0.5 size-4 shrink-0" aria-label="Note" />
+                      <Info className="text-ink-3 mt-0.5 size-4 shrink-0" aria-label={t("Note")} />
                     )}
                     <span>
                       <span className="font-medium">{f.employee}</span>: {f.message}
@@ -102,16 +112,17 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
       <section className="panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-surface-2/60 text-ink-3 text-left">
+            <thead className="bg-surface-2/60 text-ink-3">
               <tr>
-                <th className="px-5 py-2.5 font-medium">Employee</th>
-                <th className="px-3 py-2.5 text-right font-medium">Days</th>
-                <th className="px-3 py-2.5 text-right font-medium">Gross</th>
-                <th className="px-3 py-2.5 text-right font-medium">PF</th>
-                <th className="px-3 py-2.5 text-right font-medium">ESI</th>
-                <th className="px-3 py-2.5 text-right font-medium">PT</th>
-                <th className="px-3 py-2.5 text-right font-medium">TDS</th>
-                <th className="px-5 py-2.5 text-right font-medium">Net</th>
+                <th className="px-5 py-2.5 text-start font-medium">{t("Employee")}</th>
+                <th className="px-3 py-2.5 text-end font-medium">{t("Days")}</th>
+                <th className="px-3 py-2.5 text-end font-medium">{t("Gross")}</th>
+                {[...cols.entries()].map(([code, label]) => (
+                  <th key={code} className="px-3 py-2.5 text-end font-medium whitespace-nowrap">
+                    {t(label)}
+                  </th>
+                ))}
+                <th className="px-5 py-2.5 text-end font-medium">{t("Net")}</th>
               </tr>
             </thead>
             <tbody className="divide-line divide-y">
@@ -127,13 +138,17 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
                         </span>
                       </Link>
                     </td>
-                    <td className="tabular px-3 py-2.5 text-right">{s.p.daysPayable}</td>
-                    <td className="tabular px-3 py-2.5 text-right">{formatINR(s.p.gross)}</td>
-                    <td className="text-ink-2 tabular px-3 py-2.5 text-right">{formatINR(s.p.pf)}</td>
-                    <td className="text-ink-2 tabular px-3 py-2.5 text-right">{s.p.esi ? formatINR(s.p.esi) : "—"}</td>
-                    <td className="text-ink-2 tabular px-3 py-2.5 text-right">{s.p.pt ? formatINR(s.p.pt) : "—"}</td>
-                    <td className="text-ink-2 tabular px-3 py-2.5 text-right">{s.p.tds ? formatINR(s.p.tds) : "—"}</td>
-                    <td className="tabular px-5 py-2.5 text-right font-medium">{formatINR(s.p.net)}</td>
+                    <td className="tabular px-3 py-2.5 text-end">{s.p.daysPayable}</td>
+                    <td className="tabular px-3 py-2.5 text-end">{money(s.p.gross)}</td>
+                    {[...cols.keys()].map((code) => {
+                      const v = s.deductions.find((d) => d.code === code)?.amount ?? 0;
+                      return (
+                        <td key={code} className="text-ink-2 tabular px-3 py-2.5 text-end">
+                          {v ? money(v) : "—"}
+                        </td>
+                      );
+                    })}
+                    <td className="tabular px-5 py-2.5 text-end font-medium">{money(s.p.net)}</td>
                   </tr>
                 );
               })}

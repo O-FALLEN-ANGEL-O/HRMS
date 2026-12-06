@@ -1,18 +1,22 @@
+import { getFmt } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { and, eq, inArray } from "drizzle-orm";
 import { DoorOpen } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireRole, isPeopleTeam } from "@/lib/auth";
 import { Avatar, EmptyState, PageHeader, Pill } from "@/components/ui";
-import { daysBetween, formatDate, plural, todayIST } from "@/lib/utils";
+import { daysBetween, plural } from "@/lib/utils";
 import { Checklist } from "./client";
 
 export const metadata = { title: "Joiners & leavers" };
 
 export default async function LifecyclePage() {
   const user = await requireRole((u) => isPeopleTeam(u) || u.role === "manager");
+  const t = await getT();
+  const fmt = await getFmt();
   const db = await getDb();
-  const today = todayIST();
+  const today = fmt.today();
   const people = await db
     .select()
     .from(schema.employees)
@@ -57,7 +61,7 @@ export default async function LifecyclePage() {
                   ? `Leaves in ${plural(delta, "day")}`
                   : "Last day today"}
             </Pill>
-            <p className="text-ink-3 mt-1 text-xs">{formatDate(keyDate, { day: "numeric", month: "long" })}</p>
+            <p className="text-ink-3 mt-1 text-xs">{fmt.date(keyDate, { day: "numeric", month: "long" })}</p>
           </div>
         </header>
         <Checklist
@@ -77,12 +81,12 @@ export default async function LifecyclePage() {
   return (
     <>
       <PageHeader
-        title="Joiners & leavers"
-        description="Checklists are created automatically when someone is added or their exit starts. When every step is done, their status updates by itself."
+        title={t("Joiners & leavers")}
+        description={t("Checklists are created automatically when someone is added or their exit starts. When every step is done, their status updates by itself.")}
       />
       {people.length === 0 ? (
         <div className="panel">
-          <EmptyState icon={<DoorOpen />} title="No one joining or leaving right now">
+          <EmptyState icon={<DoorOpen />} title={t("No one joining or leaving right now")}>
             {isPeopleTeam(user) ? "Add an employee from People to start an onboarding checklist." : "New joiners on your team will show up here."}
           </EmptyState>
         </div>
@@ -91,7 +95,7 @@ export default async function LifecyclePage() {
           {joining.length ? (
             <section aria-labelledby="joining">
               <h2 id="joining" className="mb-3 text-xl">
-                Joining
+                {t("Joining")}
               </h2>
               <div className="grid gap-5 lg:grid-cols-2">{joining.map(card)}</div>
             </section>
@@ -99,7 +103,7 @@ export default async function LifecyclePage() {
           {leaving.length ? (
             <section aria-labelledby="leaving">
               <h2 id="leaving" className="mb-3 text-xl">
-                Leaving
+                {t("Leaving")}
               </h2>
               <div className="grid gap-5 lg:grid-cols-2">{leaving.map(card)}</div>
             </section>

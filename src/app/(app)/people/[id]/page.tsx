@@ -2,23 +2,30 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { CalendarDays, Mail, MapPin, Phone, Briefcase } from "lucide-react";
+import { CalendarDays, Mail, MapPin, Phone, Briefcase, Clock, FileText } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { leaveBalances } from "@/lib/queries";
-import { salaryBreakup } from "@/lib/payroll";
+import { computePayslip } from "@/lib/payroll/engine";
+import { rulesFor } from "@/app/actions/payroll";
+import { getFmt, getOrg } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/core";
+import { country as countryInfo } from "@/lib/countries";
 import { Avatar, Panel, Pill, Progress, StatusPill } from "@/components/ui";
-import { daysBetween, formatDate, formatINR, plural, todayIST } from "@/lib/utils";
-import { EditProfile, Offboard } from "./client";
+import { daysBetween, safeJson } from "@/lib/utils";
+import { AccessLink, EditProfile, LocalTime, Offboard, SalaryEditor, SendDocument } from "./client";
 
 const fromEmp = alias(schema.employees, "from_emp");
 
-function tenure(joined: string, today: string) {
+function tenure(joined: string, today: string, t: T) {
   const days = daysBetween(joined, today);
-  if (days < 0) return `Joins in ${plural(-days, "day")}`;
+  if (days < 0) return t.plural(-days, "Joins in {n} day", "Joins in {n} days");
   const y = Math.floor(days / 365);
   const m = Math.floor((days % 365) / 30);
-  return y ? `${plural(y, "year")}${m ? `, ${plural(m, "month")}` : ""}` : m ? plural(m, "month") : plural(days, "day");
+  const yy = t.plural(y, "{n} year", "{n} years");
+  const mm = t.plural(m, "{n} month", "{n} months");
+  return y ? `${yy}${m ? `, ${mm}` : ""}` : m ? mm : t.plural(days, "{n} day", "{n} days");
 }
 
 export default async function ProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,11 +34,14 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
   const db = await getDb();
   const emp = await db.query.employees.findFirst({ where: eq(schema.employees.id, id) });
   if (!emp) notFound();
-  const today = todayIST();
+  const [fmt, t, org] = await Promise.all([getFmt(), getT(), getOrg()]);
+  const today = fmt.today();
   const self = emp.id === user.id;
   const canSeePrivate = self || isPeopleTeam(user) || emp.managerId === user.id;
+  const office = emp.officeId ? org.officeById.get(emp.officeId) : undefined;
+  const c = countryInfo(office?.country ?? org.country);
 
-  const [dept, manager, reports, departments, everyone, assets, kudos, goals, salary, chain] = await Promise.all([
+  const [dept, manager, reports, departments, everyone, assets, kudos, goals, salary, chain, docs, templates] = await Promise.all([
     emp.departmentId ? db.query.departments.findFirst({ where: eq(schema.departments.id, emp.departmentId) }) : null,
     emp.managerId ? db.query.employees.findFirst({ where: eq(schema.employees.id, emp.managerId) }) : null,
     db
@@ -71,8 +81,19 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
       }
       return out;
     })(),
+    canSeePrivate
+      ? db
+          .select({ d: schema.documents, sig: schema.signatureRequests.status })
+          .from(schema.documents)
+          .leftJoin(schema.signatureRequests, eq(schema.signatureRequests.documentId, schema.documents.id))
+          .where(eq(schema.documents.employeeId, emp.id))
+          .orderBy(desc(schema.documents.createdAt))
+      : [],
+    isPeopleTeam(user) ? db.select({ id: schema.documentTemplates.id, name: schema.documentTemplates.name }).from(schema.documentTemplates) : [],
   ]);
-  const balances = canSeePrivate ? await leaveBalances(emp.id, today.slice(0, 4)) : [];
+  const balances = canSeePrivate ? await leaveBalances(emp.id, today.slice(0, 4), office?.country) : [];
+  const rules = canSeePrivate ? await rulesFor(office?.country ?? org.country, office?.currency ?? org.currency) : null;
+  const slip = salary && rules ? computePayslip(rules, { annualPay: salary.annualPay, daysInPeriod: 30, options: safeJson(salary.options, {}) }) : null;
 
   const objectives = new Map<string, { title: string; p: number[] }>();
   for (const g of goals) {
@@ -83,9 +104,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Reporting line" className="text-ink-3 flex flex-wrap items-center gap-1 text-sm">
+      <nav aria-label={t("Reporting line")} className="text-ink-3 flex flex-wrap items-center gap-1 text-sm">
         <Link href="/people" className="hover:text-ink">
-          People
+          {t("People")}
         </Link>
         {chain.map((c) => (
           <span key={c.id} className="flex items-center gap-1">
@@ -112,6 +133,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
             </div>
             <p className="text-ink-2">
               {emp.title}, {dept?.name}
+              {office ? ` · ${c.flag} ${office.city}` : ""}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -123,16 +145,20 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                   departmentId: emp.departmentId,
                   managerId: emp.managerId,
                   role: emp.role,
-                  location: emp.location,
+                  email: emp.email,
+                  officeId: emp.officeId,
+                  employmentType: emp.employmentType,
                   phone: emp.phone,
                   bio: emp.bio,
                   skills: emp.skills,
                 }}
                 hr={isPeopleTeam(user)}
                 departments={departments.map((d) => ({ id: d.id, name: d.name }))}
+                offices={org.offices.map((o) => ({ id: o.id, name: o.name }))}
                 people={everyone.filter((p) => p.id !== emp.id)}
               />
             ) : null}
+            {isPeopleTeam(user) && !self && emp.status !== "exited" ? <AccessLink id={emp.id} hasPassword={!!emp.passwordHash} /> : null}
             {isPeopleTeam(user) && !self && emp.status === "active" ? <Offboard id={emp.id} name={emp.name} today={today} /> : null}
           </div>
         </div>
@@ -140,7 +166,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
         <div className="space-y-6">
-          <Panel title="About">
+          <Panel title={t("About")}>
             {emp.bio ? <p className="mb-4 text-sm">{emp.bio}</p> : null}
             <dl className="space-y-2.5 text-sm">
               {[
@@ -151,11 +177,12 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                     {emp.email}
                   </a>,
                 ],
-                [Phone, "Phone", emp.phone ?? "—"],
-                [MapPin, "Location", emp.location],
-                [Briefcase, "Employee ID", `${emp.code}, ${emp.employmentType.replace("_", "-")}`],
-                [CalendarDays, "Joined", `${formatDate(emp.joinedOn, { day: "numeric", month: "long", year: "numeric" })} (${tenure(emp.joinedOn, today)})`],
-                ...(emp.exitOn ? [[CalendarDays, "Last day", formatDate(emp.exitOn, { day: "numeric", month: "long", year: "numeric" })] as const] : []),
+                [Phone, t("Phone"), emp.phone ?? "—"],
+                [MapPin, t("Office"), office ? `${office.name}, ${t(c.name)}` : emp.location],
+                ...(office ? [[Clock, t("Local time"), <LocalTime key="lt" timeZone={office.timezone} />] as const] : []),
+                [Briefcase, t("Employee ID"), `${emp.code}, ${t(emp.employmentType === "full_time" ? "Full-time" : emp.employmentType === "part_time" ? "Part-time" : emp.employmentType === "contract" ? "Contract" : "Intern")}`],
+                [CalendarDays, t("Joined"), `${fmt.longDate(emp.joinedOn)} (${tenure(emp.joinedOn, today, t)})`],
+                ...(emp.exitOn ? [[CalendarDays, t("Last day"), fmt.longDate(emp.exitOn)] as const] : []),
               ].map(([Icon, label, value]) => {
                 const I = Icon as typeof Mail;
                 return (
@@ -176,10 +203,10 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
             ) : null}
           </Panel>
 
-          <Panel title="Team">
+          <Panel title={t("Team")}>
             {manager ? (
               <div className="mb-4">
-                <p className="text-ink-3 mb-2 text-xs">Reports to</p>
+                <p className="text-ink-3 mb-2 text-xs">{t("Reports to")}</p>
                 <Link href={`/people/${manager.id}`} className="hover:bg-surface-2 flex items-center gap-3 rounded-lg p-1">
                   <Avatar name={manager.name} hue={manager.hue} size={34} />
                   <span className="text-sm">
@@ -191,7 +218,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
             ) : null}
             {reports.length ? (
               <>
-                <p className="text-ink-3 mb-2 text-xs">{plural(reports.length, "direct report")}</p>
+                <p className="text-ink-3 mb-2 text-xs">{t.plural(reports.length, "{n} direct report", "{n} direct reports")}</p>
                 <ul className="space-y-1">
                   {reports.map((r) => (
                     <li key={r.id}>
@@ -206,20 +233,20 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                 </ul>
               </>
             ) : !manager ? (
-              <p className="text-ink-2 text-sm">No reporting line set.</p>
+              <p className="text-ink-2 text-sm">{t("No reporting line set.")}</p>
             ) : null}
           </Panel>
         </div>
 
         <div className="space-y-6">
           {canSeePrivate ? (
-            <Panel title={self ? "Your time off this year" : "Time off this year"}>
+            <Panel title={self ? t("Your time off this year") : t("Time off this year")}>
               <div className="grid grid-cols-3 gap-4">
                 {balances
-                  .filter((b) => b.code !== "LOP")
+                  .filter((b) => b.paid && b.annualQuota > 0)
                   .map((b) => (
                     <div key={b.id}>
-                      <p className="text-ink-2 text-sm">{b.name}</p>
+                      <p className="text-ink-2 text-sm">{t(b.name)}</p>
                       <p className="font-display tabular text-2xl font-semibold">
                         {b.remaining}
                         <span className="text-ink-3 text-sm font-normal"> / {b.annualQuota}</span>
@@ -230,42 +257,80 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
             </Panel>
           ) : null}
 
-          {canSeePrivate && salary ? (
+          {canSeePrivate && (salary || isPeopleTeam(user)) && rules ? (
             <Panel
-              title="Compensation"
-              action={<span className="text-ink-3 text-xs">Visible to {self ? "you" : emp.name.split(" ")[0]}, their manager and HR</span>}
+              title={t("Compensation")}
+              action={
+                isPeopleTeam(user) ? (
+                  <SalaryEditor
+                    employeeId={emp.id}
+                    currency={office?.currency ?? org.currency}
+                    annualPay={salary?.annualPay ?? null}
+                    effectiveFrom={salary?.effectiveFrom ?? today}
+                    options={rules.options}
+                    values={safeJson(salary?.options, {})}
+                  />
+                ) : (
+                  <span className="text-ink-3 text-xs">{t("Visible to them, their manager and HR")}</span>
+                )
+              }
             >
-              {(() => {
-                const b = salaryBreakup(salary.annualCtc);
-                return (
-                  <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-                    <div>
-                      <dt className="text-ink-2">Annual CTC</dt>
-                      <dd className="font-display tabular text-xl font-semibold">{formatINR(salary.annualCtc)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-ink-2">Monthly gross</dt>
-                      <dd className="font-display tabular text-xl font-semibold">{formatINR(b.gross)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-ink-2">Basic</dt>
-                      <dd className="font-display tabular text-xl font-semibold">{formatINR(b.basic)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-ink-2">Employer PF</dt>
-                      <dd className="font-display tabular text-xl font-semibold">{formatINR(b.employerPf)}</dd>
-                    </div>
-                  </dl>
-                );
-              })()}
+              {salary && slip ? (
+                <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+                  <div>
+                    <dt className="text-ink-2">{t("Annual pay")}</dt>
+                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(salary.annualPay, salary.currency)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-2">{t("Monthly gross")}</dt>
+                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.gross, rules.currency)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-2">{t("Take-home")}</dt>
+                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.net, rules.currency)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-2">{t("Monthly cost")}</dt>
+                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.employerCost, rules.currency)}</dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="text-ink-2 text-sm">{t("No salary set yet, so they're left out of payroll.")}</p>
+              )}
+              <p className="text-ink-3 mt-3 text-xs">{rules.name}</p>
+            </Panel>
+          ) : null}
+
+          {canSeePrivate && (docs.length || isPeopleTeam(user)) ? (
+            <Panel
+              title={t("Documents")}
+              bodyClassName="p-0"
+              action={isPeopleTeam(user) && templates.length ? <SendDocument employeeId={emp.id} name={emp.name} templates={templates} /> : null}
+            >
+              {docs.length ? (
+                <ul className="divide-line divide-y text-sm">
+                  {docs.map(({ d, sig }) => (
+                    <li key={d.id}>
+                      <Link href={`/documents/${d.id}`} className="hover:bg-surface-2 flex items-center gap-3 px-5 py-2.5">
+                        <FileText className="text-ink-3 size-4" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate">{d.title}</span>
+                        {sig ? <StatusPill status={sig === "signed" ? "signed" : sig} /> : null}
+                        <span className="text-ink-3 text-xs">{fmt.date(d.createdAt)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-ink-2 px-5 py-4 text-sm">{t("No documents yet.")}</p>
+              )}
             </Panel>
           ) : null}
 
           <Panel
-            title="Goals this quarter"
+            title={t("Goals this quarter")}
             action={
               <Link className="link text-sm" href="/performance">
-                Goals & reviews
+                {t("Goals & reviews")}
               </Link>
             }
           >
@@ -285,18 +350,18 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                 })}
               </ul>
             ) : (
-              <p className="text-ink-2 text-sm">No goals set this quarter.</p>
+              <p className="text-ink-2 text-sm">{t("No goals set this quarter.")}</p>
             )}
           </Panel>
 
           {kudos.length ? (
-            <Panel title="Kudos received">
+            <Panel title={t("Kudos received")}>
               <ul className="space-y-3">
                 {kudos.map((k) => (
                   <li key={k.k.id} className="flex gap-3 text-sm">
                     <Avatar name={k.from} hue={k.fromHue} size={28} />
                     <p>
-                      <span className="font-medium">{k.from}</span> <span className="text-ink-3">for {k.k.value}</span>
+                      <span className="font-medium">{k.from}</span> <span className="text-ink-3">· {t(k.k.value)}</span>
                       <span className="text-ink-2 block">{k.k.message}</span>
                     </p>
                   </li>
@@ -306,7 +371,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
           ) : null}
 
           {canSeePrivate && assets.length ? (
-            <Panel title="Equipment" bodyClassName="p-0">
+            <Panel title={t("Equipment")} bodyClassName="p-0">
               <ul className="divide-line divide-y text-sm">
                 {assets.map((a) => (
                   <li key={a.id} className="flex justify-between gap-3 px-5 py-2.5">

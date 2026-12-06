@@ -1,6 +1,11 @@
+import { and, eq } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { approvalsCount, directory, unreadNotifications } from "@/lib/queries";
 import { navFor } from "@/lib/nav";
+import { getFmtConfig, getOrg } from "@/lib/org";
+import { getDb, schema } from "@/db/client";
+import { getDict, getLang } from "@/lib/i18n/server";
+import { LocaleProvider } from "@/lib/i18n/client";
 import { AppShell } from "@/components/app-shell";
 import { MotionProvider } from "@/components/motion-provider";
 import { Toaster } from "sonner";
@@ -9,19 +14,37 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const [approvals, notifications, people] = await Promise.all([approvalsCount(user), unreadNotifications(user.id), directory()]);
+  const db = await getDb();
+  const [org, approvals, notifications, people, toSign, fmt, lang, dict] = await Promise.all([
+    getOrg(),
+    approvalsCount(user),
+    unreadNotifications(user.id),
+    directory(),
+    db.$count(schema.signatureRequests, and(eq(schema.signatureRequests.signerId, user.id), eq(schema.signatureRequests.status, "pending"))),
+    getFmtConfig(),
+    getLang(),
+    getDict(),
+  ]);
   return (
-    <MotionProvider>
-      <AppShell
-        user={{ id: user.id, name: user.name, title: user.title, role: user.role, hue: user.hue }}
-        nav={navFor(user).map(({ show, ...rest }) => rest)}
-        approvals={approvals}
-        notifications={notifications.map((n) => ({ id: n.id, title: n.title, href: n.href, read: !!n.readAt, createdAt: n.createdAt }))}
-        people={people.map((p) => ({ id: p.id, name: p.name, title: p.title }))}
-      >
-        {children}
-      </AppShell>
-      <Toaster position="bottom-right" toastOptions={{ className: "!rounded-[10px] !border-line !bg-surface !text-ink !font-sans" }} />
-    </MotionProvider>
+    <LocaleProvider lang={lang} dict={dict} fmt={fmt}>
+      <MotionProvider>
+        <AppShell
+          user={{ id: user.id, name: user.name, title: user.title, role: user.role, hue: user.hue, isDemo: org.isDemo }}
+          nav={navFor({ role: user.role, reportCount: user.reportCount, flags: org.flags, setupDone: org.setupDone }).map(({ show, ...rest }) => rest)}
+          approvals={approvals}
+          documents={toSign}
+          orgName={org.name}
+          notifications={notifications.map((n) => ({ id: n.id, title: n.title, vars: n.vars, href: n.href, read: !!n.readAt, createdAt: n.createdAt }))}
+          people={people.map((p) => ({ id: p.id, name: p.name, title: p.title }))}
+        >
+          {children}
+        </AppShell>
+        <Toaster
+          position="bottom-right"
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          toastOptions={{ className: "!rounded-[10px] !border-line !bg-surface !text-ink !font-sans" }}
+        />
+      </MotionProvider>
+    </LocaleProvider>
   );
 }

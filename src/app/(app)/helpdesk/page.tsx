@@ -1,3 +1,5 @@
+import { getFmt } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Suspense } from "react";
 import { desc, eq, or } from "drizzle-orm";
@@ -5,13 +7,15 @@ import { LifeBuoy } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { Avatar, EmptyState, PageHeader, Pill, StatusPill } from "@/components/ui";
-import { timeAgo } from "@/lib/utils";
+
 import { NewTicket, TicketFilters } from "./client";
 
 export const metadata = { title: "Helpdesk" };
 
 export default async function HelpdeskPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const user = await requireUser();
+  const t = await getT();
+  const fmt = await getFmt();
   const { view = "open" } = await searchParams;
   const db = await getDb();
   const desk = isPeopleTeam(user);
@@ -27,7 +31,7 @@ export default async function HelpdeskPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader
-        title="Helpdesk"
+        title={t("Helpdesk")}
         description={
           desk
             ? "Every ticket, sorted into IT, HR, Payroll and Facilities as it comes in."
@@ -61,7 +65,7 @@ export default async function HelpdeskPage({ searchParams }: { searchParams: Pro
                         {t.subject}
                       </p>
                       <p className="text-ink-2 truncate text-sm">
-                        {name}, updated {timeAgo(t.updatedAt)}
+                        {name}, updated {fmt.timeAgo(t.updatedAt)}
                       </p>
                     </div>
                   </div>

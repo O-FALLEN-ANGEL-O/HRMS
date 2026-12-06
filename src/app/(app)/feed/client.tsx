@@ -1,29 +1,31 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
 import { Heart, Megaphone } from "lucide-react";
 import { giveKudos, postAnnouncement } from "@/app/actions/people";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Field, SubmitButton } from "@/components/ui";
 
 export function GiveKudos({ people }: { people: { id: string; name: string }[] }) {
+  const t = useT();
   return (
     <FormDialog
       openParam="kudos"
-      title="Give kudos"
-      description="Say thanks for something specific. They'll get a notification."
+      title={t("Give kudos")}
+      description={t("Say thanks for something specific. They'll get a notification.")}
       action={giveKudos}
       trigger={
         <Button variant="outline">
-          <Heart aria-hidden /> Give kudos
+          <Heart aria-hidden /> {t("Give kudos")}
         </Button>
       }
     >
       {() => (
         <>
-          <Field label="To" htmlFor="toId">
+          <Field label={t("To")} htmlFor="toId">
             <select id="toId" name="toId" className="field" required defaultValue="">
               <option value="" disabled>
-                Choose a colleague
+                {t("Choose a colleague")}
               </option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -33,7 +35,7 @@ export function GiveKudos({ people }: { people: { id: string; name: string }[] }
             </select>
           </Field>
           <fieldset>
-            <legend className="label">For</legend>
+            <legend className="label">{t("For")}</legend>
             <div className="grid grid-cols-2 gap-2">
               {[
                 ["ownership", "Ownership"],
@@ -51,7 +53,7 @@ export function GiveKudos({ people }: { people: { id: string; name: string }[] }
               ))}
             </div>
           </fieldset>
-          <Field label="What did they do?" htmlFor="message">
+          <Field label={t("What did they do?")} htmlFor="message">
             <textarea
               id="message"
               name="message"
@@ -59,12 +61,12 @@ export function GiveKudos({ people }: { people: { id: string; name: string }[] }
               required
               minLength={8}
               maxLength={280}
-              placeholder="Be specific — it means more."
+              placeholder={t("Be specific — it means more.")}
             />
           </Field>
           <div className="flex justify-end">
-            <SubmitButton variant="accent" pendingLabel="Sending">
-              Send kudos
+            <SubmitButton variant="accent" pendingLabel={t("Sending")}>
+              {t("Send kudos")}
             </SubmitButton>
           </div>
         </>
@@ -74,31 +76,32 @@ export function GiveKudos({ people }: { people: { id: string; name: string }[] }
 }
 
 export function NewAnnouncement({ canPin }: { canPin: boolean }) {
+  const t = useT();
   return (
     <FormDialog
-      title="Post an announcement"
+      title={t("Post an announcement")}
       action={postAnnouncement}
       trigger={
         <Button variant="primary">
-          <Megaphone aria-hidden /> Post announcement
+          <Megaphone aria-hidden /> {t("Post announcement")}
         </Button>
       }
     >
       {() => (
         <>
-          <Field label="Title" htmlFor="title">
+          <Field label={t("Title")} htmlFor="title">
             <input id="title" name="title" className="field" required minLength={4} maxLength={120} />
           </Field>
-          <Field label="Message" htmlFor="body">
+          <Field label={t("Message")} htmlFor="body">
             <textarea id="body" name="body" className="field min-h-32" required minLength={10} />
           </Field>
           {canPin ? (
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="pinned" className="size-4 accent-[var(--ink)]" /> Pin to the top of everyone&apos;s home page
+              <input type="checkbox" name="pinned" className="size-4 accent-[var(--ink)]" /> {t("Pin to the top of everyone's home page")}
             </label>
           ) : null}
           <div className="flex justify-end">
-            <SubmitButton pendingLabel="Posting">Post</SubmitButton>
+            <SubmitButton pendingLabel={t("Posting")}>{t("Post")}</SubmitButton>
           </div>
         </>
       )}

@@ -21,12 +21,16 @@
 		{
 			"binding": "DB",
 			"database_name": "hrplus",
-			// The id of the D1 database named "hrplus" (Storage & databases > D1 in the dashboard).
-			// The app creates its tables and demo data itself on first run.
-			"database_id": "e5024672-fb35-4343-8e1a-3feb2624636d",
-			"migrations_dir": "drizzle/migrations"
+			// Shared directory of companies and sign-in emails (src/db/control.ts).
+			// The app creates its tables itself on first run.
+			"database_id": "e5024672-fb35-4343-8e1a-3feb2624636d"
 		}
 	],
+	// Each company's data lives in its own Durable Object with SQLite storage (src/db/org-do.ts).
+	"durable_objects": {
+		"bindings": [{ "name": "ORG", "class_name": "OrgDatabase" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["OrgDatabase"] }],
 	"ai": {
 		"binding": "AI"
 	},
@@ -34,10 +38,10 @@
 		"DEMO_MODE": "true"
 	},
 	"triggers": {
-		// 02:00 IST every day: reset the demo data.
+		// 02:00 IST every day: reset the demo company.
 		"crons": ["30 20 * * *"]
 	},
-	// Run the Worker next to the D1 database rather than next to the visitor: each page makes
+	// Run the Worker next to the databases rather than next to the visitor: each page makes
 	// several database queries, and those hops dominate response time otherwise.
 	"placement": {
 		"mode": "smart"

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { animate, motion, useReducedMotion, type Variants } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useFmt } from "@/lib/i18n/client";
 
 const ease = [0.2, 0.7, 0.2, 1] as const;
 
@@ -157,7 +158,7 @@ export function Sparkline({ data, tone = "teal", className, label }: { data: num
   const last = pts.at(-1)!;
   const color = TONE_VAR[tone];
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-9 w-full overflow-visible", className)} role="img" aria-label={label ?? "Trend"} preserveAspectRatio="none">
+    <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-9 w-full overflow-visible", className)} role="img" aria-label={label ?? "—"} preserveAspectRatio="none">
       <defs>
         <linearGradient id={`sg${id}`} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity="0.28" />
@@ -324,23 +325,25 @@ export function DayBars({
 
 /* ---------------- Hero ---------------- */
 
-/** Ticking IST clock. Renders a placeholder until mounted to avoid hydration drift. */
+/** Ticking clock in the viewer's office time zone. Renders a placeholder until mounted to avoid hydration drift. */
 export function LiveClock() {
+  const f = useFmt();
   const [now, setNow] = React.useState<Date | null>(null);
   React.useEffect(() => {
     setNow(new Date());
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
-  const fmt = (o: Intl.DateTimeFormatOptions) => (now ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", ...o }).format(now) : "");
-  const hm = fmt({ hour: "numeric", minute: "2-digit", hour12: true });
+  const fmt = (o: Intl.DateTimeFormatOptions) => (now ? new Intl.DateTimeFormat(f.cfg.locale, { timeZone: f.cfg.timeZone, ...o }).format(now) : "");
+  const hm = fmt({ hour: "numeric", minute: "2-digit" });
   const s = fmt({ second: "2-digit" }).padStart(2, "0");
+  const dayPeriod = hm.match(/\s?([^\d\s:.]+\.?\s?[^\d\s:.]*)$/)?.[1] ?? "";
   return (
     <p className="font-display tabular flex items-baseline gap-1 text-3xl font-semibold sm:text-4xl" suppressHydrationWarning>
-      <span>{now ? hm.replace(/\s?(am|pm)/i, "") : "--:--"}</span>
+      <span>{now ? (dayPeriod ? hm.slice(0, hm.length - dayPeriod.length).trim() : hm) : "--:--"}</span>
       <span className="text-marigold-ink w-[2ch] text-lg sm:text-xl">{now ? s : "--"}</span>
-      <span className="text-ink-2 text-base font-medium uppercase sm:text-lg">{now ? hm.match(/am|pm/i)?.[0] : ""}</span>
-      <span className="text-ink-3 ml-1 text-xs font-normal">IST</span>
+      <span className="text-ink-2 text-base font-medium uppercase sm:text-lg">{now ? dayPeriod : ""}</span>
+      <span className="text-ink-3 ms-1 text-xs font-normal">{now ? f.zoneName() : ""}</span>
     </p>
   );
 }

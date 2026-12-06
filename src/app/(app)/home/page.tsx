@@ -2,7 +2,10 @@ import Link from "next/link";
 import { and, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import {
   BriefcaseBusiness,
+  CalendarClock,
   CalendarDays,
+  FileSignature,
+  Rocket,
   CalendarPlus,
   Cake,
   Heart,
@@ -21,11 +24,15 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam, type CurrentUser } from "@/lib/auth";
-import { leaveBalances, pendingApprovals } from "@/lib/queries";
+import { holidayScope, leaveBalances, pendingApprovals } from "@/lib/queries";
+import { getFmt, getOrg } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/core";
+import type { Fmt } from "@/lib/format";
 import { ClockCard } from "@/components/clock-card";
 import { Avatar, StatusPill } from "@/components/ui";
 import { Bento, DayBars, HeroChip, KpiTile, LiveClock, QuickAction, Ring, Tile, type DayBar, type Tone } from "@/components/dashboard";
-import { addDays, cn, formatDate, formatINR, isWeekend, monthLabel, plural, timeAgo, todayIST } from "@/lib/utils";
+import { addDays, cn, isWeekend, minutesIn } from "@/lib/utils";
 
 export const metadata = { title: "Home" };
 
@@ -51,15 +58,15 @@ const {
   leaveTypes,
 } = schema;
 
-function greeting() {
-  const h = (new Date().getUTCHours() + 5.5) % 24;
+function greeting(timeZone: string) {
+  const h = minutesIn(timeZone) / 60;
   return h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-/** The last `n` working days up to and including today (weekends skipped). */
-function lastWorkdays(today: string, n: number) {
+/** The last `n` working days up to and including today (weekend skipped). */
+function lastWorkdays(today: string, n: number, weekend: number[]) {
   const out: string[] = [];
-  for (let d = today; out.length < n; d = addDays(d, -1)) if (!isWeekend(d)) out.unshift(d);
+  for (let d = today; out.length < n; d = addDays(d, -1)) if (!isWeekend(d, weekend)) out.unshift(d);
   return out;
 }
 
@@ -69,9 +76,9 @@ type Kpi = { label: string; value: string | number; sub?: string; href: string; 
  * Attendance over the last two working weeks for whoever this person looks after:
  * everyone (People team), their reports (managers) or just themselves.
  */
-async function fortnight(user: CurrentUser, today: string, holidayDates: string[]) {
+async function fortnight(user: CurrentUser, today: string, holidayDates: string[], fmt: Fmt, t: T) {
   const db = await getDb();
-  const days = lastWorkdays(today, 10);
+  const days = lastWorkdays(today, 10, fmt.cfg.weekend);
   const from = days[0]!;
   const scope = isPeopleTeam(user) ? "company" : user.reportCount > 0 ? "team" : "me";
 
@@ -102,15 +109,15 @@ async function fortnight(user: CurrentUser, today: string, holidayDates: string[
     const rows = att.filter((a) => a.date === d && a.checkIn);
     const out = lv.filter((l) => l.startDate <= d && l.endDate >= d).length;
     const holiday = holidayDates.includes(d);
-    const base = { date: d, label: formatDate(d, { weekday: "narrow" }), today: d === today, muted: holiday };
-    const when = d === today ? "Today" : formatDate(d, { weekday: "short", day: "numeric", month: "short" });
+    const base = { date: d, label: fmt.date(d, { weekday: "narrow" }), today: d === today, muted: holiday };
+    const when = d === today ? t("Today") : fmt.date(d, { weekday: "short", day: "numeric", month: "short" });
     if (scope === "me") {
       const r = rows[0];
       const end = r?.checkOut ?? (d === today && r?.checkIn ? new Date().toISOString() : null);
       const hours = r?.checkIn && end ? Math.max(0, Date.parse(end) - Date.parse(r.checkIn)) / 3_600_000 : 0;
-      return { ...base, value: Math.round(hours * 10) / 10, note: holiday ? `${when}, holiday` : out ? `${when}, on leave` : when };
+      return { ...base, value: Math.round(hours * 10) / 10, note: holiday ? `${when}, ${t("holiday")}` : out ? `${when}, ${t("on leave")}` : when };
     }
-    return { ...base, value: rows.length, secondary: out, note: holiday ? `${when}, holiday` : when };
+    return { ...base, value: rows.length, secondary: out, note: holiday ? `${when}, ${t("holiday")}` : when };
   });
 
   const worked = bars.filter((b) => b.value > 0 && !b.today);
@@ -118,51 +125,64 @@ async function fortnight(user: CurrentUser, today: string, holidayDates: string[
   return { scope, bars, head, avg, max: scope === "me" ? Math.max(10, ...bars.map((b) => b.value)) : Math.max(head, 1) };
 }
 
-async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaited<ReturnType<typeof fortnight>>>): Promise<Kpi[]> {
+async function roleKpis(
+  user: CurrentUser,
+  today: string,
+  trendP: Promise<Awaited<ReturnType<typeof fortnight>>>,
+  fmt: Fmt,
+  t: T,
+  countries: string[],
+): Promise<Kpi[]> {
   // The trend comes in as a promise so its queries run alongside these instead of before them.
   const db = await getDb();
   const month = today.slice(0, 7);
 
   if (isPeopleTeam(user)) {
-    const [headcount, present, onLeave, openTickets, joining, run, enps, trend] = await Promise.all([
+    const [headcount, present, onLeave, openTickets, joining, runs, enps, trend] = await Promise.all([
       db.$count(employees, ne(employees.status, "exited")),
       db.$count(attendance, eq(attendance.date, today)),
       db.$count(leaveRequests, and(eq(leaveRequests.status, "approved"), lte(leaveRequests.startDate, today), gte(leaveRequests.endDate, today))),
       db.$count(tickets, ne(tickets.status, "resolved")),
       db.$count(employees, inArray(employees.status, ["onboarding", "offboarding"])),
-      db.query.payrollRuns.findFirst({ where: eq(payrollRuns.month, month) }),
-      db.select({ s: surveyResponses.score }).from(surveyResponses).where(eq(surveyResponses.surveyId, "srv_enps")),
+      db.select({ status: payrollRuns.status }).from(payrollRuns).where(eq(payrollRuns.month, month)),
+      db
+        .select({ s: surveyResponses.score })
+        .from(surveyResponses)
+        .innerJoin(schema.surveys, eq(surveyResponses.surveyId, schema.surveys.id))
+        .where(and(eq(schema.surveys.kind, "enps"), eq(schema.surveys.status, "open"))),
       trendP,
     ]);
+    const paid = runs.filter((r) => r.status === "finalized").length;
+    const drafts = runs.length - paid;
     const presentSeries = trend.bars.filter((b) => !b.muted).map((b) => b.value);
     const prom = enps.filter((r) => r.s >= 9).length;
     const det = enps.filter((r) => r.s <= 6).length;
     const enpsScore = enps.length ? Math.round(((prom - det) / enps.length) * 100) : null;
     return [
       {
-        label: "In today",
+        label: t("In today"),
         value: `${present}/${headcount}`,
-        sub: `${onLeave} on leave`,
+        sub: t("{n} on leave", { n: onLeave }),
         href: "/attendance",
         series: presentSeries,
         tone: "teal",
         icon: <Users />,
       },
       {
-        label: `Payroll, ${monthLabel(month).split(" ")[0]}`,
-        value: run ? (run.status === "finalized" ? "Paid" : "Draft") : "Not run",
-        sub: run ? (run.status === "finalized" ? "payslips published" : "review and finalize") : "ready to run",
+        label: t("Payroll, {month}", { month: fmt.date(`${month}-01`, { month: "long" }) }),
+        value: `${paid}/${countries.length}`,
+        sub: drafts ? t("{n} draft(s) to review", { n: drafts }) : paid === countries.length ? t("all countries paid") : t("countries paid"),
         href: "/payroll",
-        tone: run?.status === "finalized" ? "teal" : "marigold",
-        ring: run ? (run.status === "finalized" ? 1 : 0.6) : 0.05,
+        tone: paid === countries.length ? "teal" : "marigold",
+        ring: countries.length ? Math.max(0.05, (paid + drafts * 0.5) / countries.length) : 0,
         icon: <Wallet />,
       },
-      { label: "Open tickets", value: openTickets, sub: "across all desks", href: "/helpdesk", tone: openTickets > 6 ? "rose" : "sky", icon: <LifeBuoy /> },
-      { label: "Joiners & leavers", value: joining, sub: "checklists in progress", href: "/lifecycle", tone: "sky", icon: <UserPlus /> },
+      { label: t("Open tickets"), value: openTickets, sub: t("across all desks"), href: "/helpdesk", tone: openTickets > 6 ? "rose" : "sky", icon: <LifeBuoy /> },
+      { label: t("Joiners & leavers"), value: joining, sub: t("checklists in progress"), href: "/lifecycle", tone: "sky", icon: <UserPlus /> },
       {
         label: "eNPS",
         value: enpsScore === null ? "—" : enpsScore > 0 ? `+${enpsScore}` : enpsScore,
-        sub: `${plural(enps.length, "response")}`,
+        sub: t.plural(enps.length, "{n} response", "{n} responses"),
         href: "/surveys",
         tone: (enpsScore ?? 0) >= 30 ? "teal" : (enpsScore ?? 0) >= 0 ? "marigold" : "rose",
         ring: enpsScore === null ? 0 : (enpsScore + 100) / 200,
@@ -184,15 +204,15 @@ async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaite
       trendP,
     ]);
     const presentSeries = trend.bars.filter((b) => !b.muted).map((b) => b.value);
-    const perDay = lastWorkdays(today, 10).map((d) => recent.filter((r) => r.at.slice(0, 10) === d).length);
+    const perDay = lastWorkdays(today, 10, fmt.cfg.weekend).map((d) => recent.filter((r) => r.at.slice(0, 10) === d).length);
     return [
-      { label: "New applicants", value: fresh, sub: "waiting to be screened", href: "/recruitment", series: perDay, tone: "marigold", icon: <Inbox /> },
-      { label: "In process", value: active, sub: "screening to offer", href: "/recruitment", tone: "sky", icon: <Users /> },
-      { label: "Open roles", value: open, sub: "hiring now", href: "/recruitment", tone: "teal", icon: <BriefcaseBusiness /> },
+      { label: t("New applicants"), value: fresh, sub: t("waiting to be screened"), href: "/recruitment", series: perDay, tone: "marigold", icon: <Inbox /> },
+      { label: t("In process"), value: active, sub: t("screening to offer"), href: "/recruitment", tone: "sky", icon: <Users /> },
+      { label: t("Open roles"), value: open, sub: t("hiring now"), href: "/recruitment", tone: "teal", icon: <BriefcaseBusiness /> },
       {
-        label: "Offers out",
+        label: t("Offers out"),
         value: offers,
-        sub: "awaiting answers",
+        sub: t("awaiting answers"),
         href: "/recruitment",
         tone: "teal",
         ring: active ? offers / active : 0,
@@ -202,9 +222,9 @@ async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaite
   }
 
   const [balances, lastSlip, trend] = await Promise.all([
-    leaveBalances(user.id, today.slice(0, 4)),
+    leaveBalances(user.id, today.slice(0, 4), user.office?.country),
     db
-      .select({ net: payslips.net, month: payrollRuns.month })
+      .select({ net: payslips.net, currency: payslips.currency, month: payrollRuns.month })
       .from(payslips)
       .innerJoin(payrollRuns, eq(payslips.runId, payrollRuns.id))
       .where(and(eq(payslips.employeeId, user.id), eq(payrollRuns.status, "finalized")))
@@ -217,9 +237,9 @@ async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaite
   if (user.reportCount > 0) {
     const todayBar = trend.bars.find((b) => b.today);
     kpis.push({
-      label: "Your team today",
+      label: t("Your team today"),
       value: `${todayBar?.value ?? 0}/${trend.head}`,
-      sub: `${todayBar?.secondary ?? 0} on leave`,
+      sub: t("{n} on leave", { n: todayBar?.secondary ?? 0 }),
       href: "/attendance",
       series: presentSeries,
       tone: "teal",
@@ -228,9 +248,9 @@ async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaite
   } else {
     const hrs = trend.bars.filter((b) => !b.muted && !b.today && b.value > 0).map((b) => b.value);
     kpis.push({
-      label: "Average day",
+      label: t("Average day"),
       value: trend.avg ? `${Math.floor(trend.avg)}h ${String(Math.round((trend.avg % 1) * 60)).padStart(2, "0")}m` : "—",
-      sub: "last two weeks",
+      sub: t("last two weeks"),
       href: "/attendance",
       series: hrs,
       tone: "sky",
@@ -239,13 +259,13 @@ async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaite
   }
   const tones: Tone[] = ["teal", "sky", "marigold"];
   balances
-    .filter((b) => b.code !== "LOP" && b.annualQuota > 0)
+    .filter((b) => b.paid && b.annualQuota > 0)
     .slice(0, 3)
     .forEach((b, i) =>
       kpis.push({
-        label: b.name,
+        label: t(b.name),
         value: b.remaining,
-        sub: `of ${b.annualQuota} days left${b.pending ? `, ${b.pending} pending` : ""}`,
+        sub: t("of {n} days left", { n: b.annualQuota }) + (b.pending ? `, ${t("{n} pending", { n: b.pending })}` : ""),
         href: "/time-off",
         ring: b.remaining / b.annualQuota,
         tone: tones[i % tones.length],
@@ -254,9 +274,9 @@ async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaite
     );
   if (lastSlip[0])
     kpis.push({
-      label: "Last payslip",
-      value: formatINR(lastSlip[0].net),
-      sub: monthLabel(lastSlip[0].month),
+      label: t("Last payslip"),
+      value: fmt.money(lastSlip[0].net, lastSlip[0].currency),
+      sub: fmt.month(lastSlip[0].month),
       href: "/payroll",
       tone: "teal",
       icon: <Wallet />,
@@ -264,44 +284,51 @@ async function roleKpis(user: CurrentUser, today: string, trendP: Promise<Awaite
   return kpis;
 }
 
-function quickActions(user: CurrentUser) {
+function quickActions(user: CurrentUser, t: T, onShifts: boolean) {
   const all = {
-    leave: { href: "/time-off?new=1", icon: <CalendarPlus />, label: "Apply for time off", hint: "Half days and holidays counted for you" },
-    expense: { href: "/expenses?new=1", icon: <Receipt />, label: "File an expense", hint: "Paid with the next payroll" },
-    ticket: { href: "/helpdesk?new=1", icon: <Ticket />, label: "Raise a ticket", hint: "Sorted to the right team" },
-    assistant: { href: "/assistant", icon: <Sparkles />, label: "Ask HR assistant", hint: "Answers from company policy" },
-    payroll: { href: "/payroll", icon: <Wallet />, label: "Run payroll", hint: "PF, ESI, PT and TDS checked" },
-    person: { href: "/people?add=1", icon: <UserPlus />, label: "Add a person", hint: "Onboarding checklist included" },
-    kudos: { href: "/feed?kudos=1", icon: <Heart />, label: "Give kudos", hint: "Thank someone in public" },
-    pipeline: { href: "/recruitment", icon: <BriefcaseBusiness />, label: "Open the pipeline", hint: "Score and move candidates" },
+    leave: { href: "/time-off?new=1", icon: <CalendarPlus />, label: t("Apply for time off"), hint: t("Half days and holidays counted for you") },
+    expense: { href: "/expenses?new=1", icon: <Receipt />, label: t("File an expense"), hint: t("Paid with the next payroll") },
+    ticket: { href: "/helpdesk?new=1", icon: <Ticket />, label: t("Raise a ticket"), hint: t("Sorted to the right team") },
+    assistant: { href: "/assistant", icon: <Sparkles />, label: t("Ask HR assistant"), hint: t("Answers from company policy") },
+    payroll: { href: "/payroll", icon: <Wallet />, label: t("Run payroll"), hint: t("Every country, local rules") },
+    person: { href: "/people?add=1", icon: <UserPlus />, label: t("Add a person"), hint: t("Onboarding checklist included") },
+    kudos: { href: "/feed?kudos=1", icon: <Heart />, label: t("Give kudos"), hint: t("Thank someone in public") },
+    pipeline: { href: "/recruitment", icon: <BriefcaseBusiness />, label: t("Open the pipeline"), hint: t("Score and move candidates") },
+    roster: { href: "/shifts", icon: <CalendarClock />, label: t("Plan shifts"), hint: t("Build and publish the roster") },
+    myShifts: { href: "/shifts", icon: <CalendarClock />, label: t("My shifts"), hint: t("See your week, swap a shift") },
+    docs: { href: "/documents", icon: <FileSignature />, label: t("Send for signature"), hint: t("Offer letters and contracts") },
   };
-  if (isPeopleTeam(user)) return [all.payroll, all.person, all.ticket, all.assistant];
+  if (isPeopleTeam(user)) return [all.payroll, all.person, all.docs, all.assistant];
   if (user.role === "recruiter") return [all.pipeline, all.leave, all.kudos, all.assistant];
-  if (user.reportCount > 0) return [all.leave, all.kudos, all.expense, all.assistant];
-  return [all.leave, all.expense, all.ticket, all.assistant];
+  if (user.reportCount > 0) return [onShifts ? all.roster : all.leave, all.kudos, all.expense, all.assistant];
+  return [onShifts ? all.myShifts : all.leave, all.expense, all.ticket, all.assistant];
 }
 
 export default async function HomePage() {
   const user = await requireUser();
   const db = await getDb();
-  const today = todayIST();
+  const [fmt, t, org] = await Promise.all([getFmt(), getT(), getOrg()]);
+  const today = fmt.today();
   const weekAhead = addDays(today, 14);
+  const office = user.office;
 
   // Everything below runs concurrently: one database round trip's worth of waiting, not three.
   const trendP = db
     .select({ date: holidays.date })
     .from(holidays)
-    .where(and(eq(holidays.optional, false), gte(holidays.date, addDays(today, -21)), lte(holidays.date, today)))
+    .where(and(eq(holidays.optional, false), holidayScope(office), gte(holidays.date, addDays(today, -21)), lte(holidays.date, today)))
     .then((rows) =>
       fortnight(
         user,
         today,
         rows.map((h) => h.date),
+        fmt,
+        t,
       ),
     );
-  const kpisP = roleKpis(user, today, trendP);
+  const kpisP = roleKpis(user, today, trendP, fmt, t, org.countries.filter((c) => org.offices.some((o) => o.country === c)));
 
-  const [todayRow, approvals, myPending, hol, upcomingLeave, people, pinned, recentKudos, goals, myTasks, trend, kpis] = await Promise.all([
+  const [todayRow, approvals, myPending, hol, upcomingLeave, people, pinned, recentKudos, goals, myTasks, trend, kpis, todayShift, toSign, toAck] = await Promise.all([
     db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, user.id), eq(attendance.date, today)) }),
     pendingApprovals(user),
     db
@@ -312,7 +339,7 @@ export default async function HomePage() {
     db
       .select()
       .from(holidays)
-      .where(and(gte(holidays.date, today), lte(holidays.date, addDays(today, 45))))
+      .where(and(holidayScope(office), gte(holidays.date, today), lte(holidays.date, addDays(today, 45))))
       .orderBy(holidays.date),
     db
       .select({ r: leaveRequests, name: employees.name, hue: employees.hue })
@@ -366,7 +393,25 @@ export default async function HomePage() {
       .limit(5),
     trendP,
     kpisP,
+    db
+      .select({ name: schema.shifts.name, start: schema.shifts.start, end: schema.shifts.end, shiftId: schema.rosterEntries.shiftId })
+      .from(schema.rosterEntries)
+      .leftJoin(schema.shifts, eq(schema.rosterEntries.shiftId, schema.shifts.id))
+      .where(and(eq(schema.rosterEntries.employeeId, user.id), eq(schema.rosterEntries.date, today), eq(schema.rosterEntries.published, true)))
+      .limit(1),
+    db
+      .select({ id: schema.signatureRequests.id, documentId: schema.signatureRequests.documentId, title: schema.documents.title })
+      .from(schema.signatureRequests)
+      .innerJoin(schema.documents, eq(schema.signatureRequests.documentId, schema.documents.id))
+      .where(and(eq(schema.signatureRequests.signerId, user.id), eq(schema.signatureRequests.status, "pending"))),
+    db
+      .select({ id: schema.documents.id, title: schema.documents.title })
+      .from(schema.documents)
+      .leftJoin(schema.acknowledgements, and(eq(schema.acknowledgements.documentId, schema.documents.id), eq(schema.acknowledgements.employeeId, user.id)))
+      .where(and(eq(schema.documents.requiresAck, true), sql`${schema.acknowledgements.employeeId} is null`)),
   ]);
+  const shiftToday = todayShift[0];
+  const rostered = todayShift.length > 0;
 
   const onLeaveToday = upcomingLeave.find((l) => l.r.employeeId === user.id && l.r.startDate <= today && l.r.endDate >= today);
   const holidayToday = hol.find((h) => h.date === today && !h.optional);
@@ -396,7 +441,7 @@ export default async function HomePage() {
     goalsByObj.set(g.id, e);
   }
 
-  const waiting = approvals.leave.length + approvals.regularizations.length + approvals.expenses.length;
+  const waiting = approvals.leave.length + approvals.regularizations.length + approvals.expenses.length + approvals.swaps.length;
   const first = user.name.split(" ")[0];
 
   const waitingItems = [
@@ -404,24 +449,32 @@ export default async function HomePage() {
       id: a.r.id,
       name: a.name,
       hue: a.hue,
-      kind: "Leave",
-      what: `${a.r.days === 1 ? "1 day" : `${a.r.days} days`} ${a.type.toLowerCase()}, from ${formatDate(a.r.startDate)}`,
+      kind: t("Leave"),
+      what: t("{n} day(s) {type}, from {date}", { n: a.r.days, type: t(a.type).toLowerCase(), date: fmt.date(a.r.startDate) }),
       when: a.r.createdAt,
     })),
     ...approvals.regularizations.map((a) => ({
       id: a.r.id,
       name: a.name,
       hue: a.hue,
-      kind: "Attendance",
-      what: `Correction for ${formatDate(a.r.date)}`,
+      kind: t("Attendance"),
+      what: t("Correction for {date}", { date: fmt.date(a.r.date) }),
       when: a.r.createdAt,
     })),
     ...approvals.expenses.map((a) => ({
       id: a.r.id,
       name: a.name,
       hue: a.hue,
-      kind: "Expense",
-      what: `${formatINR(a.r.amount)} ${a.r.category}`,
+      kind: t("Expense"),
+      what: `${fmt.moneyExact(a.r.amount, a.r.currency)} ${t(a.r.category)}`,
+      when: a.r.createdAt,
+    })),
+    ...approvals.swaps.map((a) => ({
+      id: a.r.id,
+      name: a.name,
+      hue: a.hue,
+      kind: t("Shift swap"),
+      what: t("With {name} on {date}", { name: a.withName, date: fmt.date(a.r.date) }),
       when: a.r.createdAt,
     })),
   ]
@@ -433,16 +486,16 @@ export default async function HomePage() {
       key: h.id,
       icon: <CalendarDays aria-hidden />,
       tone: "sky" as const,
-      title: h.name,
-      sub: h.optional ? "Optional holiday" : "Company holiday",
+      title: t(h.name),
+      sub: h.optional ? t("Optional holiday") : t("Public holiday"),
       date: h.date,
     })),
     ...upcomingLeave.slice(0, 4).map((l) => ({
       key: l.r.id,
       icon: <Plane aria-hidden />,
       tone: "teal" as const,
-      title: l.r.employeeId === user.id ? "You're off" : `${l.name} is off`,
-      sub: l.r.startDate < today ? `Back after ${formatDate(l.r.endDate)}` : plural(l.r.days, "day"),
+      title: l.r.employeeId === user.id ? t("You're off") : t("{name} is off", { name: l.name }),
+      sub: l.r.startDate < today ? t("Back after {date}", { date: fmt.date(l.r.endDate) }) : t.plural(l.r.days, "{n} day", "{n} days"),
       date: l.r.startDate < today ? today : l.r.startDate,
     })),
     ...celebrations.map((c) => ({
@@ -452,12 +505,12 @@ export default async function HomePage() {
       title:
         c.id === user.id
           ? c.kind === "birthday"
-            ? "Your birthday"
-            : `Your ${plural(c.years!, "year")} at Northwind`
+            ? t("Your birthday")
+            : t("Your {n} year(s) at {company}", { n: c.years!, company: org.name })
           : c.kind === "birthday"
-            ? `${c.name}'s birthday`
-            : `${c.name}, ${plural(c.years!, "year")} at Northwind`,
-      sub: c.kind === "birthday" ? "Birthday" : "Work anniversary",
+            ? t("{name}'s birthday", { name: c.name })
+            : t("{name}, {n} year(s) at {company}", { name: c.name, n: c.years!, company: org.name }),
+      sub: c.kind === "birthday" ? t("Birthday") : t("Work anniversary"),
       date: c.date,
     })),
   ]
@@ -467,7 +520,8 @@ export default async function HomePage() {
   const toneBg = { sky: "bg-sky-soft text-sky", teal: "bg-teal-soft text-teal", marigold: "bg-marigold-soft text-marigold-ink" };
   const odd = kpis.length % 2 === 1;
   const trendTitle =
-    trend.scope === "company" ? "Attendance, last two weeks" : trend.scope === "team" ? "Your team, last two weeks" : "Your hours, last two weeks";
+    trend.scope === "company" ? t("Attendance, last two weeks") : trend.scope === "team" ? t("Your team, last two weeks") : t("Your hours, last two weeks");
+  const docsWaiting = toSign.length + toAck.length;
 
   return (
     <Bento>
@@ -483,43 +537,59 @@ export default async function HomePage() {
           <div>
             <p className="text-ink-2 flex items-center gap-2 text-sm">
               <span className="bg-teal live-dot inline-block size-2 rounded-full" aria-hidden />
-              {formatDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+              {fmt.date(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+              {office ? <span className="text-ink-3">· {office.city}</span> : null}
             </p>
             <h1 className="mt-2 text-4xl sm:text-5xl">
-              {greeting()}, <span className="text-marigold-ink">{first}</span>
+              {t(greeting(fmt.cfg.timeZone))}, <span className="text-marigold-ink">{first}</span>
             </h1>
             <div className="mt-3">
               <LiveClock />
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
+              {user.role === "admin" && !org.setupDone ? (
+                <HeroChip href="/setup" tone="marigold">
+                  <Rocket aria-hidden /> {t("Finish setting up {company}", { company: org.name })}
+                </HeroChip>
+              ) : null}
               {waiting ? (
                 <HeroChip href="/approvals" tone="marigold">
-                  <Inbox aria-hidden /> {plural(waiting, "request")} waiting on you
+                  <Inbox aria-hidden /> {t.plural(waiting, "{n} request waiting on you", "{n} requests waiting on you")}
+                </HeroChip>
+              ) : null}
+              {docsWaiting ? (
+                <HeroChip href={toSign[0] ? `/documents/${toSign[0].documentId}` : `/documents/${toAck[0]!.id}`} tone="marigold">
+                  <FileSignature aria-hidden /> {toSign.length ? t.plural(toSign.length, "{n} document to sign", "{n} documents to sign") : t("Please read: {title}", { title: toAck[0]!.title })}
+                </HeroChip>
+              ) : null}
+              {shiftToday?.name ? (
+                <HeroChip href="/shifts">
+                  <CalendarClock aria-hidden /> {t("{name} shift {start}–{end}", { name: t(shiftToday.name), start: shiftToday.start!, end: shiftToday.end! })}
                 </HeroChip>
               ) : null}
               {myPending.length ? (
                 <HeroChip href="/time-off">
-                  <Plane aria-hidden /> {plural(myPending.length, "request")} of yours pending
+                  <Plane aria-hidden /> {t.plural(myPending.length, "{n} request of yours pending", "{n} requests of yours pending")}
                 </HeroChip>
               ) : null}
               {holidayToday ? (
                 <HeroChip href="/time-off">
-                  <PartyPopper aria-hidden /> {holidayToday.name} today
+                  <PartyPopper aria-hidden /> {t("{name} today", { name: t(holidayToday.name) })}
                 </HeroChip>
               ) : nextHoliday ? (
                 <HeroChip href="/time-off">
-                  <CalendarDays aria-hidden /> {nextHoliday.name}, {formatDate(nextHoliday.date, { weekday: "short", day: "numeric", month: "short" })}
+                  <CalendarDays aria-hidden /> {t(nextHoliday.name)}, {fmt.date(nextHoliday.date, { weekday: "short", day: "numeric", month: "short" })}
                 </HeroChip>
               ) : null}
               {outToday ? (
                 <HeroChip href="/time-off">
-                  <Users aria-hidden /> {outToday} out today
+                  <Users aria-hidden /> {t("{n} out today", { n: outToday })}
                 </HeroChip>
               ) : null}
             </div>
           </div>
-          <nav aria-label="Quick actions" className="grid gap-2.5 sm:grid-cols-2">
-            {quickActions(user).map((a) => (
+          <nav aria-label={t("Quick actions")} className="grid gap-2.5 sm:grid-cols-2">
+            {quickActions(user, t, org.flags.shifts === true && rostered).map((a) => (
               <QuickAction key={a.label} {...a} />
             ))}
           </nav>
@@ -530,13 +600,14 @@ export default async function HomePage() {
       <Tile className="col-span-12 lg:col-span-5" bodyClassName="flex items-center p-6">
         <ClockCard
           today={todayRow ? { checkIn: todayRow.checkIn, checkOut: todayRow.checkOut, mode: todayRow.mode } : null}
-          isWorkday={!isWeekend(today) && !holidayToday}
-          holiday={holidayToday ? `Holiday: ${holidayToday.name}` : null}
+          isWorkday={rostered ? !!shiftToday?.shiftId : !isWeekend(today, fmt.cfg.weekend) && !holidayToday}
+          holiday={holidayToday && !shiftToday?.shiftId ? t("Holiday: {name}", { name: t(holidayToday.name) }) : null}
           onLeave={onLeaveToday ? "You're on leave today" : null}
+          shift={shiftToday?.name ? { name: shiftToday.name, start: shiftToday.start!, end: shiftToday.end! } : null}
         />
       </Tile>
 
-      <div className="col-span-12 grid grid-cols-2 gap-4 lg:col-span-7 lg:gap-5" role="group" aria-label="At a glance">
+      <div className="col-span-12 grid grid-cols-2 gap-4 lg:col-span-7 lg:gap-5" role="group" aria-label={t("At a glance")}>
         {kpis.map((k, i) => (
           <KpiTile key={k.label} {...k} className={cn(odd && i === 0 && "col-span-2")} />
         ))}
@@ -546,16 +617,16 @@ export default async function HomePage() {
       <Tile
         className="col-span-12 lg:col-span-7"
         title={trendTitle}
-        action={{ label: "Attendance", href: "/attendance" }}
+        action={{ label: t("Attendance"), href: "/attendance" }}
         glow="var(--teal)"
         bodyClassName="flex flex-col"
       >
         <DayBars
           data={trend.bars}
           max={trend.max}
-          unit={trend.scope === "me" ? "hours" : `of ${trend.head} in`}
-          primaryLabel={trend.scope === "me" ? "Hours worked" : "Clocked in"}
-          secondaryLabel={trend.scope === "me" ? undefined : "on leave"}
+          unit={trend.scope === "me" ? t("hours") : t("of {n} in", { n: trend.head })}
+          primaryLabel={trend.scope === "me" ? t("Hours worked") : t("Clocked in")}
+          secondaryLabel={trend.scope === "me" ? undefined : t("on leave")}
           tone="teal"
         />
       </Tile>
@@ -563,8 +634,8 @@ export default async function HomePage() {
       <Tile
         className="col-span-12 lg:col-span-5"
         bodyClassName="p-0"
-        title={waiting ? "Waiting on you" : "Your requests"}
-        action={waiting ? { label: "Review all", href: "/approvals" } : { label: "Time off", href: "/time-off" }}
+        title={waiting ? t("Waiting on you") : t("Your requests")}
+        action={waiting ? { label: t("Review all"), href: "/approvals" } : { label: t("Time off"), href: "/time-off" }}
       >
         {waiting ? (
           <ul className="divide-line divide-y">
@@ -576,9 +647,9 @@ export default async function HomePage() {
                     <p className="truncate text-sm font-medium">{i.name}</p>
                     <p className="text-ink-2 truncate text-sm">{i.what}</p>
                   </div>
-                  <div className="shrink-0 text-right">
+                  <div className="shrink-0 text-end">
                     <span className="bg-surface-2 text-ink-2 inline-block rounded-full px-2 py-0.5 text-[0.7rem] font-medium">{i.kind}</span>
-                    <span className="text-ink-3 mt-0.5 block text-xs">{timeAgo(i.when)}</span>
+                    <span className="text-ink-3 mt-0.5 block text-xs">{fmt.timeAgo(i.when)}</span>
                   </div>
                 </Link>
               </li>
@@ -586,7 +657,7 @@ export default async function HomePage() {
             {waiting > 5 ? (
               <li>
                 <Link href="/approvals" className="text-ink-2 hover:text-ink block px-5 py-3 text-sm">
-                  and {plural(waiting - 5, "more request")}
+                  {t.plural(waiting - 5, "and {n} more request", "and {n} more requests")}
                 </Link>
               </li>
             ) : null}
@@ -596,10 +667,10 @@ export default async function HomePage() {
             {myPending.map((p) => (
               <li key={p.r.id} className="flex items-center justify-between gap-3 px-5 py-3">
                 <div>
-                  <p className="text-sm font-medium">{p.type}</p>
+                  <p className="text-sm font-medium">{t(p.type)}</p>
                   <p className="text-ink-2 text-sm">
-                    {formatDate(p.r.startDate)}
-                    {p.r.endDate !== p.r.startDate ? ` to ${formatDate(p.r.endDate)}` : ""}, {plural(p.r.days, "day")}
+                    {fmt.date(p.r.startDate)}
+                    {p.r.endDate !== p.r.startDate ? ` – ${fmt.date(p.r.endDate)}` : ""}, {t.plural(p.r.days, "{n} day", "{n} days")}
                   </p>
                 </div>
                 <StatusPill status="pending" />
@@ -608,35 +679,34 @@ export default async function HomePage() {
           </ul>
         ) : (
           <div className="text-ink-2 px-5 py-8 text-sm">
-            Nothing pending. Plan a break from{" "}
+            {t("Nothing pending.")}{" "}
             <Link className="link" href="/time-off?new=1">
-              Time off
+              {t("Apply for time off")}
             </Link>{" "}
-            or file a claim in{" "}
+            ·{" "}
             <Link className="link" href="/expenses?new=1">
-              Expenses
+              {t("File an expense")}
             </Link>
-            .
           </div>
         )}
       </Tile>
 
       {/* ---------- Coming up / goals / company ---------- */}
-      <Tile className="col-span-12 md:col-span-6 xl:col-span-4" bodyClassName="p-0" title="Coming up" glow="var(--sky)">
+      <Tile className="col-span-12 md:col-span-6 xl:col-span-4" bodyClassName="p-0" title={t("Coming up")} glow="var(--sky)">
         {comingUp.length ? (
           <ol className="relative px-5 pb-3">
-            <span className="bg-line absolute top-3 bottom-6 left-[2.55rem] w-px" aria-hidden />
+            <span className="bg-line absolute start-[2.55rem] top-3 bottom-6 w-px" aria-hidden />
             {comingUp.map((i) => (
               <li key={i.key} className="relative flex items-center gap-3 py-2.5">
                 <span className="tabular border-line bg-surface w-10 shrink-0 rounded-lg border py-1 text-center leading-none">
-                  <span className="text-ink-3 block text-[0.62rem] uppercase">{formatDate(i.date, { month: "short" })}</span>
+                  <span className="text-ink-3 block text-[0.62rem] uppercase">{fmt.date(i.date, { month: "short" })}</span>
                   <span className="font-display block text-base font-semibold">{Number(i.date.slice(8))}</span>
                 </span>
                 <span className={cn("relative grid size-7 shrink-0 place-items-center rounded-full [&_svg]:size-3.5", toneBg[i.tone])}>{i.icon}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{i.title}</p>
                   <p className="text-ink-3 text-xs">
-                    {i.date === today ? "Today · " : ""}
+                    {i.date === today ? `${t("Today")} · ` : ""}
                     {i.sub}
                   </p>
                 </div>
@@ -644,26 +714,26 @@ export default async function HomePage() {
             ))}
           </ol>
         ) : (
-          <p className="text-ink-2 px-5 pb-5 text-sm">A quiet fortnight: no holidays, leave or birthdays coming up.</p>
+          <p className="text-ink-2 px-5 pb-5 text-sm">{t("A quiet fortnight: no holidays, leave or birthdays coming up.")}</p>
         )}
       </Tile>
 
       <Tile
         className="col-span-12 md:col-span-6 xl:col-span-4"
-        title={myTasks.length ? "Your lifecycle tasks" : "Your goals"}
-        action={{ label: "Open", href: myTasks.length ? "/lifecycle" : "/performance" }}
+        title={myTasks.length ? t("Your lifecycle tasks") : t("Your goals")}
+        action={{ label: t("Open"), href: myTasks.length ? "/lifecycle" : "/performance" }}
         glow="var(--teal)"
       >
         {myTasks.length ? (
           <ul className="space-y-2">
-            {myTasks.map((t) => (
-              <li key={t.t.id} className="border-line flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm">
-                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", t.t.dueOn < today ? "bg-rose" : "bg-marigold")} aria-hidden />
+            {myTasks.map((task) => (
+              <li key={task.t.id} className="border-line flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm">
+                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", task.t.dueOn < today ? "bg-rose" : "bg-marigold")} aria-hidden />
                 <div className="min-w-0">
-                  <p className="font-medium">{t.t.title}</p>
+                  <p className="font-medium">{t(task.t.title)}</p>
                   <p className="text-ink-2">
-                    {t.name}, due {formatDate(t.t.dueOn)}
-                    {t.t.dueOn < today ? <span className="text-rose ml-1">overdue</span> : null}
+                    {t("{name}, due {date}", { name: task.name, date: fmt.date(task.t.dueOn) })}
+                    {task.t.dueOn < today ? <span className="text-rose ms-1">{t("overdue")}</span> : null}
                   </p>
                 </div>
               </li>
@@ -681,7 +751,7 @@ export default async function HomePage() {
                   </Ring>
                   <div className="min-w-0">
                     <p className="line-clamp-2 text-sm font-medium">{g.title}</p>
-                    <p className="text-ink-3 text-xs">{plural(g.progress.length, "key result")}</p>
+                    <p className="text-ink-3 text-xs">{t.plural(g.progress.length, "{n} key result", "{n} key results")}</p>
                   </div>
                 </li>
               );
@@ -689,23 +759,22 @@ export default async function HomePage() {
           </ul>
         ) : (
           <p className="text-ink-2 text-sm">
-            No goals yet this quarter.{" "}
+            {t("No goals yet this quarter.")}{" "}
             <Link className="link" href="/performance">
-              Set your first goal
+              {t("Set your first goal")}
             </Link>
-            .
           </p>
         )}
       </Tile>
 
-      <Tile className="col-span-12 xl:col-span-4" title="Around the company" action={{ label: "Feed", href: "/feed" }}>
+      <Tile className="col-span-12 xl:col-span-4" title={t("Around the company")} action={{ label: t("Feed"), href: "/feed" }}>
         {pinned[0] ? (
           <article className="bg-surface-2/60 rounded-xl p-4">
-            <p className="text-marigold-ink text-xs font-semibold tracking-wide uppercase">{pinned[0].a.pinned ? "Pinned" : "Latest"}</p>
+            <p className="text-marigold-ink text-xs font-semibold tracking-wide uppercase">{pinned[0].a.pinned ? t("Pinned") : t("Latest")}</p>
             <p className="mt-1 font-medium">{pinned[0].a.title}</p>
             <p className="text-ink-2 mt-1 line-clamp-3 text-sm">{pinned[0].a.body}</p>
             <p className="text-ink-3 mt-1.5 text-xs">
-              {pinned[0].name}, {timeAgo(pinned[0].a.createdAt)}
+              {pinned[0].name}, {fmt.timeAgo(pinned[0].a.createdAt)}
             </p>
           </article>
         ) : null}
@@ -714,8 +783,8 @@ export default async function HomePage() {
             <li key={k.k.id} className="flex gap-3 text-sm">
               <Avatar name={k.toName} hue={k.toHue} size={28} />
               <p className="text-ink-2">
-                <span className="text-ink font-medium">{k.fromName.split(" ")[0]}</span> to{" "}
-                <span className="text-ink font-medium">{k.toName.split(" ")[0]}</span>: {k.k.message}
+                <span className="text-ink font-medium">{k.fromName.split(" ")[0]}</span> → <span className="text-ink font-medium">{k.toName.split(" ")[0]}</span>:{" "}
+                {k.k.message}
               </p>
             </li>
           ))}

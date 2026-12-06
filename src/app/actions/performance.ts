@@ -8,7 +8,8 @@ import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
 import { run, UserError } from "@/lib/action";
 import { draftReview } from "@/lib/ai";
 import { notify } from "@/lib/queries";
-import { newId, quarterLabel, todayIST } from "@/lib/utils";
+import { newId, quarterLabel } from "@/lib/utils";
+import { todayFor } from "@/lib/org";
 
 const { objectives, keyResults, reviews, employees, kudos } = schema;
 
@@ -27,7 +28,7 @@ export async function createObjective(input: z.input<typeof objSchema>) {
     for (const kr of v.krs) if (kr.start === kr.target) throw new UserError(`"${kr.title}": start and target can't be the same.`);
     const db = await getDb();
     const id = newId("obj");
-    await db.insert(objectives).values({ id, ownerId: user.id, title: v.title, quarter: quarterLabel(todayIST()) });
+    await db.insert(objectives).values({ id, ownerId: user.id, title: v.title, quarter: quarterLabel(await todayFor(user)) });
     await db
       .insert(keyResults)
       .values(
@@ -127,7 +128,7 @@ export async function saveReview(input: z.input<typeof reviewSchema>) {
       .update(reviews)
       .set({ strengths: v.strengths || null, growth: v.growth || null, summary: v.summary || null, rating: v.rating, status: v.submit ? "submitted" : "draft" })
       .where(eq(reviews.id, v.id));
-    if (v.submit) await notify(r.employeeId, `${user.name.split(" ")[0]} shared your ${r.cycle} review`, "/performance");
+    if (v.submit) await notify(r.employeeId, "{name} shared your {cycle} review", { name: user.name.split(" ")[0]!, cycle: r.cycle }, "/performance");
     revalidatePath("/performance");
     return { message: v.submit ? "Review submitted and shared." : "Draft saved." };
   });

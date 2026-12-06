@@ -7,7 +7,8 @@ import { CalendarPlus, ChevronLeft, ChevronRight, TreePalm } from "lucide-react"
 import { applyLeave, cancelLeave } from "@/app/actions/workday";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, EmptyState, Field, StatusPill, SubmitButton } from "@/components/ui";
-import { addDays, cn, formatDate, isWeekend, plural, workingDays } from "@/lib/utils";
+import { addDays, cn, isWeekend, workingDays } from "@/lib/utils";
+import { useFmt, useT } from "@/lib/i18n/client";
 
 export function ApplyLeave({
   types,
@@ -15,45 +16,48 @@ export function ApplyLeave({
   today,
   holidays,
 }: {
-  types: { id: string; name: string; code: string }[];
+  types: { id: string; name: string; code: string; paid: boolean; quota: number }[];
   balances: { id: string; remaining: number }[];
   today: string;
   holidays: string[];
 }) {
+  const t = useT();
+  const fmt = useFmt();
   const [typeId, setTypeId] = useState(types[0]?.id ?? "");
   const [start, setStart] = useState(addDays(today, 1));
   const [end, setEnd] = useState(addDays(today, 1));
   const [half, setHalf] = useState(false);
-  const days = start && end && end >= start ? (half ? 0.5 : workingDays(start, end, holidays)) : 0;
+  const days = start && end && end >= start ? (half ? 0.5 : workingDays(start, end, holidays, fmt.cfg.weekend)) : 0;
   const remaining = balances.find((b) => b.id === typeId)?.remaining;
-  const isLop = types.find((t) => t.id === typeId)?.code === "LOP";
+  const sel = types.find((x) => x.id === typeId);
+  const isLop = !!sel && (!sel.paid || sel.quota === 0);
 
   return (
     <FormDialog
       openParam="new"
-      title="Apply for time off"
-      description="Your manager gets notified right away."
+      title={t("Apply for time off")}
+      description={t("Your manager gets notified right away.")}
       action={applyLeave}
       trigger={
         <Button variant="accent">
-          <CalendarPlus aria-hidden /> Apply for time off
+          <CalendarPlus aria-hidden /> {t("Apply for time off")}
         </Button>
       }
     >
       {({ fieldErrors }) => (
         <>
-          <Field label="Type" htmlFor="leaveTypeId">
+          <Field label={t("Type")} htmlFor="leaveTypeId">
             <select id="leaveTypeId" name="leaveTypeId" className="field" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {t.code !== "LOP" ? ` (${balances.find((b) => b.id === t.id)?.remaining ?? 0} left)` : ""}
+              {types.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {t(x.name)}
+                  {x.paid && x.quota > 0 ? ` (${t("{n} left", { n: balances.find((b) => b.id === x.id)?.remaining ?? 0 })})` : ""}
                 </option>
               ))}
             </select>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="From" htmlFor="startDate">
+            <Field label={t("From")} htmlFor="startDate">
               <input
                 id="startDate"
                 name="startDate"
@@ -67,7 +71,7 @@ export function ApplyLeave({
                 }}
               />
             </Field>
-            <Field label="To" htmlFor="endDate">
+            <Field label={t("To")} htmlFor="endDate">
               <input
                 id="endDate"
                 name="endDate"
@@ -90,7 +94,7 @@ export function ApplyLeave({
               disabled={start !== end}
               onChange={(e) => setHalf(e.target.checked)}
             />
-            Half day
+            {t("Half day")}
           </label>
           <p
             className={cn(
@@ -99,15 +103,15 @@ export function ApplyLeave({
             )}
             aria-live="polite"
           >
-            {days === 0 ? "Those dates are weekends or holidays." : `${plural(days, "working day")}`}
-            {!isLop && remaining !== undefined ? `, ${Math.max(0, remaining - days)} left after this` : isLop ? ", deducted from salary" : ""}
+            {days === 0 ? t("Those dates are weekends or holidays.") : t.plural(days, "{n} working day", "{n} working days")}
+            {!isLop && remaining !== undefined ? `, ${t("{n} left after this", { n: Math.max(0, remaining - days) })}` : isLop ? `, ${t("deducted from salary")}` : ""}
           </p>
-          <Field label="Reason" htmlFor="reason">
-            <textarea id="reason" name="reason" required minLength={3} className="field min-h-20" placeholder="A few words for your manager" />
+          <Field label={t("Reason")} htmlFor="reason">
+            <textarea id="reason" name="reason" required minLength={3} className="field min-h-20" placeholder={t("A few words for your manager")} />
           </Field>
           <div className="flex justify-end">
-            <SubmitButton variant="accent" pendingLabel="Sending">
-              Send request
+            <SubmitButton variant="accent" pendingLabel={t("Sending")}>
+              {t("Send request")}
             </SubmitButton>
           </div>
         </>
@@ -119,27 +123,28 @@ export function ApplyLeave({
 export function Balances({
   balances,
 }: {
-  balances: { id: string; name: string; code: string; quota: number; used: number; pending: number; remaining: number; hue: number }[];
+  balances: { id: string; name: string; code: string; paid: boolean; quota: number; used: number; pending: number; remaining: number; hue: number }[];
 }) {
+  const t = useT();
   return (
-    <section aria-label="Balances" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-label={t("Balances")} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {balances.map((b, i) => {
-        const isLop = b.code === "LOP";
+        const isLop = !b.paid || b.quota === 0;
         const usedPct = b.quota ? b.used / b.quota : 0;
         const pendPct = b.quota ? b.pending / b.quota : 0;
         return (
           <div key={b.id} className="panel p-4">
-            <p className="text-ink-2 text-sm">{b.name}</p>
+            <p className="text-ink-2 text-sm">{t(b.name)}</p>
             {isLop ? (
               <>
                 <p className="font-display tabular mt-1 text-3xl font-semibold">{b.used}</p>
-                <p className="text-ink-3 text-xs">days taken this year</p>
+                <p className="text-ink-3 text-xs">{t("days taken this year")}</p>
               </>
             ) : (
               <>
                 <p className="font-display tabular mt-1 text-3xl font-semibold">
                   {b.remaining}
-                  <span className="text-ink-3 ml-1 text-base font-normal">/ {b.quota}</span>
+                  <span className="text-ink-3 ms-1 text-base font-normal">/ {b.quota}</span>
                 </p>
                 <div className="bg-surface-2 mt-3 flex h-2 overflow-hidden rounded-full" aria-hidden>
                   <motion.div
@@ -158,7 +163,8 @@ export function Balances({
                   />
                 </div>
                 <p className="text-ink-3 mt-1.5 text-xs">
-                  {b.used} used{b.pending ? `, ${b.pending} pending` : ""}
+                  {t("{n} used", { n: b.used })}
+                  {b.pending ? `, ${t("{n} pending", { n: b.pending })}` : ""}
                 </p>
               </>
             )}
@@ -188,10 +194,12 @@ export function MyRequests({
   today: string;
 }) {
   const [pending, start] = useTransition();
+  const t = useT();
+  const fmt = useFmt();
   if (!rows.length)
     return (
-      <EmptyState icon={<TreePalm />} title="No time off yet this year">
-        When you apply, your requests and their status show up here.
+      <EmptyState icon={<TreePalm />} title={t("No time off yet this year")}>
+        {t("When you apply, your requests and their status show up here.")}
       </EmptyState>
     );
   return (
@@ -202,11 +210,11 @@ export function MyRequests({
             <div className="min-w-0">
               <p className="flex items-center gap-2 text-sm font-medium">
                 <span className="size-2 rounded-full" style={{ background: `oklch(0.62 0.12 ${r.hue})` }} aria-hidden />
-                {r.type}, {plural(r.days, "day")}
+                {t(r.type)}, {t.plural(r.days, "{n} day", "{n} days")}
               </p>
               <p className="text-ink-2 text-sm">
-                {formatDate(r.start)}
-                {r.end !== r.start ? ` to ${formatDate(r.end)}` : ""}
+                {fmt.date(r.start)}
+                {r.end !== r.start ? ` – ${fmt.date(r.end)}` : ""}
               </p>
               {r.note ? (
                 <p className="text-ink-2 mt-1 text-sm">
@@ -227,7 +235,7 @@ export function MyRequests({
                     })
                   }
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
               ) : null}
             </div>
@@ -255,47 +263,50 @@ export function TeamCalendar({
   holidays: { date: string; name: string }[];
   meId: string;
 }) {
+  const t = useT();
+  const fmt = useFmt();
   const [offset, setOffset] = useState(0); // weeks shown start at `start`; arrows move a week
   const days = useMemo(() => Array.from({ length: 35 }, (_, i) => addDays(start, i + offset * 7)), [start, offset]);
   const hol = new Map(holidays.map((h) => [h.date, h.name]));
-  const outOn = (d: string) => leave.filter((l) => l.start <= d && l.end >= d && !isWeekend(d) && !hol.has(d));
-  const label = formatDate(days[14]!, { month: "long", year: "numeric" });
+  const wk = fmt.cfg.weekend;
+  const outOn = (d: string) => leave.filter((l) => l.start <= d && l.end >= d && !isWeekend(d, wk) && !hol.has(d));
+  const label = fmt.date(days[14]!, { month: "long", year: "numeric" });
 
   return (
     <div>
       <div className="mb-3 flex items-center justify-between px-2">
         <p className="font-display font-semibold">{label}</p>
         <div className="flex gap-1">
-          <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o - 1)} disabled={offset <= -4} aria-label="Previous week">
-            <ChevronLeft />
+          <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o - 1)} disabled={offset <= -4} aria-label={t("Previous week")}>
+            <ChevronLeft className="rtl:-scale-x-100" />
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setOffset(0)} disabled={offset === 0}>
-            Today
+            {t("Today")}
           </Button>
-          <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o + 1)} disabled={offset >= 4} aria-label="Next week">
-            <ChevronRight />
+          <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o + 1)} disabled={offset >= 4} aria-label={t("Next week")}>
+            <ChevronRight className="rtl:-scale-x-100" />
           </Button>
         </div>
       </div>
       <div
         className="border-line bg-line grid grid-cols-7 gap-px overflow-hidden rounded-[10px] border text-xs"
         role="grid"
-        aria-label={`Leave calendar, ${label}`}
+        aria-label={`${t("Leave calendar")}, ${label}`}
       >
-        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+        {days.slice(0, 7).map((d) => (
           <div key={d} role="columnheader" className="bg-surface-2 text-ink-3 px-2 py-1.5 text-center font-medium">
-            {d}
+            {fmt.date(d, { weekday: "short" })}
           </div>
         ))}
         {days.map((d) => {
           const out = outOn(d);
-          const weekend = isWeekend(d);
+          const weekend = isWeekend(d, wk);
           const holiday = hol.get(d);
           return (
             <div
               key={d}
               role="gridcell"
-              aria-label={`${formatDate(d, { weekday: "long", day: "numeric", month: "long" })}${holiday ? `, ${holiday}` : ""}${out.length ? `, off: ${out.map((o) => o.name).join(", ")}` : ""}`}
+              aria-label={`${fmt.date(d, { weekday: "long", day: "numeric", month: "long" })}${holiday ? `, ${t(holiday)}` : ""}${out.length ? `, ${t("off")}: ${out.map((o) => o.name).join(", ")}` : ""}`}
               className={cn(
                 "bg-surface min-h-[84px] p-1.5",
                 (weekend || d.slice(0, 7) !== month) && "bg-surface/60",
@@ -312,7 +323,7 @@ export function TeamCalendar({
                   {Number(d.slice(8))}
                 </span>
               </div>
-              {holiday ? <p className="bg-sky-soft text-sky truncate rounded px-1 py-0.5 text-[0.7rem]">{holiday}</p> : null}
+              {holiday ? <p className="bg-sky-soft text-sky truncate rounded px-1 py-0.5 text-[0.7rem]">{t(holiday)}</p> : null}
               <div className="space-y-0.5">
                 {out.slice(0, 3).map((o) => (
                   <div
@@ -323,16 +334,16 @@ export function TeamCalendar({
                     )}
                     style={o.status === "approved" ? { background: `oklch(0.93 0.04 ${o.hue})`, color: `oklch(0.35 0.08 ${o.hue})` } : undefined}
                   >
-                    <span className="truncate">{o.employeeId === meId ? "You" : o.name.split(" ")[0]}</span>
+                    <span className="truncate">{o.employeeId === meId ? t("You") : o.name.split(" ")[0]}</span>
                   </div>
                 ))}
-                {out.length > 3 ? <p className="text-ink-3 px-1 text-[0.7rem]">+{out.length - 3} more</p> : null}
+                {out.length > 3 ? <p className="text-ink-3 px-1 text-[0.7rem]">{t("+{n} more", { n: out.length - 3 })}</p> : null}
               </div>
             </div>
           );
         })}
       </div>
-      <p className="text-ink-3 mt-2 px-2 text-xs">Dashed means waiting for approval.</p>
+      <p className="text-ink-3 mt-2 px-2 text-xs">{t("Dashed means waiting for approval.")}</p>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/server";
 import { getDb, schema } from "@/db/client";
 import { requireUser } from "@/lib/auth";
 import { Chat } from "./chat";

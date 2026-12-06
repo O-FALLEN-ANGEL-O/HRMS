@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
@@ -10,6 +11,7 @@ import { cn } from "@/lib/utils";
 type P = { id: string; name: string; title: string; hue: number; managerId: string | null; department: string; departmentHue: number; status: string };
 
 export function OrgTree({ people, meId }: { people: P[]; meId: string }) {
+  const t = useT();
   const children = useMemo(() => {
     const m = new Map<string | null, P[]>();
     for (const p of people) {
@@ -116,10 +118,10 @@ export function OrgTree({ people, meId }: { people: P[]; meId: string }) {
     <div className="max-w-3xl">
       <div className="mb-4 flex gap-2">
         <Button variant="outline" size="sm" onClick={() => setOpen(new Set(people.map((p) => p.id)))}>
-          Expand all
+          {t("Expand all")}
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setOpen(new Set((children.get(null) ?? []).map((p) => p.id)))}>
-          Collapse
+          {t("Collapse")}
         </Button>
       </div>
       {render(children.get(null) ?? [], 0)}

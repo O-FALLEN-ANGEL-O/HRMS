@@ -1,5 +1,7 @@
 "use client";
 
+import { useT, useFmt } from "@/lib/i18n/client";
+
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
@@ -8,7 +10,7 @@ import { UserPlus, Sparkles, Loader2, Mail, Pause, Play, Lock } from "lucide-rea
 import { addCandidate, moveCandidate, scoreCandidate, setJobStatus } from "@/app/actions/recruitment";
 import { FormDialog } from "@/components/form-dialog";
 import { Avatar, Button, Dialog, DialogContent, Field, Pill, SubmitButton } from "@/components/ui";
-import { cn, timeAgo } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const STAGES = ["applied", "screening", "interview", "offer", "hired", "rejected"] as const;
 type Stage = (typeof STAGES)[number];
@@ -68,6 +70,7 @@ function ScoreRing({ score, size = 34 }: { score: number | null; size?: number }
 }
 
 function Card({ c, onOpen }: { c: Cand; onOpen: () => void }) {
+  const fmt = useFmt();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: c.id, data: { stage: c.stage } });
   const m: Match | null = c.summary ? JSON.parse(c.summary) : null;
   return (
@@ -95,7 +98,7 @@ function Card({ c, onOpen }: { c: Cand; onOpen: () => void }) {
             {c.name}
           </button>
           <p className="text-ink-3 truncate text-xs">
-            {c.source}, {timeAgo(c.createdAt)}
+            {c.source}, {fmt.timeAgo(c.createdAt)}
           </p>
         </div>
       </div>
@@ -129,6 +132,7 @@ function Column({ stage, items, onOpen }: { stage: Stage; items: Cand[]; onOpen:
 }
 
 function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () => void; onMove: (id: string, s: Stage) => void }) {
+  const t = useT();
   const [pending, start] = useTransition();
   const m: Match | null = c?.summary ? JSON.parse(c.summary) : null;
   return (
@@ -138,7 +142,7 @@ function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () =>
           <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-3">
               <label htmlFor="stage" className="text-ink-2 text-sm">
-                Stage
+                {t("Stage")}
               </label>
               <select id="stage" className="field w-auto" value={c.stage} onChange={(e) => onMove(c.id, e.target.value as Stage)}>
                 {STAGES.map((s) => (
@@ -149,7 +153,7 @@ function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () =>
               </select>
               <Button variant="ghost" size="sm" asChild>
                 <a href={`mailto:${c.email}`}>
-                  <Mail aria-hidden /> Email
+                  <Mail aria-hidden /> {t("Email")}
                 </a>
               </Button>
             </div>
@@ -158,7 +162,7 @@ function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () =>
               <div className="flex items-center gap-3">
                 <ScoreRing score={c.score} size={52} />
                 <div className="min-w-0 flex-1">
-                  <p className="font-display font-semibold">Resume match</p>
+                  <p className="font-display font-semibold">{t("Resume match")}</p>
                   <p className="text-ink-2 text-sm">{m?.summary ?? "Not scored yet."}</p>
                 </div>
                 {m ? <Pill t={m.source === "ai" ? "info" : "neutral"}>{m.source === "ai" ? "AI" : "Keywords"}</Pill> : null}
@@ -166,22 +170,22 @@ function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () =>
               {m ? (
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div>
-                    <p className="text-teal mb-1 text-sm font-medium">Matches</p>
+                    <p className="text-teal mb-1 text-sm font-medium">{t("Matches")}</p>
                     <ul className="list-disc space-y-1 pl-4 text-sm">
-                      {m.strengths.length ? m.strengths.map((s, i) => <li key={i}>{s}</li>) : <li className="text-ink-3">Nothing clear</li>}
+                      {m.strengths.length ? m.strengths.map((s, i) => <li key={i}>{s}</li>) : <li className="text-ink-3">{t("Nothing clear")}</li>}
                     </ul>
                   </div>
                   <div>
-                    <p className="text-rose mb-1 text-sm font-medium">Check in interview</p>
+                    <p className="text-rose mb-1 text-sm font-medium">{t("Check in interview")}</p>
                     <ul className="list-disc space-y-1 pl-4 text-sm">
-                      {m.gaps.length ? m.gaps.map((s, i) => <li key={i}>{s}</li>) : <li className="text-ink-3">No obvious gaps</li>}
+                      {m.gaps.length ? m.gaps.map((s, i) => <li key={i}>{s}</li>) : <li className="text-ink-3">{t("No obvious gaps")}</li>}
                     </ul>
                   </div>
                 </div>
               ) : null}
               {m?.questions.length ? (
                 <div className="mt-4">
-                  <p className="mb-1 text-sm font-medium">Questions to ask</p>
+                  <p className="mb-1 text-sm font-medium">{t("Questions to ask")}</p>
                   <ol className="text-ink-2 list-decimal space-y-1 pl-4 text-sm">
                     {m.questions.map((q, i) => (
                       <li key={i}>{q}</li>
@@ -206,7 +210,7 @@ function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () =>
             </section>
 
             <section>
-              <h3 className="font-display mb-2 font-semibold">Resume</h3>
+              <h3 className="font-display mb-2 font-semibold">{t("Resume")}</h3>
               <p className="text-ink-2 text-sm whitespace-pre-line">{c.resume}</p>
             </section>
           </div>
@@ -217,6 +221,7 @@ function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () =>
 }
 
 export function Pipeline({ jobId, candidates }: { jobId: string; candidates: Cand[] }) {
+  const t = useT();
   const [state, move] = useOptimistic(candidates, (s, { id, stage }: { id: string; stage: Stage }) => s.map((c) => (c.id === id ? { ...c, stage } : c)));
   const [openId, setOpenId] = useState<string | null>(null);
   const [, start] = useTransition();
@@ -240,7 +245,7 @@ export function Pipeline({ jobId, candidates }: { jobId: string; candidates: Can
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-ink-2 text-sm">Drag cards between stages, or open a candidate to see their match and move them.</p>
+        <p className="text-ink-2 text-sm">{t("Drag cards between stages, or open a candidate to see their match and move them.")}</p>
         <AddCandidate jobId={jobId} />
       </div>
       <DndContext id={`pipeline-${jobId}`} sensors={sensors} onDragEnd={onDragEnd}>
@@ -256,52 +261,53 @@ export function Pipeline({ jobId, candidates }: { jobId: string; candidates: Can
 }
 
 function AddCandidate({ jobId }: { jobId: string }) {
+  const t = useT();
   return (
     <FormDialog
       side="right"
-      title="Add a candidate"
-      description="Paste their resume text; it's scored against this role's requirements when you save."
+      title={t("Add a candidate")}
+      description={t("Paste their resume text; it's scored against this role's requirements when you save.")}
       action={addCandidate}
       trigger={
         <Button variant="accent">
-          <UserPlus aria-hidden /> Add candidate
+          <UserPlus aria-hidden /> {t("Add candidate")}
         </Button>
       }
     >
       {() => (
         <>
           <input type="hidden" name="jobId" value={jobId} />
-          <Field label="Name" htmlFor="name">
+          <Field label={t("Name")} htmlFor="name">
             <input id="name" name="name" className="field" required />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Email" htmlFor="email">
+            <Field label={t("Email")} htmlFor="email">
               <input id="email" name="email" type="email" className="field" required />
             </Field>
-            <Field label="Phone" htmlFor="phone">
+            <Field label={t("Phone")} htmlFor="phone">
               <input id="phone" name="phone" type="tel" className="field" />
             </Field>
           </div>
-          <Field label="Source" htmlFor="source">
+          <Field label={t("Source")} htmlFor="source">
             <select id="source" name="source" className="field" defaultValue="LinkedIn">
               {["LinkedIn", "Referral", "Careers page", "Naukri", "Agency", "Other"].map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
           </Field>
-          <Field label="Resume text" htmlFor="resumeText">
+          <Field label={t("Resume text")} htmlFor="resumeText">
             <textarea
               id="resumeText"
               name="resumeText"
               className="field min-h-56 font-mono text-xs"
               required
               minLength={40}
-              placeholder="Paste the resume here"
+              placeholder={t("Paste the resume here")}
             />
           </Field>
           <div className="flex justify-end">
-            <SubmitButton variant="accent" pendingLabel="Scoring">
-              Add and score
+            <SubmitButton variant="accent" pendingLabel={t("Scoring")}>
+              {t("Add and score")}
             </SubmitButton>
           </div>
         </>
@@ -311,6 +317,7 @@ function AddCandidate({ jobId }: { jobId: string }) {
 }
 
 export function JobControls({ jobId, status }: { jobId: string; status: "open" | "paused" | "closed" }) {
+  const t = useT();
   const [pending, start] = useTransition();
   const set = (s: "open" | "paused" | "closed") =>
     start(async () => {
@@ -321,16 +328,16 @@ export function JobControls({ jobId, status }: { jobId: string; status: "open" |
     <div className="flex gap-2">
       {status !== "open" ? (
         <Button variant="outline" size="sm" onClick={() => set("open")} disabled={pending}>
-          <Play aria-hidden /> Reopen
+          <Play aria-hidden /> {t("Reopen")}
         </Button>
       ) : (
         <Button variant="outline" size="sm" onClick={() => set("paused")} disabled={pending}>
-          <Pause aria-hidden /> Pause
+          <Pause aria-hidden /> {t("Pause")}
         </Button>
       )}
       {status !== "closed" ? (
         <Button variant="ghost" size="sm" onClick={() => set("closed")} disabled={pending}>
-          <Lock aria-hidden /> Close role
+          <Lock aria-hidden /> {t("Close role")}
         </Button>
       ) : null}
     </div>

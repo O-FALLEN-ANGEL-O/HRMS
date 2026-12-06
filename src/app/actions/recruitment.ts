@@ -9,9 +9,12 @@ import { formObject, run, UserError } from "@/lib/action";
 import { matchResume } from "@/lib/ai";
 import { audit, notify } from "@/lib/queries";
 import { CANDIDATE_STAGES } from "@/db/schema";
-import { addDays, newId, todayIST } from "@/lib/utils";
+import { addDays, newId } from "@/lib/utils";
+import { getOrg, todayFor } from "@/lib/org";
+import { directoryAdd } from "@/db/control";
+import { ONBOARDING_TASKS } from "@/lib/company-presets";
 
-const { jobs, candidates, employees, lifecycleTasks, salaryStructures } = schema;
+const { jobs, candidates, employees, lifecycleTasks } = schema;
 
 async function canTouchJob(jobId: string) {
   const user = await requireUser();
@@ -25,7 +28,7 @@ async function canTouchJob(jobId: string) {
 const jobSchema = z.object({
   title: z.string().min(3, "Add a job title.").max(100),
   departmentId: z.string().min(1),
-  location: z.string().min(2).max(60),
+  officeId: z.string().min(1, "Choose an office."),
   workMode: z.enum(["onsite", "hybrid", "remote"]),
   openings: z.coerce.number().int().min(1).max(50),
   hiringManagerId: z.string().min(1, "Choose a hiring manager."),
@@ -40,8 +43,10 @@ export async function createJob(_: unknown, fd: FormData) {
     const v = jobSchema.parse(formObject(fd));
     const db = await getDb();
     const id = newId("job");
-    await db.insert(jobs).values({ id, ...v });
-    await notify(v.hiringManagerId, `${v.title} is open for hiring`, `/recruitment/${id}`);
+    const office = (await getOrg()).officeById.get(v.officeId);
+    if (!office) throw new UserError("Choose an office.");
+    await db.insert(jobs).values({ id, ...v, location: office.city });
+    await notify(v.hiringManagerId, "{title} is open for hiring", { title: v.title }, `/recruitment/${id}`);
     revalidatePath("/recruitment");
     return { message: `${v.title} is open.` };
   });
@@ -121,49 +126,41 @@ export async function moveCandidate(id: string, stage: (typeof CANDIDATE_STAGES)
 
     // Hiring creates the employee and their onboarding checklist.
     if (next === "hired") {
+      const org = await getOrg();
+      const office = (job.officeId && org.officeById.get(job.officeId)) || org.offices.find((o) => o.isHq) || org.offices[0];
+      const email = c.email.toLowerCase();
+      const taken = await db.query.employees.findFirst({ where: eq(employees.email, email) });
+      if (taken) throw new UserError(`${taken.name} already uses ${email}. Change the candidate's email first.`);
       const count = await db.$count(employees);
       const empId = newId("emp");
-      const joinedOn = addDays(todayIST(), 30);
-      await db.insert(employees).values({
-        id: empId,
-        code: `E${String(count + 1).padStart(3, "0")}`,
-        name: c.name,
-        email: `${c.name.split(" ")[0]!.toLowerCase()}.${(c.name.split(" ")[1] ?? "new").toLowerCase()}@northwind-labs.example`,
-        phone: c.phone,
-        role: "employee",
-        title: job.title,
-        departmentId: job.departmentId,
-        managerId: job.hiringManagerId,
-        location: job.location,
-        status: "onboarding",
-        joinedOn,
-        hue: Math.floor(Math.random() * 360),
-      });
-      await db.insert(salaryStructures).values({ employeeId: empId, annualCtc: 12_00_000, effectiveFrom: joinedOn });
-      const steps: [string, "hr" | "admin" | "manager" | "employee", number][] = [
-        ["Send welcome email and first-day plan", "hr", -5],
-        ["Collect documents (PAN, Aadhaar, bank details)", "hr", -3],
-        ["Prepare laptop and accounts", "admin", -1],
-        ["Assign onboarding buddy", "manager", 0],
-        ["Add to payroll and PF", "hr", 2],
-        ["Set first-quarter goals", "manager", 14],
-      ];
-      await db.insert(lifecycleTasks).values(
-        steps.map(([title, ownerRole, off], i) => ({
-          id: newId("lct"),
-          employeeId: empId,
-          kind: "onboarding" as const,
-          title,
-          ownerRole,
-          dueOn: addDays(joinedOn, off),
-          sort: i,
-        })),
-      );
-      if (job.hiringManagerId) await notify(job.hiringManagerId, `${c.name} accepted — joining ${joinedOn}. Onboarding checklist created.`, "/lifecycle");
+      const joinedOn = addDays(await todayFor(user), 30);
+      await db.batch([
+        db.insert(employees).values({
+          id: empId,
+          code: `E${String(count + 1).padStart(3, "0")}`,
+          name: c.name,
+          email,
+          phone: c.phone,
+          role: "employee",
+          title: job.title,
+          departmentId: job.departmentId,
+          managerId: job.hiringManagerId,
+          officeId: office?.id ?? null,
+          location: office?.city ?? job.location,
+          status: "onboarding",
+          joinedOn,
+          hue: Math.floor(Math.random() * 360),
+        }),
+        db.insert(lifecycleTasks).values(
+          ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({ id: newId("lct"), employeeId: empId, kind: "onboarding" as const, title, ownerRole, dueOn: addDays(joinedOn, off), sort: i })),
+        ),
+      ]);
+      await directoryAdd(user.orgId, email);
+      if (job.hiringManagerId) await notify(job.hiringManagerId, "{name} accepted — joining {date}. Onboarding checklist created.", { name: c.name, date: joinedOn }, "/lifecycle");
       revalidatePath("/lifecycle");
       revalidatePath("/people");
       revalidatePath(`/recruitment/${c.jobId}`);
-      return { message: `${c.name} hired. Employee record and onboarding checklist created (CTC placeholder ₹12L, edit in their profile).` };
+      return { message: `${c.name} hired. Employee record and onboarding checklist created — add their salary and send an offer letter from their profile.` };
     }
     revalidatePath(`/recruitment/${c.jobId}`);
     revalidatePath("/recruitment");
