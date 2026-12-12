@@ -98,7 +98,7 @@ export const PRIVACY: LegalDoc = {
         "HR records your company adds: job, manager, salary and payslips, leave, attendance and optional clock-in location, expenses, documents and signatures, shifts, goals and reviews, helpdesk tickets.",
         "Questions asked to the assistant, kept for 30 days to improve answers; sensitive ones (harassment, health, resignation) are counted but their words are not stored.",
         "Security data: sign-in attempts and an IP address, kept for 24 hours to stop password guessing; an audit log of important actions inside your company.",
-        "We don't use advertising or analytics trackers and we don't sell or share data for marketing.",
+        "Anonymous page-load statistics from Cloudflare Web Analytics, which sets no cookies and builds no profile of you. We don't use advertising trackers and we don't sell or share data for marketing.",
       ],
     },
     {
@@ -166,7 +166,7 @@ export const COOKIES: LegalDoc = {
     {
       heading: "What we don't use",
       body: [
-        "No analytics, advertising, social media or other third-party cookies. Because we only use strictly necessary and preference storage, we don't show a consent banner. If that ever changes, we'll ask for consent first.",
+        "No advertising, social media or other third-party cookies. We measure page speed and visits with Cloudflare Web Analytics, which is cookieless and doesn't track you across sites. Because we only use strictly necessary and preference storage, we don't show a consent banner. If that ever changes, we'll ask for consent first.",
       ],
     },
   ],
