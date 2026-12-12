@@ -6,19 +6,28 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
-  HR+ palette: paper and ink-indigo, with marigold reserved for "now" and the
-  one primary action on a screen. Teal = approved/positive, rose = rejected/alert.
+  Three colour schemes, each with a light and a dark mode. Every scheme has
+  one accent ("marigold" tokens: the single primary action and "now"), three
+  status colours (teal = approved/positive, rose = rejected/alert, sky = info)
+  and a brand colour for the sign-in panel. Text on every background meets
+  WCAG AA. Pick with data-scheme on <html>; "marigold" is the default.
+
+  marigold: paper and ink-indigo with a warm amber accent. Friendly, editorial.
+  harbor:   cool slate with cobalt. Calm and corporate, for finance-heavy teams.
+  grove:    warm cream and deep forest with terracotta. Soft, people-first.
 */
-:root {
+:root,
+:root[data-scheme="marigold"] {
   --paper: #f5f6f9;
   --surface: #ffffff;
   --surface-2: #eef0f5;
   --ink: #18203a;
   --ink-2: #4a536e;
-  --ink-3: #7c859c;
+  --ink-3: #6f7891;
   --line: #e1e4eb;
   --line-strong: #c9cedb;
   --marigold: #e39b12;
+  --on-marigold: #2a1b00;
   --marigold-ink: #8a5a00;
   --marigold-soft: #fdf0d5;
   --teal: #0d7a6e;
@@ -29,19 +38,26 @@
   --sky: #2f6bd8;
   --sky-soft: #e2ecfc;
   --focus: #2f6bd8;
+  --brand: #22305e;
+  --brand-2: #3a4f94;
+  --brand-3: #141c3b;
+  --brand-glow: #e39b12;
+  --field: #eef0f6;
   --shadow: 0 1px 0 rgb(24 32 58 / 0.04), 0 8px 24px -12px rgb(24 32 58 / 0.18);
 }
 
-.dark {
+:root.dark,
+:root[data-scheme="marigold"].dark {
   --paper: #0f1528;
   --surface: #151d35;
   --surface-2: #1b2442;
   --ink: #eceff7;
   --ink-2: #b0b7cb;
-  --ink-3: #7c849b;
+  --ink-3: #8a92a8;
   --line: #253053;
   --line-strong: #34406a;
   --marigold: #f3b23a;
+  --on-marigold: #2a1b00;
   --marigold-ink: #f3b23a;
   --marigold-soft: #3a2f17;
   --teal: #45c4b0;
@@ -52,6 +68,127 @@
   --sky: #7aa5f5;
   --sky-soft: #1a2a4d;
   --focus: #7aa5f5;
+  --brand: #1b2550;
+  --brand-2: #2d3f80;
+  --brand-3: #0b1029;
+  --brand-glow: #f3b23a;
+  --field: #1b2442;
+  --shadow: 0 1px 0 rgb(0 0 0 / 0.2), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
+:root[data-scheme="harbor"] {
+  --paper: #f3f6f9;
+  --surface: #ffffff;
+  --surface-2: #e9eff4;
+  --ink: #0f2233;
+  --ink-2: #44566a;
+  --ink-3: #66788c;
+  --line: #dbe3ea;
+  --line-strong: #c3cfda;
+  --marigold: #1f5fd1;
+  --on-marigold: #ffffff;
+  --marigold-ink: #164a9e;
+  --marigold-soft: #e1ebfb;
+  --teal: #0b7f73;
+  --teal-soft: #d9f1ec;
+  --on-teal: #ffffff;
+  --rose: #c23a50;
+  --rose-soft: #fbe2e6;
+  --sky: #0e7490;
+  --sky-soft: #dff3f7;
+  --focus: #1f5fd1;
+  --brand: #2550e0;
+  --brand-2: #4a78ff;
+  --brand-3: #142c94;
+  --brand-glow: #9ec0ff;
+  --field: #eef3ff;
+  --shadow: 0 1px 0 rgb(15 34 51 / 0.04), 0 8px 24px -12px rgb(15 34 51 / 0.18);
+}
+
+:root[data-scheme="harbor"].dark {
+  --paper: #0b1620;
+  --surface: #102030;
+  --surface-2: #15293b;
+  --ink: #e8eef4;
+  --ink-2: #a9b8c6;
+  --ink-3: #8193a6;
+  --line: #1f3447;
+  --line-strong: #2c4660;
+  --marigold: #6ea0ff;
+  --on-marigold: #06152e;
+  --marigold-ink: #8fb4ff;
+  --marigold-soft: #15284a;
+  --teal: #3cc3b0;
+  --teal-soft: #10332e;
+  --on-teal: #04201c;
+  --rose: #f07c90;
+  --rose-soft: #3a1c26;
+  --sky: #4cc2dc;
+  --sky-soft: #0f2f39;
+  --focus: #6ea0ff;
+  --brand: #13286e;
+  --brand-2: #2346c0;
+  --brand-3: #081440;
+  --brand-glow: #6ea0ff;
+  --field: #15293b;
+  --shadow: 0 1px 0 rgb(0 0 0 / 0.2), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
+:root[data-scheme="grove"] {
+  --paper: #f6f4ee;
+  --surface: #fffdf8;
+  --surface-2: #efece3;
+  --ink: #1b2b22;
+  --ink-2: #4b5a50;
+  --ink-3: #6c776f;
+  --line: #e3dfd3;
+  --line-strong: #cdc7b7;
+  --marigold: #c2562b;
+  --on-marigold: #ffffff;
+  --marigold-ink: #8f3a17;
+  --marigold-soft: #f8e4d9;
+  --teal: #2f7d4f;
+  --teal-soft: #dcefe2;
+  --on-teal: #ffffff;
+  --rose: #b4364b;
+  --rose-soft: #f7e0e4;
+  --sky: #2f6b8f;
+  --sky-soft: #e0edf4;
+  --focus: #2f6b8f;
+  --brand: #1f4d3a;
+  --brand-2: #2f6b52;
+  --brand-3: #133126;
+  --brand-glow: #e9a37f;
+  --field: #f0efe6;
+  --shadow: 0 1px 0 rgb(27 43 34 / 0.04), 0 8px 24px -12px rgb(27 43 34 / 0.18);
+}
+
+:root[data-scheme="grove"].dark {
+  --paper: #111713;
+  --surface: #172019;
+  --surface-2: #1d2820;
+  --ink: #eef1ea;
+  --ink-2: #b3bdb2;
+  --ink-3: #8f998f;
+  --line: #27352b;
+  --line-strong: #36483a;
+  --marigold: #ee8a5c;
+  --on-marigold: #2b1003;
+  --marigold-ink: #f4a37d;
+  --marigold-soft: #3a2419;
+  --teal: #5cc08a;
+  --teal-soft: #163322;
+  --on-teal: #06200f;
+  --rose: #ef7d90;
+  --rose-soft: #3a1d25;
+  --sky: #7fb6d6;
+  --sky-soft: #17303d;
+  --focus: #7fb6d6;
+  --brand: #173b2c;
+  --brand-2: #255a44;
+  --brand-3: #0b2118;
+  --brand-glow: #ee8a5c;
+  --field: #1d2820;
   --shadow: 0 1px 0 rgb(0 0 0 / 0.2), 0 12px 32px -16px rgb(0 0 0 / 0.6);
 }
 
@@ -66,6 +203,9 @@
   --color-line-strong: var(--line-strong);
   --color-marigold: var(--marigold);
   --color-marigold-ink: var(--marigold-ink);
+  --color-on-marigold: var(--on-marigold);
+  --color-brand: var(--brand);
+  --color-field: var(--field);
   --color-marigold-soft: var(--marigold-soft);
   --color-teal: var(--teal);
   --color-teal-soft: var(--teal-soft);
@@ -402,31 +542,36 @@
   animation-delay: calc(var(--delay, 0s) + var(--i, 0) * 90ms);
 }
 
-/* ---------------- Sign-in page ---------------- */
+/* ---------------- Sign-in page (follows the colour scheme) ---------------- */
 .auth-bg {
   background:
-    radial-gradient(1200px 600px at 10% -10%, #3f6bff 0%, transparent 60%), radial-gradient(900px 700px at 110% 110%, #1b36b8 0%, transparent 60%),
-    linear-gradient(160deg, #2a52e0 0%, #1d3cc4 45%, #142c94 100%);
-}
-.dark .auth-bg,
-[data-theme="dark"] .auth-bg {
-  background: radial-gradient(1200px 600px at 10% -10%, #1f3aa6 0%, transparent 60%), linear-gradient(160deg, #0f1d5c 0%, #0b1440 60%, #070d2b 100%);
+    radial-gradient(1200px 600px at 10% -10%, var(--brand-2) 0%, transparent 60%),
+    radial-gradient(900px 700px at 110% 110%, var(--brand-3) 0%, transparent 60%), linear-gradient(160deg, var(--brand) 0%, var(--brand-3) 100%);
 }
 .auth-panel {
-  background: radial-gradient(700px 500px at 20% 10%, #4a78ff 0%, transparent 60%), linear-gradient(170deg, #2f5bf0 0%, #2146d4 50%, #1834a8 100%);
+  background: radial-gradient(700px 500px at 20% 10%, var(--brand-2) 0%, transparent 60%), linear-gradient(170deg, var(--brand) 0%, var(--brand-3) 100%);
   will-change: clip-path;
 }
-.auth-field {
-  background: #eef3ff;
+.auth-orb {
+  background: radial-gradient(
+    circle at 32% 28%,
+    color-mix(in oklab, var(--brand-glow) 70%, white) 0%,
+    var(--brand-2) 34%,
+    var(--brand) 64%,
+    var(--brand-3) 100%
+  );
+  box-shadow:
+    inset -18px -24px 50px rgb(0 0 0 / 0.35),
+    inset 10px 12px 30px rgb(255 255 255 / 0.16),
+    0 30px 60px -20px rgb(0 0 0 / 0.45);
 }
-.dark .auth-field,
-[data-theme="dark"] .auth-field {
-  background: var(--surface-2);
+.auth-field {
+  background: var(--field);
 }
 .auth-primary {
-  background: linear-gradient(180deg, #3563f2, #2347d6);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--brand-2) 80%, white), var(--brand-2));
   box-shadow:
-    0 10px 24px -10px rgb(35 71 214 / 0.7),
+    0 10px 24px -10px color-mix(in oklab, var(--brand-2) 70%, transparent),
     inset 0 1px 0 rgb(255 255 255 / 0.2);
   transition:
     transform 0.15s ease,
@@ -436,18 +581,24 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.3) 50%, transparent 70%);
   transform: translateX(-120%);
   transition: transform 0.7s ease;
 }
 .auth-primary:hover::after {
   transform: translateX(120%);
 }
-.auth-primary:hover {
-  box-shadow:
-    0 14px 30px -10px rgb(35 71 214 / 0.8),
-    inset 0 1px 0 rgb(255 255 255 / 0.2);
-}
 .auth-primary:active {
   transform: scale(0.985);
+}
+.auth-link {
+  color: var(--brand-2);
+}
+.dark .auth-link {
+  color: color-mix(in oklab, var(--brand-2) 55%, white);
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-primary::after {
+    display: none;
+  }
 }

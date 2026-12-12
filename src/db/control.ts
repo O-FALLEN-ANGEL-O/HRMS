@@ -12,6 +12,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS directory (email TEXT NOT NULL, org_id TEXT NOT NULL, PRIMARY KEY (email, org_id))`,
   `CREATE TABLE IF NOT EXISTS signup_log (ip TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS signup_log_ip ON signup_log (ip, at)`,
+  `CREATE TABLE IF NOT EXISTS login_failures (key TEXT NOT NULL, at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures (key, at)`,
 ];
 
 let ready: Promise<D1Database> | null = null;
@@ -19,8 +21,8 @@ let ready: Promise<D1Database> | null = null;
 async function control(): Promise<D1Database> {
   ready ??= (async () => {
     const { DB } = await getEnv();
-    const has = await DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='directory'").first();
-    if (!has) await DB.batch(SCHEMA.map((s) => DB.prepare(s)));
+    // Idempotent, once per isolate, so new control tables appear on existing deployments too.
+    await DB.batch(SCHEMA.map((s) => DB.prepare(s)));
     return DB;
   })().catch((e) => {
     ready = null;
@@ -85,4 +87,45 @@ export async function signupAllowed(ip: string, perHour = 5): Promise<boolean> {
   if ((row?.n ?? 0) >= perHour) return false;
   await db.prepare("INSERT INTO signup_log (ip, at) VALUES (?, ?)").bind(ip, new Date().toISOString()).run();
   return true;
+}
+
+/* ---------------- Sign-in throttling ---------------- */
+
+const LOCK_WINDOW_MS = 15 * 60_000;
+const MAX_PER_EMAIL = 8;
+const MAX_PER_IP = 40;
+
+/** Minutes until this email or IP may try again, or 0 when sign-in is allowed. */
+export async function signInLockedFor(email: string, ip: string): Promise<number> {
+  const db = await control();
+  const since = new Date(Date.now() - LOCK_WINDOW_MS).toISOString();
+  const rows = await db
+    .prepare("SELECT key, COUNT(*) AS n, MIN(at) AS first FROM login_failures WHERE key IN (?, ?) AND at > ? GROUP BY key")
+    .bind(`e:${email}`, `i:${ip}`, since)
+    .all<{ key: string; n: number; first: string }>();
+  const over = rows.results.filter((r) => r.n >= (r.key.startsWith("e:") ? MAX_PER_EMAIL : MAX_PER_IP));
+  if (!over.length) return 0;
+  const unlock = Math.max(...over.map((r) => Date.parse(r.first) + LOCK_WINDOW_MS));
+  return Math.max(1, Math.ceil((unlock - Date.now()) / 60_000));
+}
+
+export async function recordSignInFailure(email: string, ip: string) {
+  const db = await control();
+  const at = new Date().toISOString();
+  await db.batch([
+    db.prepare("INSERT INTO login_failures (key, at) VALUES (?, ?)").bind(`e:${email}`, at),
+    db.prepare("INSERT INTO login_failures (key, at) VALUES (?, ?)").bind(`i:${ip}`, at),
+    db.prepare("DELETE FROM login_failures WHERE at < ?").bind(new Date(Date.now() - 24 * 3_600_000).toISOString()),
+  ]);
+}
+
+export async function clearSignInFailures(email: string) {
+  const db = await control();
+  await db.prepare("DELETE FROM login_failures WHERE key = ?").bind(`e:${email}`).run();
+}
+
+/** Removes a company from the directory after it's deleted. */
+export async function unregisterOrg(id: string) {
+  const db = await control();
+  await db.batch([db.prepare("DELETE FROM directory WHERE org_id = ?").bind(id), db.prepare("DELETE FROM orgs WHERE id = ?").bind(id)]);
 }

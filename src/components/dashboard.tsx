@@ -370,7 +370,7 @@ export function QuickAction({ href, icon, label, hint }: { href: string; icon: R
         href={href}
         className="bg-surface border-line hover:border-line-strong group/qa flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-[border-color,box-shadow] hover:shadow-[var(--shadow)]"
       >
-        <span className="bg-surface-2 text-ink group-hover/qa:bg-marigold grid size-9 shrink-0 place-items-center rounded-lg transition-colors group-hover/qa:text-[#1d1300] [&_svg]:size-[18px]">
+        <span className="bg-surface-2 text-ink group-hover/qa:bg-marigold group-hover/qa:text-on-marigold grid size-9 shrink-0 place-items-center rounded-lg transition-colors [&_svg]:size-[18px]">
           {icon}
         </span>
         <span className="min-w-0">

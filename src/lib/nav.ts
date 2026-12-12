@@ -27,7 +27,7 @@ export const NAV: NavItem[] = [
   { href: "/assets", label: "Assets", icon: "laptop", group: "Money & things" },
 
   { href: "/helpdesk", label: "Helpdesk", icon: "lifebuoy", group: "Help" },
-  { href: "/assistant", label: "HR assistant", icon: "sparkles", group: "Help" },
+  { href: "/assistant", label: "HR assistant", icon: "bot", group: "Help" },
   { href: "/surveys", label: "Surveys", icon: "pulse", group: "Help" },
 
   { href: "/analytics", label: "Analytics", icon: "chart", group: "Insights", show: (u) => people(u) || u.role === "manager" },

@@ -212,7 +212,7 @@ export async function answerSurvey(surveyId: string, score: number, comment: str
         .where(eq(surveyResponses.id, existing.id));
     else await db.insert(surveyResponses).values({ id: newId("sr"), surveyId, employeeId: user.id, score: v.score, comment: v.comment || null });
     revalidatePath("/surveys");
-    return { message: existing ? "Answer updated." : "Thanks — your answer is anonymous in results." };
+    return { message: existing ? "Answer updated." : "Thanks. Your answer is anonymous in results." };
   });
 }
 

@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Command } from "cmdk";
 import * as Popover from "@radix-ui/react-popover";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Bell, LogOut, Menu, Search, UserRound, Repeat2, X } from "lucide-react";
+import { Bell, LogOut, Menu, Search, UserRound, Repeat2, X, Download } from "lucide-react";
 import { ICONS } from "./icons";
 import { Avatar, Button } from "./ui";
 import { Logo } from "./logo";
@@ -70,7 +70,7 @@ function NavList({ nav, approvals, documents, onNavigate }: { nav: ShellNav[]; a
                     <span className="relative flex-1">{t(item.label)}</span>
                     {item.badge === "approvals" && approvals > 0 ? (
                       <span
-                        className="bg-marigold tabular relative rounded-full px-1.5 text-xs font-semibold text-[#2a1b00]"
+                        className="bg-marigold tabular text-on-marigold relative rounded-full px-1.5 text-xs font-semibold"
                         aria-label={t("{n} waiting", { n: approvals })}
                       >
                         {approvals}
@@ -271,6 +271,20 @@ function UserMenu({ user }: { user: ShellUser }) {
               <Repeat2 className="text-ink-3 size-4" aria-hidden /> {t("Switch person")}
             </Link>
           ) : null}
+          <a href="/api/export/me" download className="hover:bg-surface-2 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm">
+            <Download className="text-ink-3 size-4" aria-hidden /> {t("Download my data")}
+          </a>
+          <div className="border-line text-ink-3 my-1 flex gap-3 border-t px-2.5 pt-2 pb-1 text-xs">
+            <Link href="/privacy" className="hover:text-ink">
+              {t("Privacy")}
+            </Link>
+            <Link href="/terms" className="hover:text-ink">
+              {t("Terms")}
+            </Link>
+            <Link href="/cookies" className="hover:text-ink">
+              {t("Cookies")}
+            </Link>
+          </div>
           <form action={signOut}>
             <button className="text-rose hover:bg-rose-soft flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm">
               <LogOut className="size-4" aria-hidden /> {t("Sign out")}

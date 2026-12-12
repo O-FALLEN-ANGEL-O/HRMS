@@ -10,9 +10,13 @@ import { AppShell } from "@/components/app-shell";
 import { MotionProvider } from "@/components/motion-provider";
 import { Toaster } from "sonner";
 import { AssistantWidget } from "@/components/assistant/widget";
+import { OfflineBanner } from "@/components/offline-banner";
 import { personaFor } from "@/lib/assistant/intents";
 
 export const dynamic = "force-dynamic";
+
+// Signed-in pages are private: keep them out of search engines.
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -41,6 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         >
           {children}
         </AppShell>
+        <OfflineBanner />
         <AssistantWidget userId={user.id} firstName={user.name.split(" ")[0]!} persona={personaFor(user.role, user.reportCount)} />
         <Toaster
           position="bottom-right"

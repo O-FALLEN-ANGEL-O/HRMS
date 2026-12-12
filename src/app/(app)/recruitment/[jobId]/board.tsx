@@ -6,7 +6,7 @@ import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { UserPlus, Sparkles, Loader2, Mail, Pause, Play, Lock } from "lucide-react";
+import { UserPlus, Loader2, Mail, Pause, Play, Lock, ScanText } from "lucide-react";
 import { addCandidate, moveCandidate, scoreCandidate, setJobStatus } from "@/app/actions/recruitment";
 import { FormDialog } from "@/components/form-dialog";
 import { Avatar, Button, Dialog, DialogContent, Field, Pill, SubmitButton } from "@/components/ui";
@@ -205,7 +205,7 @@ function CandidateSheet({ c, onClose, onMove }: { c: Cand | null; onClose: () =>
                   })
                 }
               >
-                {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />} {c.score === null ? "Score resume" : "Score again"}
+                {pending ? <Loader2 className="animate-spin" aria-hidden /> : <ScanText aria-hidden />} {c.score === null ? "Score resume" : "Score again"}
               </Button>
             </section>
 

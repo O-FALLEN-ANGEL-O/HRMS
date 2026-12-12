@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { LiquidAuth } from "../liquid-auth";
 import { signupOptions } from "../signup-options";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = { title: "Sign in", description: "Sign in to HR+ with your work email.", alternates: { canonical: "/login" } };
 
 export default async function LoginPage() {
   const user = await getCurrentUser().catch(() => null);

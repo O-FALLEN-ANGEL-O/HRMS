@@ -1,0 +1,128 @@
+# HR+ launch checklist
+
+This file tracks HR+ against the standard launch checklist: legal, security, performance, SEO, product readiness, accessibility, and design.
+
+Key: ✅ done · ➖ not applicable · ⏳ open (the note says who owns it and why).
+
+Last reviewed: 2026-12-12.
+
+## 1. Legal and trust
+
+| Item                                    |     | Notes                                                                                                                                                    |
+| --------------------------------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Terms of service                        | ✅  | `/terms`. Covers preview pricing, liability, payroll disclaimer, governing law (India, Karnataka courts).                                                |
+| Privacy policy                          | ✅  | `/privacy`. Covers roles (company = controller, HR+ = processor), data held, lawful basis, subprocessors, retention, rights, breach handling, under-18s. |
+| GDPR / DPDP Act / local laws named      | ✅  | GDPR, UK GDPR and India's DPDP Act 2023 are named.                                                                                                       |
+| Cookie policy and consent               | ✅  | `/cookies`. Only essential and preference storage is used, so no banner is needed.                                                                       |
+| Marketing consent                       | ➖  | HR+ sends no marketing messages.                                                                                                                         |
+| Data retention defined and enforced     | ✅  | Assistant questions: 30 days. Sign-in failures: 24 hours. Sessions: 14 days or the browser session. Old rows are deleted in code.                        |
+| Data deletion                           | ✅  | Settings → Your data → Delete company. The admin must type the company name to confirm.                                                                  |
+| Data export (right of access)           | ✅  | Company export (admin only): `/api/export`. Personal export (everyone): `/api/export/me`, also in the account menu. Secrets are never included.          |
+| Processing agreements and subprocessors | ✅  | Cloudflare is listed as the only subprocessor. ⏳ Prajwal: accept Cloudflare's DPA in the dashboard.                                                     |
+| Third-party disclosure                  | ✅  | Covered in the privacy policy.                                                                                                                           |
+| Security page and `security.txt`        | ✅  | `/security` and `/.well-known/security.txt`.                                                                                                             |
+| Breach procedure                        | ✅  | Notify admins within 72 hours, plus authorities as required (CERT-In, GDPR). ⏳ Prajwal: write the internal runbook (who does what).                     |
+| Intellectual property and images        | ✅  | Own code. No stock or copyrighted images. Fonts are OFL (Bricolage Grotesque, Instrument Sans).                                                          |
+| Open-source licences                    | ⏳  | The automated licence scan was blocked in this session. Run `npx license-checker --production --summary` locally.                                        |
+| Payments and refunds                    | ➖  | Free in preview. The terms promise 30 days' notice before any pricing.                                                                                   |
+| Business details                        | ✅  | Operator, place and contact link are in the footer and on every legal page.                                                                              |
+| No fake reviews or unsupported claims   | ✅  | The demo company is labelled fictional. There are no testimonials.                                                                                       |
+| Form consent                            | ✅  | Sign-up links the Terms and Privacy policy.                                                                                                              |
+| Lawyer review                           | ⏳  | Prajwal: have the legal text reviewed before taking paying customers.                                                                                    |
+
+## 2. Security
+
+| Item                                                                     |     | Notes                                                                                                            |
+| ------------------------------------------------------------------------ | --- | ---------------------------------------------------------------------------------------------------------------- |
+| Secrets server-only, none in git or JS                                   | ✅  | Bindings come from Cloudflare. There are no API keys in the repo.                                                |
+| Tenant isolation                                                         | ✅  | Each company has its own Durable Object database.                                                                |
+| Server-side auth and authorization on every action and route             | ✅  | `requireUser`/`requireRole` plus per-record checks (`canApproveFor`, document access).                           |
+| Input validation, parameterised queries                                  | ✅  | Zod on every action. Drizzle parameterises all queries.                                                          |
+| XSS                                                                      | ✅  | React escapes output. The only raw HTML is JSON-LD, with `<` escaped.                                            |
+| CSRF                                                                     | ✅  | Server Actions check Origin. Cookies are SameSite=Lax. The JSON API needs a preflight.                           |
+| Password hashing                                                         | ✅  | PBKDF2-SHA256.                                                                                                   |
+| Login rate limit and lockout                                             | ✅  | 8 failures per email or 40 per IP in 15 minutes locks sign-in.                                                   |
+| No user enumeration                                                      | ✅  | Same message and delay whether or not the account exists.                                                        |
+| Reset links expire and are single-use; sessions reset on password change | ✅  |                                                                                                                  |
+| Secure cookies                                                           | ✅  | HttpOnly, Secure, SameSite=Lax, with expiry.                                                                     |
+| Upload restrictions                                                      | ✅  | Extension allowlist, magic-byte check, 8 MB limit, stored type set by the server, served sandboxed with nosniff. |
+| Security headers                                                         | ✅  | CSP, HSTS (preload), nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP.                        |
+| HTTPS                                                                    | ✅  | Cloudflare custom domain plus HSTS.                                                                              |
+| No exposed source maps, debug tools or verbose errors                    | ✅  | `productionBrowserSourceMaps: false`. `run()` hides internals. The error page shows only a reference ID.         |
+| Rate limit sign-up                                                       | ✅  | 5 per hour per IP.                                                                                               |
+| Bot protection on sign-up                                                | ⏳  | Rate limit only. Add Cloudflare Turnstile if abuse shows up.                                                     |
+| Payment amounts set on the server, signed webhooks                       | ➖  | No payments yet.                                                                                                 |
+| AI: prompt injection, scope, cost caps                                   | ✅  | Sources are treated as data. Facts are filtered by role. 60 questions per hour. Pip can't take actions.          |
+| Audit log                                                                | ✅  | Settings → Activity.                                                                                             |
+| Monitoring and logs                                                      | ✅  | Workers observability is on. ⏳ Prajwal: set up Cloudflare notifications for error spikes.                       |
+| Backups and restore                                                      | ✅  | Durable Object SQLite has 30-day point-in-time recovery. Full export is also available.                          |
+| Encryption at rest                                                       | ✅  | Provided by Cloudflare.                                                                                          |
+| Dependency scan                                                          | ⏳  | `npm audit` was blocked in this session. Run it locally or turn on Dependabot.                                   |
+| Email verification                                                       | ⏳  | HR+ doesn't send email yet, so admins hand out access links. Add verification once email sending exists.         |
+
+## 3. Performance
+
+| Item                               |     | Notes                                                                                                                   |
+| ---------------------------------- | --- | ----------------------------------------------------------------------------------------------------------------------- |
+| Edge and CDN                       | ✅  | Workers with Smart Placement. Static assets come from Cloudflare's CDN.                                                 |
+| Database close to compute, indexed | ✅  | The Durable Object sits next to its data. Hot columns are indexed.                                                      |
+| No N+1 queries                     | ✅  | Joins and batch queries are used.                                                                                       |
+| Loading skeletons                  | ✅  | `(app)/loading.tsx`.                                                                                                    |
+| Code splitting and minification    | ✅  | Handled by Next and Turbopack.                                                                                          |
+| Images compressed                  | ➖  | The app has no raster images except the OG image, which is a 115 KB PNG.                                                |
+| Pagination of large lists          | ⏳  | People and activity lists load fully. This is fine below roughly 1,000 people; paginate before larger customers arrive. |
+| Lighthouse and Core Web Vitals     | ⏳  | Run Lighthouse against the live site.                                                                                   |
+
+## 4. SEO
+
+| Item                                    |     | Notes                                                   |
+| --------------------------------------- | --- | ------------------------------------------------------- |
+| Titles and descriptions on public pages | ✅  |                                                         |
+| og:image and Twitter card               | ✅  | `/og.png`.                                              |
+| `sitemap.xml` and `robots.txt`          | ✅  |                                                         |
+| Canonical URLs                          | ✅  |                                                         |
+| App pages noindex                       | ✅  | `(app)` layout and invite pages.                        |
+| Schema markup                           | ✅  | SoftwareApplication JSON-LD on the landing page.        |
+| One h1 per page                         | ✅  |                                                         |
+| Favicon and apple-touch-icon            | ✅  |                                                         |
+| Custom 404                              | ✅  |                                                         |
+| Search Console                          | ⏳  | Prajwal: verify hr.praxel.space and submit the sitemap. |
+
+## 5. Product readiness
+
+| Item                                          |     | Notes                                                                       |
+| --------------------------------------------- | --- | --------------------------------------------------------------------------- |
+| Onboarding, sign-up, log-in, setup wizard     | ✅  |                                                                             |
+| Password reset                                | ✅  | Via an access link from HR. There is no self-serve email yet; see Security. |
+| Account and company deletion                  | ✅  |                                                                             |
+| Roles and permissions                         | ✅  | Admin, HR, manager, employee, recruiter.                                    |
+| Empty, loading, error and offline states      | ✅  | Includes the offline banner, app error page and 404.                        |
+| Success and error messages                    | ✅  | Toasts and inline alerts.                                                   |
+| Notifications                                 | ✅  | In-app.                                                                     |
+| Analytics                                     | ➖  | None by design, for privacy.                                                |
+| Crash reporting                               | ✅  | Workers observability logs.                                                 |
+| Responsive, no horizontal scroll, mobile menu | ✅  |                                                                             |
+| Clickable logo                                | ✅  |                                                                             |
+| Copyright year                                | ✅  | Computed.                                                                   |
+| Beta testers                                  | ⏳  | Prajwal.                                                                    |
+
+## 6. Accessibility
+
+| Item                             |     | Notes                                                               |
+| -------------------------------- | --- | ------------------------------------------------------------------- |
+| Contrast                         | ✅  | All three colour schemes were chosen for WCAG AA in light and dark. |
+| Status not shown by colour alone | ✅  | Status pills carry text labels.                                     |
+| Keyboard, focus and skip link    | ✅  |                                                                     |
+| Reduced motion                   | ✅  | Pip and the sign-in page respect it.                                |
+| RTL                              | ✅  | Arabic.                                                             |
+
+## 7. Design
+
+| Item                                                     |     | Notes                                                                       |
+| -------------------------------------------------------- | --- | --------------------------------------------------------------------------- |
+| No purple-blue gradients or neon; tokens with one accent | ✅  | Marigold, Harbor and Grove schemes.                                         |
+| Fonts                                                    | ✅  | Bricolage Grotesque and Instrument Sans, not Inter, Geist or Space Grotesk. |
+| No sparkle icons for AI                                  | ✅  | Replaced with Pip and task-specific icons.                                  |
+| Em dashes in UI copy                                     | ✅  | Removed from UI strings.                                                    |
+| Glossy orbs on sign-in                                   | ➖  | Deliberate; requested from a reference design.                              |
+| Lucide icons                                             | ⏳  | Kept for consistency. Swap to a custom set later if wanted.                 |

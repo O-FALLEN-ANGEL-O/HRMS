@@ -33,7 +33,7 @@ export async function clockIn(input: { mode: "office" | "remote" | "field"; lat?
       // Resume after clocking out: reopen the day, keeping the first check-in.
       await db.update(attendance).set({ checkOut: null }).where(eq(attendance.id, existing.id));
       refresh("/attendance");
-      return { message: t("Welcome back — your day is open again.") };
+      return { message: t("Welcome back. Your day is open again.") };
     }
     await db.insert(attendance).values({
       id: newId("att"),
@@ -133,7 +133,7 @@ export async function applyLeave(_: unknown, fd: FormData) {
     const halfDay = v.halfDay === "on";
     if (halfDay && v.startDate !== v.endDate) throw new UserError(t("A half day must start and end on the same date."));
     const working = workingDays(v.startDate, v.endDate, cal.holidays, cal.weekend);
-    if (working === 0) throw new UserError(t("Those dates are all weekends or holidays — no leave needed."));
+    if (working === 0) throw new UserError(t("Those dates are all weekends or holidays, so no leave is needed."));
     const days = halfDay ? 0.5 : working;
 
     const overlap = await db.query.leaveRequests.findFirst({

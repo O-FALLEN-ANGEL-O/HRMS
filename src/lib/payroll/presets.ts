@@ -9,7 +9,7 @@ import type { PayrollRules } from "./engine";
 const IN: PayrollRules = {
   country: "IN",
   currency: "INR",
-  name: "India — new tax regime",
+  name: "India, new tax regime",
   note: "FY 2026-27. Pay is annual CTC including employer PF. PF 12% of basic up to ₹15,000; ESI when monthly gross is ₹21,000 or less; Karnataka professional tax; TDS estimated under the new regime with the 87A rebate and 4% cess. Old-regime exemptions are not modelled.",
   decimals: 0,
   payIncludesEmployer: true,
@@ -59,7 +59,7 @@ const IN: PayrollRules = {
 const US: PayrollRules = {
   country: "US",
   currency: "USD",
-  name: "United States — federal",
+  name: "United States, federal",
   note: "Tax year 2026, single filer with the standard deduction and no credits. Social Security 6.2% up to the $184,500 wage base (spread evenly by month), Medicare 1.45%. State income tax is a flat rate you set per person. Additional Medicare tax and local taxes are not modelled.",
   decimals: 2,
   payIncludesEmployer: false,
@@ -105,7 +105,7 @@ const US: PayrollRules = {
 const GB: PayrollRules = {
   country: "GB",
   currency: "GBP",
-  name: "United Kingdom — PAYE",
+  name: "United Kingdom, PAYE",
   note: "Tax year 2026/27, England, Wales and Northern Ireland bands, tax code 1257L on a cumulative-free (month 1) basis. Employee NI 8% between £12,570 and £50,270, 2% above; employer NI 15% above £5,000. Workplace pension auto-enrolment 5% employee and 3% employer on qualifying earnings. Student loans and Scottish rates are not modelled.",
   decimals: 2,
   payIncludesEmployer: false,

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AtSign, Building2, KeyRound, Loader2, LockKeyhole, Sparkles, UserRound } from "lucide-react";
+import { AtSign, Building2, KeyRound, Loader2, LockKeyhole, Play, UserRound } from "lucide-react";
 import { signIn, signUp } from "@/app/actions/auth";
 import { useT } from "@/lib/i18n/client";
 import { LanguageMenu } from "@/components/language-menu";
@@ -157,7 +157,7 @@ export function LiquidAuth({ initial, signup }: { initial: Mode; signup: SignupO
                 <p className="mt-4 max-w-[30ch] text-sm leading-relaxed text-white/80">
                   {signedIn
                     ? t("Leave, shifts, payroll and documents are where you left them. Sign in and pick up the next thing.")
-                    : t("Add your offices in any country — leave types, holidays and payroll rules come with them.")}
+                    : t("Add offices in any country. Leave types, holidays and payroll rules come with them.")}
                 </p>
               </motion.div>
             </AnimatePresence>
@@ -198,6 +198,21 @@ export function LiquidAuth({ initial, signup }: { initial: Mode; signup: SignupO
           </div>
         </div>
       </main>
+      <nav aria-label={t("Legal")} className="relative z-10 flex flex-wrap justify-center gap-x-4 gap-y-1 pb-6 text-xs text-white/75">
+        <span>© {new Date().getFullYear()} HR+</span>
+        <Link href="/terms" className="hover:text-white">
+          {t("Terms")}
+        </Link>
+        <Link href="/privacy" className="hover:text-white">
+          {t("Privacy")}
+        </Link>
+        <Link href="/cookies" className="hover:text-white">
+          {t("Cookies")}
+        </Link>
+        <Link href="/security" className="hover:text-white">
+          {t("Security")}
+        </Link>
+      </nav>
     </div>
   );
 }
@@ -206,7 +221,7 @@ function Brand() {
   return (
     <Link href="/" className="pointer-events-auto inline-flex items-center gap-2 font-semibold">
       <span className="grid size-6 place-items-center rounded-full bg-white/95">
-        <span className="font-display text-[11px] font-black text-[#2346d6]">+</span>
+        <span className="font-display text-[11px] font-black text-[color:var(--brand)]">+</span>
       </span>
       HR+
     </Link>
@@ -231,11 +246,7 @@ function Orb({ className, delay = 0 }: { className?: string; delay?: number }) {
   const reduce = useReducedMotion();
   return (
     <motion.div
-      className={cn("pointer-events-none absolute rounded-full", className)}
-      style={{
-        background: "radial-gradient(circle at 32% 28%, #9ec0ff 0%, #4f7dff 30%, #2348d8 62%, #142f9e 100%)",
-        boxShadow: "inset -18px -24px 50px rgb(8 20 90 / 0.45), inset 10px 12px 30px rgb(255 255 255 / 0.18), 0 30px 60px -20px rgb(8 20 90 / 0.5)",
-      }}
+      className={cn("auth-orb pointer-events-none absolute rounded-full", className)}
       animate={reduce ? undefined : { y: [0, -12, 0], rotate: [0, 6, 0] }}
       transition={{ duration: 9, repeat: Infinity, ease: "easeInOut", delay }}
     >
@@ -265,11 +276,11 @@ function Field({
     <div>
       <div
         className={cn(
-          "auth-field group flex items-center gap-3 rounded-[12px] border border-transparent px-3.5 py-2 transition focus-within:border-[#2b55e6] focus-within:shadow-[0_0_0_4px_rgb(43_85_230/0.12)]",
+          "auth-field group flex items-center gap-3 rounded-[12px] border border-transparent px-3.5 py-2 transition focus-within:border-[color:var(--brand-2)] focus-within:shadow-[0_0_0_4px_color-mix(in_oklab,var(--brand-2)_18%,transparent)]",
           error && "border-rose",
         )}
       >
-        <span className="text-ink-3 group-focus-within:text-[#2b55e6] [&_svg]:size-4">{icon}</span>
+        <span className="text-ink-3 group-focus-within:text-[color:var(--brand-2)] [&_svg]:size-4">{icon}</span>
         <div className="min-w-0 flex-1">
           <label htmlFor={id} className="text-ink-3 block text-[10.5px] leading-tight font-medium">
             {label}
@@ -304,7 +315,7 @@ function PasswordField({ id, label, autoComplete, minLength, error }: { id: stri
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            className="text-[11px] font-bold tracking-wider text-[#2b55e6] uppercase"
+            className="auth-link text-[11px] font-bold tracking-wider uppercase"
             aria-pressed={show}
             aria-controls={id}
           >
@@ -345,6 +356,12 @@ function Shake({ on, children }: { on: unknown; children: React.ReactNode }) {
   );
 }
 
+/** One h1 per page: the phone copy of a form uses h2. */
+function Heading({ idp, children }: { idp: string; children: React.ReactNode }) {
+  const H = idp ? "h2" : "h1";
+  return <H className="font-display text-[2rem] font-bold tracking-tight">{children}</H>;
+}
+
 /* ---------------- Sign in ---------------- */
 
 function SignInForm({ onSwitch, idp = "" }: { onSwitch: () => void; idp?: string }) {
@@ -354,7 +371,7 @@ function SignInForm({ onSwitch, idp = "" }: { onSwitch: () => void; idp?: string
   const error = state && !state.ok ? state.error : null;
   return (
     <div>
-      <h1 className="font-display text-[2rem] font-bold tracking-tight">{t("Sign in")}</h1>
+      <Heading idp={idp}>{t("Sign in")}</Heading>
       <p className="text-ink-2 mt-1 text-sm">{t("Use the email your company added you with.")}</p>
       <Shake on={state}>
         <form action={action} className="mt-7 space-y-3.5">
@@ -371,10 +388,10 @@ function SignInForm({ onSwitch, idp = "" }: { onSwitch: () => void; idp?: string
           <PasswordField id={`${idp}password`} label={t("Password")} autoComplete="current-password" />
           <div className="flex items-center justify-between text-xs">
             <label className="text-ink-2 flex cursor-pointer items-center gap-2">
-              <input type="checkbox" name="remember" defaultChecked className="size-3.5 accent-[#2b55e6]" />
+              <input type="checkbox" name="remember" defaultChecked className="size-3.5 accent-[color:var(--brand-2)]" />
               {t("Remember me")}
             </label>
-            <button type="button" onClick={() => setForgot((f) => !f)} className="font-semibold text-[#2b55e6] hover:underline" aria-expanded={forgot}>
+            <button type="button" onClick={() => setForgot((f) => !f)} className="auth-link font-semibold hover:underline" aria-expanded={forgot}>
               {t("Forgot password?")}
             </button>
           </div>
@@ -407,12 +424,12 @@ function SignInForm({ onSwitch, idp = "" }: { onSwitch: () => void; idp?: string
         href="/#try"
         className="border-line-strong hover:bg-surface-2 flex h-11 w-full items-center justify-center gap-2 rounded-[12px] border text-sm font-semibold"
       >
-        <Sparkles className="size-4 text-[#2b55e6]" aria-hidden />
+        <Play className="auth-link size-4" aria-hidden />
         {t("Explore the live demo")}
       </Link>
       <p className="text-ink-2 mt-6 text-center text-sm">
         {t("New to HR+?")}{" "}
-        <button type="button" onClick={onSwitch} className="font-semibold text-[#2b55e6] hover:underline">
+        <button type="button" onClick={onSwitch} className="auth-link font-semibold hover:underline">
           {t("Set up your company")}
         </button>
       </p>
@@ -426,10 +443,10 @@ function SignUpForm({ opts, onSwitch, idp = "" }: { opts: SignupOptions; onSwitc
   const t = useT();
   const [state, action] = useActionState(signUp, null);
   const err = (k: string) => (state && !state.ok ? state.fieldErrors?.[k] : undefined);
-  const select = "auth-field w-full rounded-[12px] border border-transparent px-3 pt-5 pb-1.5 text-[0.95rem] outline-none focus:border-[#2b55e6]";
+  const select = "auth-field w-full rounded-[12px] border border-transparent px-3 pt-5 pb-1.5 text-[0.95rem] outline-none focus:border-[color:var(--brand-2)]";
   return (
     <div>
-      <h1 className="font-display text-[2rem] font-bold tracking-tight">{t("Set up your company")}</h1>
+      <Heading idp={idp}>{t("Set up your company")}</Heading>
       <p className="text-ink-2 mt-1 text-sm">{t("Free while in preview. Offices, people and policies come next.")}</p>
       <Shake on={state}>
         <form action={action} className="mt-6 space-y-3" noValidate>
@@ -486,6 +503,17 @@ function SignUpForm({ opts, onSwitch, idp = "" }: { opts: SignupOptions; onSwitc
               {t(state.error)}
             </p>
           ) : null}
+          <p className="text-ink-3 text-xs">
+            {t("By creating a company you agree to the")}{" "}
+            <Link href="/terms" className="auth-link underline">
+              {t("Terms")}
+            </Link>{" "}
+            {t("and")}{" "}
+            <Link href="/privacy" className="auth-link underline">
+              {t("Privacy policy")}
+            </Link>
+            .
+          </p>
           <Primary pending={t("Creating your company")}>
             <KeyRound className="size-4" aria-hidden />
             {t("Create company")}
@@ -494,7 +522,7 @@ function SignUpForm({ opts, onSwitch, idp = "" }: { opts: SignupOptions; onSwitc
       </Shake>
       <p className="text-ink-2 mt-5 text-center text-sm">
         {t("Already on HR+?")}{" "}
-        <button type="button" onClick={onSwitch} className="font-semibold text-[#2b55e6] hover:underline">
+        <button type="button" onClick={onSwitch} className="auth-link font-semibold hover:underline">
           {t("Sign in")}
         </button>
       </p>

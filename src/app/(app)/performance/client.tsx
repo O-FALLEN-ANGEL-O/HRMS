@@ -5,7 +5,7 @@ import { useT } from "@/lib/i18n/client";
 import { useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { Plus, Sparkles, Loader2, Trash2, Star, Target } from "lucide-react";
+import { Plus, Loader2, Trash2, Star, Target, PenLine } from "lucide-react";
 import { aiDraftReview, createObjective, deleteObjective, saveReview, updateKeyResult } from "@/app/actions/performance";
 import { Avatar, Button, Dialog, DialogContent, DialogTrigger, EmptyState, Field, Pill, Progress, Segmented } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -357,7 +357,7 @@ function ReviewEditor({ r }: { r: Review }) {
             <div className="bg-surface-2 flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5">
               <p className="text-ink-2 text-sm">{t("Uses your notes, their goal progress and kudos.")}</p>
               <Button variant="outline" size="sm" onClick={draft} disabled={drafting}>
-                {drafting ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />} Draft summary
+                {drafting ? <Loader2 className="animate-spin" aria-hidden /> : <PenLine aria-hidden />} Draft summary
               </Button>
             </div>
             <Field label={t("Summary they'll read")} htmlFor={`sum-${r.id}`}>

@@ -5,7 +5,7 @@ import { getT } from "@/lib/i18n/server";
 import { Panel } from "@/components/ui";
 import { COUNTRIES, timezoneOptions } from "@/lib/countries";
 import { LANGUAGES } from "@/lib/i18n/core";
-import { CompanyForm, FxForm } from "./client";
+import { CompanyData, CompanyForm, FxForm } from "./client";
 
 export const metadata = { title: "Settings" };
 
@@ -43,6 +43,9 @@ export default async function CompanySettings() {
             {t("All your offices use {currency}. Add an office in another country to set exchange rates.", { currency: org.currency })}
           </p>
         )}
+      </Panel>
+      <Panel title={t("Your data")}>
+        <CompanyData name={org.name} isDemo={org.isDemo} />
       </Panel>
     </div>
   );

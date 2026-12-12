@@ -14,14 +14,15 @@ import {
   Globe2,
   Languages,
   LogIn,
-  Sparkles,
   TreePalm,
   Wallet,
+  Bot,
 } from "lucide-react";
 import { signInAs } from "../actions/auth";
 import { ShiftDial, useClock } from "@/components/shift-dial";
 import { Avatar, Button, SubmitButton } from "@/components/ui-base";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SiteFooter } from "@/components/site-footer";
 import { LanguageMenu } from "@/components/language-menu";
 import { Logo } from "@/components/logo";
 import { useLang, useT } from "@/lib/i18n/client";
@@ -69,7 +70,7 @@ const FEATURES = [
   {
     icon: Wallet,
     title: "Payroll in local currency",
-    body: "Built-in rules for India, the US, the UK, the UAE and Singapore — PF, PAYE, CPF, FICA, gratuity. Add any other country's contributions and tax brackets yourself.",
+    body: "Built-in rules for India, the US, the UK, the UAE and Singapore: PF, PAYE, CPF, FICA and gratuity. Add any other country's contributions and tax brackets yourself.",
   },
   {
     icon: CalendarClock,
@@ -97,9 +98,9 @@ const FEATURES = [
     body: "Job boards with AI resume match scores, then checklists that walk new joiners and leavers through their first and last days.",
   },
   {
-    icon: Sparkles,
+    icon: Bot,
     title: "An HR assistant",
-    body: "Answers questions from your own policies, triages helpdesk tickets and drafts reviews — in the language people ask in.",
+    body: "Answers questions from your own policies, triages helpdesk tickets and drafts reviews, in the language people ask in.",
   },
   {
     icon: BarChart3,
@@ -186,7 +187,7 @@ export function Landing({
             </h1>
             <p style={{ ["--delay" as string]: "250ms", ["--rise" as string]: "0px" }} className="rise-in text-ink-2 mt-5 max-w-[54ch] text-lg">
               {t(
-                "People, shifts, time off, payroll in local currency, documents with e-signatures, hiring and reviews — set up for your countries, your holidays and your language in minutes.",
+                "People, shifts, time off, payroll in local currency, documents with e-signatures, hiring and reviews. Set up for your countries, holidays and language in minutes.",
               )}
             </p>
             <div style={{ ["--delay" as string]: "400ms" }} className="rise-in mt-7 flex flex-wrap gap-3">
@@ -365,17 +366,10 @@ export function Landing({
         </section>
       </main>
 
-      <footer className="border-line border-t">
-        <div className="text-ink-3 mx-auto max-w-6xl px-5 py-6 text-sm sm:px-8">
-          <p>
-            {t("HR+ is built by")}{" "}
-            <Link className="link" href="https://praxel.space/">
-              Prajwal DL
-            </Link>
-            . {t("Northwind Labs and everyone in it are fictional; demo data resets every night.")}
-          </p>
-        </div>
-      </footer>
+      <p className="text-ink-3 mx-auto max-w-6xl px-5 pb-4 text-sm sm:px-8">
+        {t("Northwind Labs and everyone in it are fictional; demo data resets every night.")}
+      </p>
+      <SiteFooter t={t} />
     </div>
   );
 }
