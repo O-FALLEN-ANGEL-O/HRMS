@@ -7,11 +7,12 @@ import { motion, AnimatePresence } from "motion/react";
 import { Command } from "cmdk";
 import * as Popover from "@radix-ui/react-popover";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Bell, LogOut, Menu, Search, UserRound, Repeat2, X, Download } from "lucide-react";
+import { Bell, LogOut, Menu, Search, UserRound, Repeat2, X, Download, ShieldCheck } from "lucide-react";
 import { ICONS } from "./icons";
 import { Avatar, Button } from "./ui";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
+import { LiveStatus } from "./live-sync";
 import { signOut } from "@/app/actions/auth";
 import { markAllRead } from "@/app/actions/notifications";
 import { cn } from "@/lib/utils";
@@ -266,6 +267,9 @@ function UserMenu({ user }: { user: ShellUser }) {
           <Link href={`/people/${user.id}`} className="hover:bg-surface-2 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm">
             <UserRound className="text-ink-3 size-4" aria-hidden /> {t("My profile")}
           </Link>
+          <Link href="/account" className="hover:bg-surface-2 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm">
+            <ShieldCheck className="text-ink-3 size-4" aria-hidden /> {t("My account")}
+          </Link>
           {user.isDemo ? (
             <Link href="/demo" className="hover:bg-surface-2 flex items-center gap-2 rounded-md px-2.5 py-2 text-sm">
               <Repeat2 className="text-ink-3 size-4" aria-hidden /> {t("Switch person")}
@@ -396,6 +400,7 @@ export function AppShell({
               <kbd className="border-line text-ink-3 ms-auto hidden rounded border px-1.5 font-sans text-[0.7rem] sm:inline">Ctrl K</kbd>
             </button>
             <div className="ms-auto flex items-center gap-1">
+              <LiveStatus />
               <LanguageMenu />
               <ThemeToggle />
               <Notifications items={notifications} />

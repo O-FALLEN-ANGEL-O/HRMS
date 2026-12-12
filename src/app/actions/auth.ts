@@ -8,6 +8,7 @@ import { DEMO_ORG_ID, orgDb, orgStub, schema } from "@/db/client";
 import { clearSignInFailures, orgsForEmail, recordSignInFailure, registerOrg, signInLockedFor, signupAllowed, slugTaken } from "@/db/control";
 import { createSession, destroySession } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { verifyTotp } from "@/lib/totp";
 import { companyStatements } from "@/lib/company";
 import { INDUSTRIES, type Industry } from "@/lib/company-presets";
 import { COUNTRIES } from "@/lib/countries";
@@ -15,8 +16,11 @@ import { isLang, LANG_COOKIE } from "@/lib/i18n/core";
 import { getLang } from "@/lib/i18n/server";
 import { formObject } from "@/lib/action";
 import { randomToken, slugify } from "@/lib/utils";
+import { issueAccessLink, baseUrl } from "@/lib/invites";
+import { sendEmail } from "@/lib/email";
+import { loadDict, makeT } from "@/lib/i18n/core";
 
-type FormResult = { ok: false; error: string; fieldErrors?: Record<string, string> } | null;
+type FormResult = { ok: false; error: string; fieldErrors?: Record<string, string>; needCode?: boolean } | null;
 
 async function rememberLanguage(lang: string | null | undefined) {
   if (isLang(lang)) (await cookies()).set(LANG_COOKIE, lang, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
@@ -36,6 +40,7 @@ const signInSchema = z.object({
   email: z.email("Enter your work email."),
   password: z.string().min(1, "Enter your password."),
   remember: z.string().optional(),
+  code: z.string().optional(),
 });
 
 export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
@@ -52,6 +57,14 @@ export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
     const emp = await db.query.employees.findFirst({ where: eq(schema.employees.email, email) });
     if (!emp || emp.status === "exited") continue;
     if (await verifyPassword(parsed.data.password, emp.passwordHash)) {
+      if (emp.totpEnabled && emp.totpSecret) {
+        const code = parsed.data.code?.trim();
+        if (!code) return { ok: false, error: "Enter the 6-digit code from your authenticator app.", needCode: true };
+        if (!(await verifyTotp(emp.totpSecret, code))) {
+          await recordSignInFailure(email, ip);
+          return { ok: false, error: "That code didn't match. Try the newest one.", needCode: true };
+        }
+      }
       await clearSignInFailures(email);
       await createSession(org.id, emp.id, { remember: parsed.data.remember === "on" });
       const settings = await db.query.orgSettings.findFirst();
@@ -109,6 +122,7 @@ export async function signUp(_: unknown, fd: FormData): Promise<FormResult> {
   await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
   await registerOrg({ id: orgId, slug, name: v.company, country: v.country }, v.email);
   await createSession(orgId, adminId);
+  await sendVerification(orgId, adminId);
   redirect("/setup");
 }
 
@@ -144,4 +158,68 @@ export async function acceptInvite(_: unknown, fd: FormData): Promise<FormResult
 export async function signOut() {
   await destroySession();
   redirect("/");
+}
+
+/* ---------------- Self-serve password reset and email verification ---------------- */
+
+/** Emails a one-hour reset link if the address has an account. Same answer either way. */
+export async function requestPasswordReset(_: unknown, fd: FormData): Promise<{ ok: boolean; message?: string; error?: string } | null> {
+  const parsed = z.email().safeParse(
+    String(fd.get("email") ?? "")
+      .trim()
+      .toLowerCase(),
+  );
+  if (!parsed.success) return { ok: false, error: "Enter your work email." };
+  const email = parsed.data;
+  const ip = (await headers()).get("cf-connecting-ip") ?? "local";
+  const done = { ok: true, message: "If that email has an HR+ account, a reset link is on its way. It expires in an hour." };
+  // Shares the sign-in throttle so it can't be used to flood an inbox.
+  if (await signInLockedFor(`reset:${email}`, ip)) return done;
+  await recordSignInFailure(`reset:${email}`, ip);
+  const origin = await baseUrl();
+  for (const org of await orgsForEmail(email)) {
+    const db = await orgDb(org.id);
+    const emp = await db.query.employees.findFirst({ where: eq(schema.employees.email, email) });
+    if (!emp || emp.status === "exited") continue;
+    await issueAccessLink(org.id, emp.id, { kind: "reset", db, origin });
+  }
+  return done;
+}
+
+/** Confirms an email address from the link in the verification email. */
+export async function verifyEmail(token: string): Promise<boolean> {
+  const [orgId, t] = token.split(".");
+  if (!orgId || !t || !/^[a-z0-9-]{3,40}$/.test(orgId) || t.length < 10) return false;
+  const db = await orgDb(orgId);
+  const emp = await db.query.employees.findFirst({ where: eq(schema.employees.emailToken, t) });
+  if (!emp) return false;
+  await db.update(schema.employees).set({ emailVerifiedAt: new Date().toISOString(), emailToken: null }).where(eq(schema.employees.id, emp.id));
+  return true;
+}
+
+/** (Re)sends the verification email to the signed-in person. */
+export async function sendVerification(orgId: string, employeeId: string) {
+  const db = await orgDb(orgId);
+  const emp = await db.query.employees.findFirst({ where: eq(schema.employees.id, employeeId) });
+  if (!emp || emp.emailVerifiedAt) return;
+  const token = randomToken(20);
+  await db.update(schema.employees).set({ emailToken: token }).where(eq(schema.employees.id, emp.id));
+  const t = makeT(await loadDict(await getLang()));
+  await sendEmail(db, {
+    to: emp.email,
+    kind: "verify",
+    subject: t("Confirm your email for HR+"),
+    text: `${t("Hi {name},", { name: emp.name.split(" ")[0]! })}\n\n${t("Confirm this is your email so HR+ can send you password resets and alerts.")}`,
+    action: { label: t("Confirm email"), url: `${await baseUrl()}/verify/${orgId}.${token}` },
+  });
+}
+
+export async function resendVerification() {
+  const jar = await cookies();
+  const [orgId] = (jar.get("hrp_session")?.value ?? "").split(".");
+  const { getCurrentUser } = await import("@/lib/auth");
+  const user = await getCurrentUser();
+  if (!user || !orgId) return { ok: false };
+  await sendVerification(orgId, user.id);
+  return { ok: true };
 }

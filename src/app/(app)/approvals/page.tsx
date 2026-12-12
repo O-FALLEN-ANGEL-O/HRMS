@@ -4,7 +4,8 @@ import { requireRole, isPeopleTeam } from "@/lib/auth";
 import { holidayDates, leaveBalances, pendingApprovals } from "@/lib/queries";
 import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
-import { PageHeader } from "@/components/ui";
+import { PageHeader, Panel } from "@/components/ui";
+import { ProfileChangeButtons } from "./profile-change";
 import { ApprovalsBoard, type ApprovalRow } from "./board";
 
 export const metadata = { title: "Approvals" };
@@ -62,8 +63,8 @@ export default async function ApprovalsPage() {
         reason: a.r.reason,
         createdAt: a.r.createdAt,
         context: [
-          bal && bal.paid && bal.annualQuota > 0
-            ? t("{n} of {total} {code} days available before this", { n: bal.remaining + a.r.days, total: bal.annualQuota, code: bal.code })
+          bal && bal.paid && bal.entitled > 0
+            ? t("{n} of {total} {code} days available before this", { n: bal.remaining + a.r.days, total: bal.entitled, code: bal.code })
             : null,
           others.length ? `${t("Also off then:")} ${others.join(", ")}` : t("Nobody else on the team is off then"),
         ].filter(Boolean) as string[],
@@ -137,6 +138,20 @@ export default async function ApprovalsPage() {
     }),
   );
 
+  // Second-step items: say who approved first.
+  const step2 = t("Approved by their manager. Final approval needed from the People team.");
+  pending.leave.forEach((a, i) => a.r.step === 2 && leaveRows[i] && (leaveRows[i]!.context = [step2, ...leaveRows[i]!.context]));
+  pending.expenses.forEach((a, i) => a.r.step === 2 && expRows[i] && (expRows[i]!.context = [step2, ...expRows[i]!.context]));
+
+  const detailChanges = isPeopleTeam(user)
+    ? await db
+        .select({ c: schema.profileChanges, name: schema.employees.name, bankAccount: schema.employees.bankAccount })
+        .from(schema.profileChanges)
+        .innerJoin(schema.employees, eq(schema.profileChanges.employeeId, schema.employees.id))
+        .where(eq(schema.profileChanges.status, "pending"))
+    : [];
+  const mask = (v: unknown) => (typeof v === "string" && v.length > 4 ? `••••${v.slice(-4)}` : String(v ?? "—"));
+
   return (
     <>
       <PageHeader
@@ -147,6 +162,27 @@ export default async function ApprovalsPage() {
             : t("Leave, attendance corrections, shift swaps and expense claims from your team.")
         }
       />
+      {detailChanges.length ? (
+        <Panel title={t("Bank and tax detail changes")} className="mb-6" bodyClassName="p-0">
+          <ul className="divide-line divide-y">
+            {detailChanges.map(({ c, name, bankAccount }) => {
+              const ch = JSON.parse(c.changes) as Record<string, string | null>;
+              return (
+                <li key={c.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+                  <span className="min-w-40 font-medium">{name}</span>
+                  <span className="text-ink-2 flex-1">
+                    {ch.bankAccount !== undefined ? `${t("Account")} ${mask(bankAccount)} → ${mask(ch.bankAccount)}` : null}
+                    {ch.bankCode !== undefined ? ` · ${t("Code")} ${ch.bankCode ?? "—"}` : null}
+                    {ch.bankName !== undefined ? ` · ${ch.bankName ?? "—"}` : null}
+                    {ch.statutoryIds !== undefined ? ` · ${t("Tax IDs updated")}` : null}
+                  </span>
+                  <ProfileChangeButtons id={c.id} />
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      ) : null}
       <ApprovalsBoard leave={leaveRows} regularizations={regRows} expenses={expRows} swaps={swapRows} peopleTeam={isPeopleTeam(user)} />
     </>
   );

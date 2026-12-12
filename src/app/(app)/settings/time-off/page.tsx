@@ -44,13 +44,16 @@ export default async function TimeOffSettings({ searchParams }: { searchParams: 
                 </td>
                 <td className="text-ink-2 px-3 py-2.5">{lt.country ? `${countryInfo(lt.country).flag} ${lt.country}` : t("All countries")}</td>
                 <td className="text-ink-2 tabular px-3 py-2.5 text-end">
-                  {lt.annualQuota ? t("{n} days a year", { n: lt.annualQuota }) : lt.paid ? t("Unlimited") : t("Unpaid")}
+                  {lt.creditOnly
+                    ? t("Comp-off")
+                    : lt.annualQuota
+                      ? `${t("{n} days a year", { n: lt.annualQuota })}${lt.accrual === "monthly" ? ` · ${t("monthly")}` : ""}${lt.carryForwardMax ? ` · ${t("carry {n}", { n: lt.carryForwardMax })}` : ""}`
+                      : lt.paid
+                        ? t("Unlimited")
+                        : t("Unpaid")}
                 </td>
                 <td className="px-3 py-2.5 text-end whitespace-nowrap">
-                  <LeaveTypeForm
-                    countries={countryList}
-                    type={{ id: lt.id, name: lt.name, code: lt.code, annualQuota: lt.annualQuota, paid: lt.paid, country: lt.country }}
-                  />
+                  <LeaveTypeForm countries={countryList} type={lt} />
                   <DeleteButton id={lt.id} action={deleteLeaveType} confirm={t("Delete this leave type?")} />
                 </td>
               </tr>

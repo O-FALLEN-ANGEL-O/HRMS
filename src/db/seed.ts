@@ -599,6 +599,11 @@ function insert(table: string, rows: Row[]): string[] {
 }
 
 export const TABLES_IN_DELETE_ORDER = [
+  "webhooks",
+  "api_keys",
+  "email_outbox",
+  "profile_changes",
+  "leave_credits",
   "assistant_log",
   "acknowledgements",
   "signature_requests",

@@ -113,13 +113,13 @@ export async function gatherFacts(user: CurrentUser): Promise<{ persona: Persona
     text: `${user.name}, ${user.title}${user.departmentName ? `, ${user.departmentName}` : ""}. Office: ${user.office?.name ?? "none"} in ${country.name} (time zone ${user.office?.timezone ?? org.timezone}, pay currency ${currency}). Joined ${user.joinedOn}. Employment: ${user.employmentType.replace("_", "-")}. Role in HR+: ${persona}. Company: ${org.name}, ${org.offices.length} office(s) in ${new Set(org.offices.map((o) => o.country)).size} countries. Today is ${today}.`,
   });
 
-  const paid = balances.filter((b) => b.annualQuota > 0);
+  const paid = balances.filter((b) => b.entitled > 0);
   if (paid.length)
     add({
       id: "leave",
       label: "Your leave balance",
       href: "/time-off",
-      text: `Leave this year (${country.name} leave types): ${paid.map((b) => `${b.name}: ${b.remaining} left of ${b.annualQuota} (used ${b.used}, pending ${b.pending})`).join("; ")}.`,
+      text: `Leave this year (${country.name} leave types): ${paid.map((b) => `${b.name}: ${b.remaining} left of ${b.entitled} (earned ${b.earned}, carried ${b.carried}, credits ${b.credited}, used ${b.used}, pending ${b.pending})`).join("; ")}.`,
     });
   if (myLeave.length)
     add({

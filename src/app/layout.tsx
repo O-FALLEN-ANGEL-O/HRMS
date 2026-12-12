@@ -3,6 +3,7 @@ import Script from "next/script";
 import "./globals.css";
 import { getLang } from "@/lib/i18n/server";
 import { dirOf } from "@/lib/i18n/core";
+import { ServiceWorker } from "@/components/sw-register";
 
 const DESCRIPTION =
   "HR software for companies in any country: people, shifts, time off, local payroll, documents with e-signatures, hiring and reviews in one place, with an assistant that knows your policies.";
@@ -23,6 +24,7 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image", title: "HR+ · HR for teams in every country", description: DESCRIPTION, images: ["/og.png"] },
   formatDetection: { telephone: false },
+  appleWebApp: { capable: true, title: "HR+", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -44,6 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {themeScript}
         </Script>
         {children}
+        <ServiceWorker />
       </body>
     </html>
   );

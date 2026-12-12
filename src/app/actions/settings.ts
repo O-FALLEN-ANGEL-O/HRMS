@@ -251,6 +251,13 @@ const leaveTypeSchema = z.object({
   annualQuota: z.coerce.number().min(0).max(365),
   paid: z.enum(["on"]).optional(),
   country: z.string().optional(),
+  accrual: z.enum(["annual", "monthly"]).default("annual"),
+  carryForwardMax: z.coerce.number().min(0).max(365).default(0),
+  noticeDays: z.coerce.number().int().min(0).max(90).default(0),
+  duringProbation: z.enum(["on"]).optional(),
+  countNonWorking: z.enum(["on"]).optional(),
+  encashable: z.enum(["on"]).optional(),
+  creditOnly: z.enum(["on"]).optional(),
 });
 
 export async function saveLeaveType(_: unknown, fd: FormData) {
@@ -258,7 +265,20 @@ export async function saveLeaveType(_: unknown, fd: FormData) {
     const user = await requirePeopleTeam(t("Only the People team can change leave types."));
     const v = leaveTypeSchema.parse(formObject(fd));
     const db = await getDb();
-    const values = { name: v.name, code: v.code, annualQuota: v.annualQuota, paid: !!v.paid, country: v.country || null };
+    const values = {
+      name: v.name,
+      code: v.code,
+      annualQuota: v.creditOnly ? 0 : v.annualQuota,
+      paid: !!v.paid,
+      country: v.country || null,
+      accrual: v.accrual,
+      carryForwardMax: v.carryForwardMax,
+      noticeDays: v.noticeDays,
+      duringProbation: !!v.duringProbation,
+      countNonWorking: !!v.countNonWorking,
+      encashable: !!v.encashable,
+      creditOnly: !!v.creditOnly,
+    };
     if (v.id) await db.update(leaveTypes).set(values).where(eq(leaveTypes.id, v.id));
     else await db.insert(leaveTypes).values({ id: newId("lt"), ...values, hue: Math.floor(Math.random() * 360) });
     await audit(user.id, v.id ? "leave_type.update" : "leave_type.create", "leave_type", v.id ?? v.code);

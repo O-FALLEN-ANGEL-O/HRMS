@@ -248,3 +248,51 @@ export function splitSources(full: string): { body: string; ids: string[]; none:
     none: /^\s*none\b/i.test(tail),
   };
 }
+
+/* ---------------- Doing things: prefilled leave requests ---------------- */
+
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+function addDaysIso(date: string, n: number) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Finds dates in plain English relative to `today`: "tomorrow", "friday", "next monday", "15 jan", "2026-12-24". */
+export function parseDates(text: string, today: string): string[] {
+  const out: string[] = [];
+  const s = text.toLowerCase();
+  for (const m of s.matchAll(/\b(\d{4}-\d{2}-\d{2})\b/g)) out.push(m[1]!);
+  for (const m of s.matchAll(
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b/g,
+  )) {
+    const day = Number(m[1] ?? m[4]);
+    const mon = MONTHS.indexOf((m[2] ?? m[3])!);
+    let y = Number(today.slice(0, 4));
+    let iso = `${y}-${String(mon + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (iso < today) iso = `${++y}${iso.slice(4)}`;
+    if (day >= 1 && day <= 31) out.push(iso);
+  }
+  if (/\btoday\b/.test(s)) out.push(today);
+  if (/\btomorrow\b/.test(s)) out.push(addDaysIso(today, 1));
+  const dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+  for (const m of s.matchAll(/\b(next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g)) {
+    let diff = (DAYS.indexOf(m[2]!) - dow + 7) % 7 || 7;
+    if (m[1]) diff += diff < 7 ? 7 : 0;
+    out.push(addDaysIso(today, diff));
+  }
+  return [...new Set(out)].sort();
+}
+
+/** "Apply leave tomorrow", "book friday off", "take 24 dec to 26 dec as casual leave" → a prefilled request link. */
+export function leaveIntent(question: string, today: string, types: { code: string; name: string }[]): AssistantAction | null {
+  if (!/\b(apply|book|take|request|need|want)\b.*\b(leave|off|holiday|vacation|pto|sick)\b|\b(leave|off)\b.*\b(on|from|for)\b/i.test(question)) return null;
+  const dates = parseDates(question, today);
+  if (!dates.length) return null;
+  const type = types.find((t) => new RegExp(`\\b(${t.code}|${t.name.split(" ")[0]})\\b`, "i").test(question));
+  const q = new URLSearchParams({ new: "1", from: dates[0]!, to: dates[dates.length - 1]! });
+  if (type) q.set("type", type.code);
+  return { label: dates.length > 1 ? `Request ${dates[0]} to ${dates[dates.length - 1]}` : `Request ${dates[0]}`, href: `/time-off?${q}` };
+}

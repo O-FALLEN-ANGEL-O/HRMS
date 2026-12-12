@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import { Suspense } from "react";
 import { and, desc, eq } from "drizzle-orm";
 import { Receipt } from "lucide-react";
@@ -45,6 +46,7 @@ export default async function ExpensesPage() {
         description={t("File claims within 30 days. Approved claims are paid with the next payroll run.")}
         actions={
           <Suspense>
+            {isPeopleTeam(user) || user.reportCount > 0 ? <ExportButton href={`/api/csv/expenses?month=${today.slice(0, 7)}`} label={t("Export CSV")} /> : null}
             <NewExpense today={today} currency={cur} currencies={org.currencies} />
           </Suspense>
         }

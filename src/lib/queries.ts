@@ -1,4 +1,7 @@
 import "server-only";
+import { appUrl, sendEmail } from "./email";
+import { emitEvent, EVENTS } from "./webhooks";
+import { isLang, loadDict, makeT } from "./i18n/core";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
@@ -11,8 +14,15 @@ const { employees, leaveRequests, regularizations, expenses, leaveTypes, departm
 export async function approvableEmployeeIds(user: CurrentUser): Promise<string[] | null> {
   if (isPeopleTeam(user)) return null;
   const db = await getDb();
-  const rows = await db.select({ id: employees.id }).from(employees).where(eq(employees.managerId, user.id));
-  return rows.map((r) => r.id);
+  // Their own reports, plus the reports of managers who made them a stand-in.
+  const today = new Date().toISOString().slice(0, 10);
+  const away = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(and(eq(employees.delegateId, user.id), sql`${employees.delegateUntil} >= ${today}`));
+  const managers = [user.id, ...away.map((a) => a.id)];
+  const rows = await db.select({ id: employees.id }).from(employees).where(inArray(employees.managerId, managers));
+  return rows.map((r) => r.id).filter((id) => id !== user.id);
 }
 
 export async function pendingApprovals(user: CurrentUser) {
@@ -40,7 +50,7 @@ export async function pendingApprovals(user: CurrentUser) {
       .from(leaveRequests)
       .innerJoin(emp, eq(leaveRequests.employeeId, emp.id))
       .innerJoin(leaveTypes, eq(leaveRequests.leaveTypeId, leaveTypes.id))
-      .where(and(eq(leaveRequests.status, "pending"), scope(leaveRequests.employeeId)))
+      .where(and(eq(leaveRequests.status, "pending"), scope(leaveRequests.employeeId), ids ? eq(leaveRequests.step, 1) : undefined))
       .orderBy(leaveRequests.startDate),
     db
       .select({ r: regularizations, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId })
@@ -52,7 +62,7 @@ export async function pendingApprovals(user: CurrentUser) {
       .select({ r: expenses, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId })
       .from(expenses)
       .innerJoin(emp, eq(expenses.employeeId, emp.id))
-      .where(and(eq(expenses.status, "pending"), scope(expenses.employeeId)))
+      .where(and(eq(expenses.status, "pending"), scope(expenses.employeeId), ids ? eq(expenses.step, 1) : undefined))
       .orderBy(desc(expenses.createdAt)),
     db
       .select({ r: shiftSwaps, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId, withName: other.name })
@@ -119,25 +129,60 @@ export async function leaveTypesFor(country: string | null | undefined) {
     .orderBy(leaveTypes.name);
 }
 
-/** Leave used per type for the calendar year of `year`. */
-export async function leaveBalances(employeeId: string, year: string, country?: string | null) {
+/**
+ * Leave balance per type for the calendar year of `year`:
+ * earned so far (whole quota, or 1/12 a month for monthly accrual) + days carried
+ * over from last year (up to the type's limit) + comp-off and other credits,
+ * minus approved and pending days.
+ */
+export async function leaveBalances(employeeId: string, year: string, country?: string | null, asOf?: string) {
   const db = await getDb();
   const types = await leaveTypesFor(country);
-  const used = await db
-    .select({ typeId: leaveRequests.leaveTypeId, status: leaveRequests.status, days: sql<number>`sum(${leaveRequests.days})` })
-    .from(leaveRequests)
-    .where(
-      and(
-        eq(leaveRequests.employeeId, employeeId),
-        inArray(leaveRequests.status, ["approved", "pending"]),
-        sql`substr(${leaveRequests.startDate},1,4) = ${year}`,
-      ),
-    )
-    .groupBy(leaveRequests.leaveTypeId, leaveRequests.status);
+  const prevYear = String(Number(year) - 1);
+  const today = asOf ?? new Date().toISOString().slice(0, 10);
+  const [used, prevUsed, credits, emp] = await Promise.all([
+    db
+      .select({ typeId: leaveRequests.leaveTypeId, status: leaveRequests.status, days: sql<number>`sum(${leaveRequests.days})` })
+      .from(leaveRequests)
+      .where(
+        and(
+          eq(leaveRequests.employeeId, employeeId),
+          inArray(leaveRequests.status, ["approved", "pending"]),
+          sql`substr(${leaveRequests.startDate},1,4) = ${year}`,
+        ),
+      )
+      .groupBy(leaveRequests.leaveTypeId, leaveRequests.status),
+    db
+      .select({ typeId: leaveRequests.leaveTypeId, days: sql<number>`sum(${leaveRequests.days})` })
+      .from(leaveRequests)
+      .where(and(eq(leaveRequests.employeeId, employeeId), eq(leaveRequests.status, "approved"), sql`substr(${leaveRequests.startDate},1,4) = ${prevYear}`))
+      .groupBy(leaveRequests.leaveTypeId),
+    db
+      .select({ typeId: schema.leaveCredits.leaveTypeId, days: sql<number>`sum(${schema.leaveCredits.days})` })
+      .from(schema.leaveCredits)
+      .where(
+        and(
+          eq(schema.leaveCredits.employeeId, employeeId),
+          eq(schema.leaveCredits.status, "approved"),
+          or(isNull(schema.leaveCredits.expiresOn), sql`${schema.leaveCredits.expiresOn} >= ${today}`),
+        ),
+      )
+      .groupBy(schema.leaveCredits.leaveTypeId),
+    db.query.employees.findFirst({ where: eq(employees.id, employeeId), columns: { joinedOn: true } }),
+  ]);
+  const month = year < today.slice(0, 4) ? 12 : year > today.slice(0, 4) ? 0 : Number(today.slice(5, 7));
   return types.map((t) => {
     const approved = used.find((u) => u.typeId === t.id && u.status === "approved")?.days ?? 0;
     const pending = used.find((u) => u.typeId === t.id && u.status === "pending")?.days ?? 0;
-    return { ...t, used: approved, pending, remaining: t.annualQuota - approved - pending };
+    const earned = t.creditOnly ? 0 : t.accrual === "monthly" ? Math.floor(((t.annualQuota * month) / 12) * 2) / 2 : t.annualQuota;
+    const joinedBefore = (emp?.joinedOn ?? "") < `${year}-01-01`;
+    const carried =
+      t.carryForwardMax > 0 && joinedBefore
+        ? Math.min(t.carryForwardMax, Math.max(0, t.annualQuota - (prevUsed.find((u) => u.typeId === t.id)?.days ?? 0)))
+        : 0;
+    const credited = credits.find((c) => c.typeId === t.id)?.days ?? 0;
+    const entitled = earned + carried + credited;
+    return { ...t, earned, carried, credited, entitled, used: approved, pending, remaining: entitled - approved - pending };
   });
 }
 
@@ -151,6 +196,21 @@ export async function notify(employeeId: string, title: string, vars: Record<str
     vars: vars ? JSON.stringify(vars) : null,
     href: href ?? null,
   });
+  // Also email it, in the person's own language, unless they've turned email alerts off.
+  const person = await db.query.employees.findFirst({ where: eq(schema.employees.id, employeeId) });
+  if (!person || !person.emailAlerts || person.status === "exited" || !person.passwordHash) return;
+  const settings = await db.query.orgSettings.findFirst();
+  if (settings?.isDemo) return;
+  const lang = isLang(person.language) ? person.language : isLang(settings?.language) ? settings.language : "en";
+  const t = makeT(await loadDict(lang));
+  const line = t(title, vars ?? undefined);
+  await sendEmail(db, {
+    to: person.email,
+    subject: line,
+    kind: "alert",
+    text: `${t("Hi {name},", { name: person.name.split(" ")[0]! })}\n\n${line}`,
+    action: href ? { label: t("Open in HR+"), url: appUrl(href) } : undefined,
+  });
 }
 
 export async function audit(actorId: string, action: string, entity: string, entityId: string, detail?: unknown) {
@@ -163,6 +223,11 @@ export async function audit(actorId: string, action: string, entity: string, ent
     entityId,
     detail: detail === undefined ? null : JSON.stringify(detail),
   });
+  // Announce notable events to Slack, Teams and webhook subscribers.
+  if (EVENTS[action]) {
+    const actor = await db.query.employees.findFirst({ where: eq(employees.id, actorId), columns: { name: true } });
+    await emitEvent(db, action, `${EVENTS[action]} by ${actor?.name ?? "someone"}`, { entity, id: entityId, actorId, detail: detail ?? null });
+  }
 }
 
 /** Holidays observed at an office: country-wide ones plus that office's regional ones. */

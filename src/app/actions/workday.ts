@@ -1,14 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, lte, gte } from "drizzle-orm";
+import { and, eq, inArray, lte, gte, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
-import { assert, canApproveFor, requireUser } from "@/lib/auth";
+import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
+import { approvalRules, canDecide, needsSecondStep } from "@/lib/approvals";
+import { toBase } from "@/lib/format";
 import { dateStr, formObject, run, timeStr, UserError } from "@/lib/action";
 import { audit, leaveBalances, notify, officeCalendar } from "@/lib/queries";
-import { currencyOf, getFmt, todayFor, zoneOf } from "@/lib/org";
-import { addDays, daysBetween, newId, workingDays, zonedIso } from "@/lib/utils";
+import { currencyOf, getFmt, getOrg, todayFor, zoneOf } from "@/lib/org";
+import { addDays, daysBetween, isWeekend, newId, workingDays, zonedIso } from "@/lib/utils";
 
 const { attendance, leaveRequests, regularizations, expenses, employees, leaveTypes, shiftSwaps, rosterEntries } = schema;
 
@@ -132,9 +134,14 @@ export async function applyLeave(_: unknown, fd: FormData) {
     if (v.startDate < addDays(today, -30)) throw new UserError(t("Leave can be backdated by 30 days at most."));
     const halfDay = v.halfDay === "on";
     if (halfDay && v.startDate !== v.endDate) throw new UserError(t("A half day must start and end on the same date."));
+    if (type.noticeDays && v.startDate < addDays(today, type.noticeDays))
+      throw new UserError(t("{type} needs {n} day(s) of notice. Pick a later start date.", { type: t(type.name), n: type.noticeDays }));
+    if (!type.duringProbation && user.probationEndsOn && v.startDate <= user.probationEndsOn)
+      throw new UserError(t("{type} can be taken after your probation ends on {date}.", { type: t(type.name), date: fmt.date(user.probationEndsOn) }));
     const working = workingDays(v.startDate, v.endDate, cal.holidays, cal.weekend);
     if (working === 0) throw new UserError(t("Those dates are all weekends or holidays, so no leave is needed."));
-    const days = halfDay ? 0.5 : working;
+    // Sandwich rule: weekends and holidays inside the request count too.
+    const days = halfDay ? 0.5 : type.countNonWorking ? daysBetween(v.startDate, v.endDate) + 1 : working;
 
     const overlap = await db.query.leaveRequests.findFirst({
       where: and(
@@ -146,7 +153,7 @@ export async function applyLeave(_: unknown, fd: FormData) {
     });
     if (overlap) throw new UserError(t("This overlaps your {status} leave from {date}.", { status: t(overlap.status), date: fmt.date(overlap.startDate) }));
 
-    if (type.paid && type.annualQuota > 0) {
+    if (type.paid && (type.annualQuota > 0 || type.creditOnly)) {
       const bal = (await leaveBalances(user.id, v.startDate.slice(0, 4), user.office?.country)).find((b) => b.id === type.id);
       if (bal && bal.remaining < days)
         throw new UserError(
@@ -158,11 +165,64 @@ export async function applyLeave(_: unknown, fd: FormData) {
     await db
       .insert(leaveRequests)
       .values({ id, employeeId: user.id, leaveTypeId: type.id, startDate: v.startDate, endDate: v.endDate, days, halfDay, reason: v.reason });
-    if (user.managerId)
-      await notify(user.managerId, "{name} requested {n} day(s) of {type}", { name: first(user.name), n: days, type: type.name.toLowerCase() }, "/approvals");
+    await notifyApprovers(user, "{name} requested {n} day(s) of {type}", { name: first(user.name), n: days, type: type.name.toLowerCase() });
     await audit(user.id, "leave.apply", "leave_request", id, { days });
     refresh("/time-off");
     return { message: t("Requested {n} day(s) of {type}.", { n: days, type: t(type.name).toLowerCase() }) };
+  });
+}
+
+/**
+ * Comp-off: someone who worked on a weekend or holiday gets a day (or half a
+ * day, under 4 hours) to take later. Checked against their attendance, so it's
+ * granted straight away; expires after 90 days.
+ */
+export async function claimCompOff(_: unknown, fd: FormData) {
+  return run(async (t) => {
+    const user = await requireUser();
+    const v = z.object({ workedOn: dateStr, reason: z.string().trim().min(3, "Add what you worked on.").max(200) }).parse(formObject(fd));
+    const db = await getDb();
+    const [today, cal, fmt] = await Promise.all([todayFor(user), officeCalendar(user.officeId), getFmt()]);
+    if (v.workedOn > today) throw new UserError(t("Pick a day you've already worked."));
+    if (daysBetween(v.workedOn, today) > 30) throw new UserError(t("Claim comp-off within 30 days of working."));
+    const dayOff = isWeekend(v.workedOn, cal.weekend) || cal.holidays.includes(v.workedOn);
+    if (!dayOff) throw new UserError(t("{date} was a working day at your office.", { date: fmt.date(v.workedOn) }));
+    const att = await db.query.attendance.findFirst({ where: and(eq(schema.attendance.employeeId, user.id), eq(schema.attendance.date, v.workedOn)) });
+    if (!att?.checkIn)
+      throw new UserError(t("There's no clock-in for {date}. Ask your manager to correct your attendance first.", { date: fmt.date(v.workedOn) }));
+    const already = await db.query.leaveCredits.findFirst({
+      where: and(eq(schema.leaveCredits.employeeId, user.id), eq(schema.leaveCredits.workedOn, v.workedOn)),
+    });
+    if (already) throw new UserError(t("You've already claimed comp-off for {date}.", { date: fmt.date(v.workedOn) }));
+    const hours = att.checkOut ? (Date.parse(att.checkOut) - Date.parse(att.checkIn)) / 3_600_000 : 8;
+    const days = hours < 4 ? 0.5 : 1;
+    const country = user.office?.country ?? null;
+    let type = (await db.query.leaveTypes.findMany()).find((lt) => lt.creditOnly && (lt.country === country || lt.country === null));
+    if (!type) {
+      const id = newId("lt");
+      await db.insert(leaveTypes).values({ id, name: "Comp-off", code: "COMP", annualQuota: 0, paid: true, country, hue: 280, creditOnly: true });
+      type = (await db.query.leaveTypes.findFirst({ where: eq(leaveTypes.id, id) }))!;
+    }
+    await db.insert(schema.leaveCredits).values({
+      id: newId("lc"),
+      employeeId: user.id,
+      leaveTypeId: type.id,
+      days,
+      reason: v.reason,
+      workedOn: v.workedOn,
+      expiresOn: addDays(today, 90),
+      status: "approved",
+    });
+    if (user.managerId)
+      await notify(
+        user.managerId,
+        "{name} earned {n} day(s) of comp-off for working on {date}",
+        { name: first(user.name), n: days, date: fmt.date(v.workedOn) },
+        "/time-off",
+      );
+    await audit(user.id, "leave.compoff", "leave_credit", v.workedOn, { days });
+    refresh("/time-off");
+    return { message: t("{n} day(s) of comp-off added. Use them within 90 days.", { n: days }) };
   });
 }
 
@@ -202,14 +262,31 @@ export async function submitExpense(_: unknown, fd: FormData) {
     const amount = Math.round(v.amount * 100) / 100;
     await db.insert(expenses).values({ id, employeeId: user.id, ...v, amount });
     const money = fmt.moneyExact(amount, v.currency);
-    if (user.managerId)
-      await notify(user.managerId, "{name} filed a {amount} {category} expense", { name: first(user.name), amount: money, category: v.category }, "/approvals");
+    await notifyApprovers(user, "{name} filed a {amount} {category} expense", { name: first(user.name), amount: money, category: v.category });
     refresh("/expenses");
     return { message: t("Filed {amount} for approval.", { amount: money }) };
   });
 }
 
 /* ---------------- Approvals ---------------- */
+
+/** Tells the manager (and their stand-in, if they're away) that a request is waiting. */
+async function notifyApprovers(user: { managerId: string | null }, title: string, vars: Record<string, string | number>) {
+  if (!user.managerId) return peopleTeamNotify(title, vars);
+  await notify(user.managerId, title, vars, "/approvals");
+  const db = await getDb();
+  const mgr = await db.query.employees.findFirst({ where: eq(employees.id, user.managerId), columns: { delegateId: true, delegateUntil: true } });
+  if (mgr?.delegateId && (mgr.delegateUntil ?? "") >= new Date().toISOString().slice(0, 10)) await notify(mgr.delegateId, title, vars, "/approvals");
+}
+
+async function peopleTeamNotify(title: string, vars: Record<string, string | number>, except?: string) {
+  const db = await getDb();
+  const team = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(and(inArray(employees.role, ["hr", "admin"]), ne(employees.status, "exited")));
+  for (const p of team) if (p.id !== except) await notify(p.id, title, vars, "/approvals");
+}
 
 const decisionSchema = z.object({ id: z.string(), decision: z.enum(["approved", "rejected"]), note: z.string().max(300).optional() });
 
@@ -236,7 +313,20 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
       const r = await db.query.leaveRequests.findFirst({ where: eq(leaveRequests.id, v.id) });
       if (!r || r.status !== "pending") throw new UserError(t("This request was already handled."));
       const emp = await loadSubject(r.employeeId);
-      assert(canApproveFor(user, emp), notAllowed);
+      assert(await canDecide(user, emp, r.step, r.firstApproverId), r.step >= 2 ? t("This needs final approval from the People team.") : notAllowed);
+      if (v.decision === "approved" && r.step === 1 && !isPeopleTeam(user) && needsSecondStep("leave", await approvalRules(), r.days)) {
+        await db.update(leaveRequests).set({ step: 2, firstApproverId: user.id }).where(eq(leaveRequests.id, v.id));
+        await peopleTeamNotify("{name}'s {n} day(s) of leave need final approval", { name: first(emp.name), n: r.days });
+        await notify(
+          emp.id,
+          "{name} approved your leave from {date}; the People team gives final approval",
+          { name: first(user.name), date: fmt.date(r.startDate) },
+          "/time-off",
+        );
+        await audit(user.id, "leave.approved_step1", "leave_request", v.id);
+        refresh("/time-off");
+        return { message: t("Approved. It now goes to the People team for final approval.") };
+      }
       await db
         .update(leaveRequests)
         .set({ status: v.decision, approverId: user.id, decidedAt, decisionNote: v.note || null })
@@ -251,7 +341,7 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
       const r = await db.query.regularizations.findFirst({ where: eq(regularizations.id, v.id) });
       if (!r || r.status !== "pending") throw new UserError(t("This request was already handled."));
       const emp = await loadSubject(r.employeeId);
-      assert(canApproveFor(user, emp), notAllowed);
+      assert(await canDecide(user, emp, 1), notAllowed);
       await db.update(regularizations).set({ status: v.decision, approverId: user.id, decidedAt }).where(eq(regularizations.id, v.id));
       if (v.decision === "approved") {
         const existing = await db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, emp.id), eq(attendance.date, r.date)) });
@@ -271,7 +361,7 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
       const r = await db.query.shiftSwaps.findFirst({ where: eq(shiftSwaps.id, v.id) });
       if (!r || r.status !== "pending") throw new UserError(t("This request was already handled."));
       const emp = await loadSubject(r.requesterId);
-      assert(canApproveFor(user, emp), notAllowed);
+      assert(await canDecide(user, emp, 1), notAllowed);
       if (v.decision === "approved") {
         // Swap the two people's roster entries for that day.
         const [mine, theirs] = await Promise.all([
@@ -325,9 +415,26 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
     const r = await db.query.expenses.findFirst({ where: eq(expenses.id, v.id) });
     if (!r || r.status !== "pending") throw new UserError(t("This claim was already handled."));
     const emp = await loadSubject(r.employeeId);
-    assert(canApproveFor(user, emp), notAllowed);
-    await db.update(expenses).set({ status: v.decision, approverId: user.id, decidedAt }).where(eq(expenses.id, v.id));
+    assert(await canDecide(user, emp, r.step, r.firstApproverId), r.step >= 2 ? t("This needs final approval from the People team.") : notAllowed);
     const money = fmt.moneyExact(r.amount, r.currency);
+    if (v.decision === "approved" && r.step === 1 && !isPeopleTeam(user)) {
+      const org = await getOrg();
+      const inBase = toBase(r.amount, r.currency, org.currency, org.fx);
+      if (needsSecondStep("expense", await approvalRules(), Number.isFinite(inBase) ? inBase : Infinity)) {
+        await db.update(expenses).set({ step: 2, firstApproverId: user.id }).where(eq(expenses.id, v.id));
+        await peopleTeamNotify("{name}'s {amount} expense needs final approval", { name: first(emp.name), amount: money });
+        await notify(
+          emp.id,
+          "{name} approved your {amount} expense; the People team gives final approval",
+          { name: first(user.name), amount: money },
+          "/expenses",
+        );
+        await audit(user.id, "expense.approved_step1", "expense", v.id);
+        refresh("/expenses");
+        return { message: t("Approved. It now goes to the People team for final approval.") };
+      }
+    }
+    await db.update(expenses).set({ status: v.decision, approverId: user.id, decidedAt }).where(eq(expenses.id, v.id));
     await notify(emp.id, `{name} ${verb} your {amount} expense`, { name: first(user.name), amount: money }, "/expenses");
     await audit(user.id, `expense.${v.decision}`, "expense", v.id);
     refresh("/expenses");

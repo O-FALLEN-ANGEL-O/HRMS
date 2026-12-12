@@ -6,4 +6,8 @@ interface CloudflareEnv {
   ASSETS: Fetcher;
   WORKER_SELF_REFERENCE: Fetcher;
   DEMO_MODE: string;
+  /** Optional: Resend API key for sending email. Without it, emails are kept in the outbox only. */
+  RESEND_API_KEY?: string;
+  /** Optional: sender, e.g. "HR+ <hr@praxel.space>". */
+  EMAIL_FROM?: string;
 }

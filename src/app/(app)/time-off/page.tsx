@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { Suspense } from "react";
 import { getDb, schema } from "@/db/client";
@@ -7,7 +8,7 @@ import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader, Panel } from "@/components/ui";
 import { addDays, startOfWeek } from "@/lib/utils";
-import { ApplyLeave, Balances, MyRequests, TeamCalendar } from "./client";
+import { ApplyLeave, Balances, MyRequests, TeamCalendar, ClaimCompOff } from "./client";
 
 export const metadata = { title: "Time off" };
 
@@ -74,8 +75,17 @@ export default async function TimeOffPage() {
         description={t("Your balances for this year, your requests, and who's away.")}
         actions={
           <Suspense>
+            {isPeopleTeam(user) || user.reportCount > 0 ? <ExportButton href={`/api/csv/leave?month=${today.slice(0, 7)}`} label={t("Export CSV")} /> : null}
+            <ClaimCompOff today={today} />
             <ApplyLeave
-              types={types.map((x) => ({ id: x.id, name: x.name, code: x.code, paid: x.paid, quota: x.annualQuota }))}
+              types={types.map((x) => ({
+                id: x.id,
+                name: x.name,
+                code: x.code,
+                paid: x.paid,
+                quota: balances.find((b) => b.id === x.id)?.entitled ?? x.annualQuota,
+                creditOnly: x.creditOnly,
+              }))}
               balances={balances.map((b) => ({ id: b.id, remaining: b.remaining }))}
               today={today}
               holidays={holidays.filter((h) => !h.optional).map((h) => h.date)}
@@ -90,7 +100,7 @@ export default async function TimeOffPage() {
             name: b.name,
             code: b.code,
             paid: b.paid,
-            quota: b.annualQuota,
+            quota: b.entitled,
             used: b.used,
             pending: b.pending,
             remaining: b.remaining,
