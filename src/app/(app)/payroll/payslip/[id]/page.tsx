@@ -119,12 +119,14 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
           <table className="w-full text-sm">
             <caption className="font-display pb-2 text-start font-semibold">{t("Earnings")}</caption>
             <tbody className="divide-line divide-y">
-              {[...earnings.map((l) => [t(l.label), l.amount] as const), ...(p.reimbursements ? [[t("Reimbursements"), p.reimbursements] as const] : [])].map(([k, v]) => (
-                <tr key={k}>
-                  <td className="py-1.5">{k}</td>
-                  <td className="tabular py-1.5 text-end">{money(v)}</td>
-                </tr>
-              ))}
+              {[...earnings.map((l) => [t(l.label), l.amount] as const), ...(p.reimbursements ? [[t("Reimbursements"), p.reimbursements] as const] : [])].map(
+                ([k, v]) => (
+                  <tr key={k}>
+                    <td className="py-1.5">{k}</td>
+                    <td className="tabular py-1.5 text-end">{money(v)}</td>
+                  </tr>
+                ),
+              )}
               <tr className="font-semibold">
                 <td className="py-2">{t("Total earnings")}</td>
                 <td className="tabular py-2 text-end">{money(p.gross)}</td>

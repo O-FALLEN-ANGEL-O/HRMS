@@ -13,7 +13,9 @@ export default async function PoliciesSettings() {
   const [t, policies] = await Promise.all([getT(), db.select().from(schema.policies)]);
   return (
     <Panel title={t("Policies")} bodyClassName="p-0" action={<PolicyEditor />}>
-      <p className="text-ink-2 border-line border-b px-5 py-3 text-sm">{t("The HR assistant answers questions from these policies, in each person's language. Keep numbers exact.")}</p>
+      <p className="text-ink-2 border-line border-b px-5 py-3 text-sm">
+        {t("The HR assistant answers questions from these policies, in each person's language. Keep numbers exact.")}
+      </p>
       <ul className="divide-line divide-y">
         {policies.map((p) => (
           <li key={p.id} className="flex items-start gap-4 px-5 py-4">

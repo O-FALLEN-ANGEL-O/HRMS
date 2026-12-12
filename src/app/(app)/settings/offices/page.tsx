@@ -17,7 +17,11 @@ export default async function OfficesSettings() {
   const [org, t, counts] = await Promise.all([
     getOrg(),
     getT(),
-    db.select({ officeId: schema.employees.officeId, n: sql<number>`count(*)` }).from(schema.employees).where(sql`${schema.employees.status} != 'exited'`).groupBy(schema.employees.officeId),
+    db
+      .select({ officeId: schema.employees.officeId, n: sql<number>`count(*)` })
+      .from(schema.employees)
+      .where(sql`${schema.employees.status} != 'exited'`)
+      .groupBy(schema.employees.officeId),
   ]);
   const countries = COUNTRIES.map((c) => ({ code: c.code, name: c.name, flag: c.flag, currency: c.currency, timezone: c.timezone, weekend: c.weekend }));
   const props = { countries, timezones: timezoneOptions(), currencies: [...new Set(COUNTRIES.map((c) => c.currency))].sort() };
@@ -43,7 +47,16 @@ export default async function OfficesSettings() {
               <span className="text-ink-3 text-sm">{t.plural(Number(n), "{n} person", "{n} people")}</span>
               <OfficeForm
                 {...props}
-                office={{ id: o.id, name: o.name, city: o.city, country: o.country, timezone: o.timezone, currency: o.currency, weekend: o.weekendDays, isHq: o.isHq }}
+                office={{
+                  id: o.id,
+                  name: o.name,
+                  city: o.city,
+                  country: o.country,
+                  timezone: o.timezone,
+                  currency: o.currency,
+                  weekend: o.weekendDays,
+                  isHq: o.isHq,
+                }}
               />
               {!o.isHq && Number(n) === 0 ? <DeleteOffice id={o.id} /> : null}
             </li>

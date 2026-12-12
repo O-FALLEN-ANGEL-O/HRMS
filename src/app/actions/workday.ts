@@ -97,7 +97,8 @@ export async function requestRegularization(_: unknown, fd: FormData) {
       checkOut: zonedIso(v.date, v.checkOut, zone),
       reason: v.reason,
     });
-    if (user.managerId) await notify(user.managerId, "{name} asked to correct attendance for {date}", { name: first(user.name), date: fmt.date(v.date) }, "/approvals");
+    if (user.managerId)
+      await notify(user.managerId, "{name} asked to correct attendance for {date}", { name: first(user.name), date: fmt.date(v.date) }, "/approvals");
     refresh("/attendance");
     return { message: t("Correction sent to your manager.") };
   });
@@ -148,12 +149,17 @@ export async function applyLeave(_: unknown, fd: FormData) {
     if (type.paid && type.annualQuota > 0) {
       const bal = (await leaveBalances(user.id, v.startDate.slice(0, 4), user.office?.country)).find((b) => b.id === type.id);
       if (bal && bal.remaining < days)
-        throw new UserError(t("You have {n} day(s) of {type} left. Choose unpaid leave or fewer days.", { n: bal.remaining, type: t(type.name).toLowerCase() }));
+        throw new UserError(
+          t("You have {n} day(s) of {type} left. Choose unpaid leave or fewer days.", { n: bal.remaining, type: t(type.name).toLowerCase() }),
+        );
     }
 
     const id = newId("lr");
-    await db.insert(leaveRequests).values({ id, employeeId: user.id, leaveTypeId: type.id, startDate: v.startDate, endDate: v.endDate, days, halfDay, reason: v.reason });
-    if (user.managerId) await notify(user.managerId, "{name} requested {n} day(s) of {type}", { name: first(user.name), n: days, type: type.name.toLowerCase() }, "/approvals");
+    await db
+      .insert(leaveRequests)
+      .values({ id, employeeId: user.id, leaveTypeId: type.id, startDate: v.startDate, endDate: v.endDate, days, halfDay, reason: v.reason });
+    if (user.managerId)
+      await notify(user.managerId, "{name} requested {n} day(s) of {type}", { name: first(user.name), n: days, type: type.name.toLowerCase() }, "/approvals");
     await audit(user.id, "leave.apply", "leave_request", id, { days });
     refresh("/time-off");
     return { message: t("Requested {n} day(s) of {type}.", { n: days, type: t(type.name).toLowerCase() }) };
@@ -196,7 +202,8 @@ export async function submitExpense(_: unknown, fd: FormData) {
     const amount = Math.round(v.amount * 100) / 100;
     await db.insert(expenses).values({ id, employeeId: user.id, ...v, amount });
     const money = fmt.moneyExact(amount, v.currency);
-    if (user.managerId) await notify(user.managerId, "{name} filed a {amount} {category} expense", { name: first(user.name), amount: money, category: v.category }, "/approvals");
+    if (user.managerId)
+      await notify(user.managerId, "{name} filed a {amount} {category} expense", { name: first(user.name), amount: money, category: v.category }, "/approvals");
     refresh("/expenses");
     return { message: t("Filed {amount} for approval.", { amount: money }) };
   });
@@ -230,7 +237,10 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
       if (!r || r.status !== "pending") throw new UserError(t("This request was already handled."));
       const emp = await loadSubject(r.employeeId);
       assert(canApproveFor(user, emp), notAllowed);
-      await db.update(leaveRequests).set({ status: v.decision, approverId: user.id, decidedAt, decisionNote: v.note || null }).where(eq(leaveRequests.id, v.id));
+      await db
+        .update(leaveRequests)
+        .set({ status: v.decision, approverId: user.id, decidedAt, decisionNote: v.note || null })
+        .where(eq(leaveRequests.id, v.id));
       await notify(emp.id, `{name} ${verb} your leave from {date}`, { name: first(user.name), date: fmt.date(r.startDate) }, "/time-off");
       await audit(user.id, `leave.${v.decision}`, "leave_request", v.id);
       refresh("/time-off", "/shifts");
@@ -247,7 +257,9 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
         const existing = await db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, emp.id), eq(attendance.date, r.date)) });
         if (existing) await db.update(attendance).set({ checkIn: r.checkIn, checkOut: r.checkOut, note: "Corrected" }).where(eq(attendance.id, existing.id));
         else
-          await db.insert(attendance).values({ id: newId("att"), employeeId: emp.id, date: r.date, checkIn: r.checkIn, checkOut: r.checkOut, mode: "office", note: "Corrected" });
+          await db
+            .insert(attendance)
+            .values({ id: newId("att"), employeeId: emp.id, date: r.date, checkIn: r.checkIn, checkOut: r.checkOut, mode: "office", note: "Corrected" });
       }
       await notify(emp.id, `{name} ${verb} your attendance correction for {date}`, { name: first(user.name), date: fmt.date(r.date) }, "/attendance");
       await audit(user.id, `regularization.${v.decision}`, "regularization", v.id);
@@ -270,12 +282,34 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
         await db.batch([
           db
             .insert(rosterEntries)
-            .values({ id: newId("ro"), employeeId: r.requesterId, date: r.date, shiftId: theirs?.shiftId ?? null, published: true, note: "Swapped", updatedBy: user.id })
-            .onConflictDoUpdate({ target: [rosterEntries.employeeId, rosterEntries.date], set: { shiftId: theirs?.shiftId ?? null, note: "Swapped", updatedBy: user.id, updatedAt: now, published: true } }),
+            .values({
+              id: newId("ro"),
+              employeeId: r.requesterId,
+              date: r.date,
+              shiftId: theirs?.shiftId ?? null,
+              published: true,
+              note: "Swapped",
+              updatedBy: user.id,
+            })
+            .onConflictDoUpdate({
+              target: [rosterEntries.employeeId, rosterEntries.date],
+              set: { shiftId: theirs?.shiftId ?? null, note: "Swapped", updatedBy: user.id, updatedAt: now, published: true },
+            }),
           db
             .insert(rosterEntries)
-            .values({ id: newId("ro"), employeeId: r.withId, date: r.date, shiftId: mine?.shiftId ?? null, published: true, note: "Swapped", updatedBy: user.id })
-            .onConflictDoUpdate({ target: [rosterEntries.employeeId, rosterEntries.date], set: { shiftId: mine?.shiftId ?? null, note: "Swapped", updatedBy: user.id, updatedAt: now, published: true } }),
+            .values({
+              id: newId("ro"),
+              employeeId: r.withId,
+              date: r.date,
+              shiftId: mine?.shiftId ?? null,
+              published: true,
+              note: "Swapped",
+              updatedBy: user.id,
+            })
+            .onConflictDoUpdate({
+              target: [rosterEntries.employeeId, rosterEntries.date],
+              set: { shiftId: mine?.shiftId ?? null, note: "Swapped", updatedBy: user.id, updatedAt: now, published: true },
+            }),
           db.update(shiftSwaps).set({ status: "approved", approverId: user.id, decidedAt }).where(eq(shiftSwaps.id, v.id)),
         ]);
         await notify(r.withId, "{name} approved your shift swap on {date}", { name: first(user.name), date: fmt.date(r.date) }, "/shifts");

@@ -164,9 +164,7 @@ export function AccessLink({ id, hasPassword }: { id: string; hasPassword: boole
         <KeyRound aria-hidden /> {hasPassword ? t("Reset access") : t("Invite link")}
       </Button>
       <Dialog open={!!url} onOpenChange={(o) => !o && setUrl(null)}>
-        <DialogContent title={hasPassword ? t("Password reset link") : t("Invite link")}>
-          {url ? <CopyLink url={url} /> : null}
-        </DialogContent>
+        <DialogContent title={hasPassword ? t("Password reset link") : t("Invite link")}>{url ? <CopyLink url={url} /> : null}</DialogContent>
       </Dialog>
     </>
   );
@@ -204,7 +202,16 @@ export function SalaryEditor({
           <input type="hidden" name="employeeId" value={employeeId} />
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("Annual pay ({currency})", { currency })} htmlFor="annualPay">
-              <input id="annualPay" name="annualPay" type="number" step="any" min={1} required className="field tabular" defaultValue={annualPay ?? undefined} />
+              <input
+                id="annualPay"
+                name="annualPay"
+                type="number"
+                step="any"
+                min={1}
+                required
+                className="field tabular"
+                defaultValue={annualPay ?? undefined}
+              />
             </Field>
             <Field label={t("Effective from")} htmlFor="effectiveFrom">
               <input id="effectiveFrom" name="effectiveFrom" type="date" required className="field" defaultValue={effectiveFrom} />
@@ -233,7 +240,14 @@ export function SalaryEditor({
                     ))}
                   </select>
                 ) : (
-                  <input id={`opt_${o.key}`} name={`opt_${o.key}`} type="number" step="any" className="field" defaultValue={String(values[o.key] ?? o.default)} />
+                  <input
+                    id={`opt_${o.key}`}
+                    name={`opt_${o.key}`}
+                    type="number"
+                    step="any"
+                    className="field"
+                    defaultValue={String(values[o.key] ?? o.default)}
+                  />
                 )}
               </Field>
             ),

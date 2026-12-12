@@ -84,7 +84,9 @@ export function RulesEditor({ country, rules, isPreset, updatedAt }: { country: 
           {current.components.map((c) => (
             <li key={c.code} className="flex justify-between gap-3 py-1">
               <span>{t(c.label)}</span>
-              <span className="text-ink-2">{c.kind === "remainder" ? t("the rest") : c.kind === "percent_of_pay" ? `${c.rate}% ${t("of pay")}` : `${c.rate}% ${t("of")} ${c.of}`}</span>
+              <span className="text-ink-2">
+                {c.kind === "remainder" ? t("the rest") : c.kind === "percent_of_pay" ? `${c.rate}% ${t("of pay")}` : `${c.rate}% ${t("of")} ${c.of}`}
+              </span>
             </li>
           ))}
         </ul>

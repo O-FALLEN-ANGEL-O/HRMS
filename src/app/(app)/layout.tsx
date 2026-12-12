@@ -9,6 +9,8 @@ import { LocaleProvider } from "@/lib/i18n/client";
 import { AppShell } from "@/components/app-shell";
 import { MotionProvider } from "@/components/motion-provider";
 import { Toaster } from "sonner";
+import { AssistantWidget } from "@/components/assistant/widget";
+import { personaFor } from "@/lib/assistant/intents";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         >
           {children}
         </AppShell>
+        <AssistantWidget userId={user.id} firstName={user.name.split(" ")[0]!} persona={personaFor(user.role, user.reportCount)} />
         <Toaster
           position="bottom-right"
           dir={lang === "ar" ? "rtl" : "ltr"}

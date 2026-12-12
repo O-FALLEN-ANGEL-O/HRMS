@@ -13,7 +13,10 @@ export type Office = typeof schema.offices.$inferSelect & { weekendDays: number[
 /** The signed-in company's settings and offices. Cached per request. */
 export const getOrg = cache(async () => {
   const db = await getDb();
-  const [settingsRows, officeRows] = await Promise.all([db.select().from(schema.orgSettings).limit(1), db.select().from(schema.offices).orderBy(schema.offices.name)]);
+  const [settingsRows, officeRows] = await Promise.all([
+    db.select().from(schema.orgSettings).limit(1),
+    db.select().from(schema.offices).orderBy(schema.offices.name),
+  ]);
   const s = settingsRows[0];
   if (!s) throw new Error("Company not found");
   const offices: Office[] = officeRows.map((o) => ({ ...o, weekendDays: parseWeekend(o.weekend) }));

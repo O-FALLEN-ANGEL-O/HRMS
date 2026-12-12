@@ -62,7 +62,9 @@ export default async function ApprovalsPage() {
         reason: a.r.reason,
         createdAt: a.r.createdAt,
         context: [
-          bal && bal.paid && bal.annualQuota > 0 ? t("{n} of {total} {code} days available before this", { n: bal.remaining + a.r.days, total: bal.annualQuota, code: bal.code }) : null,
+          bal && bal.paid && bal.annualQuota > 0
+            ? t("{n} of {total} {code} days available before this", { n: bal.remaining + a.r.days, total: bal.annualQuota, code: bal.code })
+            : null,
           others.length ? `${t("Also off then:")} ${others.join(", ")}` : t("Nobody else on the team is off then"),
         ].filter(Boolean) as string[],
         warn: others.length >= 2,

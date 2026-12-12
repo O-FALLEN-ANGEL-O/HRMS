@@ -6,7 +6,8 @@ import { dirOf } from "@/lib/i18n/core";
 
 export const metadata: Metadata = {
   title: { default: "HR+", template: "%s · HR+" },
-  description: "HR+ — people, shifts, time off, payroll in five countries, documents and e-signatures, hiring and performance in one place, for companies of any size in any country.",
+  description:
+    "HR+ — people, shifts, time off, payroll in five countries, documents and e-signatures, hiring and performance in one place, for companies of any size in any country.",
 };
 
 export const viewport: Viewport = {

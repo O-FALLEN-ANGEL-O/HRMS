@@ -74,12 +74,21 @@ export async function addEmployee(_: unknown, fd: FormData) {
       db.insert(salaryStructures).values({ employeeId: id, annualPay, currency: office.currency, effectiveFrom: v.joinedOn }),
       // Onboarding checklist, due dates relative to the joining date.
       db.insert(lifecycleTasks).values(
-        ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({ id: newId("lct"), employeeId: id, kind: "onboarding" as const, title, ownerRole, dueOn: addDays(v.joinedOn, off), sort: i })),
+        ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({
+          id: newId("lct"),
+          employeeId: id,
+          kind: "onboarding" as const,
+          title,
+          ownerRole,
+          dueOn: addDays(v.joinedOn, off),
+          sort: i,
+        })),
       ),
     ]);
     await directoryAdd(user.orgId, email);
     const fmt = await getFmt();
-    if (managerId) await notify(managerId, "{name} joins your team on {date} — onboarding checklist created", { name: v.name, date: fmt.date(v.joinedOn) }, "/lifecycle");
+    if (managerId)
+      await notify(managerId, "{name} joins your team on {date} — onboarding checklist created", { name: v.name, date: fmt.date(v.joinedOn) }, "/lifecycle");
     await audit(user.id, "employee.create", "employee", id, { code });
     const url = await issueAccessLink(user.orgId, id);
     revalidatePath("/people");
@@ -176,7 +185,8 @@ export async function startOffboarding(_: unknown, fd: FormData) {
       ),
     ]);
     const fmt = await getFmt();
-    if (emp.managerId) await notify(emp.managerId, "{name}'s last day is {date} — exit checklist created", { name: emp.name, date: fmt.date(v.exitOn) }, "/lifecycle");
+    if (emp.managerId)
+      await notify(emp.managerId, "{name}'s last day is {date} — exit checklist created", { name: emp.name, date: fmt.date(v.exitOn) }, "/lifecycle");
     await audit(user.id, "employee.offboard", "employee", v.id, { exitOn: v.exitOn, reason: v.reason });
     revalidatePath(`/people/${v.id}`);
     revalidatePath("/lifecycle");
@@ -202,7 +212,10 @@ export async function toggleTask(id: string) {
 
     // When everything is done, move the person to their next status.
     if (done && emp) {
-      const open = await db.$count(lifecycleTasks, and(eq(lifecycleTasks.employeeId, emp.id), eq(lifecycleTasks.kind, task.kind), isNull(lifecycleTasks.doneAt)));
+      const open = await db.$count(
+        lifecycleTasks,
+        and(eq(lifecycleTasks.employeeId, emp.id), eq(lifecycleTasks.kind, task.kind), isNull(lifecycleTasks.doneAt)),
+      );
       if (open === 0) {
         if (task.kind === "onboarding" && emp.status === "onboarding" && emp.joinedOn <= (await todayFor(user))) {
           await db.update(employees).set({ status: "active" }).where(eq(employees.id, emp.id));

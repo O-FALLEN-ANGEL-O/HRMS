@@ -15,6 +15,7 @@ import { isLang } from "@/lib/i18n/core";
 import { baseUrl } from "@/lib/invites";
 import { addDays, newId, randomToken } from "@/lib/utils";
 import { ROLES } from "@/db/schema";
+import { country as countryInfo } from "@/lib/countries";
 
 async function admin() {
   const user = await requireUser();
@@ -71,7 +72,13 @@ export async function addTeams(_: unknown, fd: FormData) {
     const existing = new Set((await db.select({ name: schema.departments.name }).from(schema.departments)).map((d) => d.name.toLowerCase()));
     const fresh = [...new Set(names)].filter((n) => !existing.has(n.toLowerCase()));
     if (fresh.length)
-      await db.batch(insertChunks(db, schema.departments, fresh.map((name) => ({ id: newId("dep"), name, hue: Math.floor(Math.random() * 360) }))) as [never, ...never[]]);
+      await db.batch(
+        insertChunks(
+          db,
+          schema.departments,
+          fresh.map((name) => ({ id: newId("dep"), name, hue: Math.floor(Math.random() * 360) })),
+        ) as [never, ...never[]],
+      );
     revalidatePath("/setup");
     return { message: t("Added {n} team(s).", { n: fresh.length }) };
   });
@@ -134,7 +141,12 @@ export async function importPeople(csv: string, dryRun: boolean) {
     const user = await admin();
     const rows = parseCsv(csv.slice(0, 500_000));
     if (rows.length < 2) throw new UserError(t("Paste a header row and at least one person."));
-    const header = rows[0]!.map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+    const header = rows[0]!.map((h) =>
+      h
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, "_"),
+    );
     if (!header.includes("name") || !header.includes("email")) throw new UserError(t("The first row must name the columns, including name and email."));
     if (rows.length > 1001) throw new UserError(t("Import up to 1,000 people at a time."));
 
@@ -147,7 +159,7 @@ export async function importPeople(csv: string, dryRun: boolean) {
     const today = await todayFor(user);
     const hq = org.offices.find((o) => o.isHq) ?? org.offices[0]!;
     const officeByName = (s?: string) =>
-      s ? org.offices.find((o) => [o.name, o.city, o.country].some((x) => x.toLowerCase() === s.toLowerCase())) : undefined;
+      s ? org.offices.find((o) => [o.name, o.city, o.country, countryInfo(o.country).name].some((x) => x.toLowerCase() === s.toLowerCase())) : undefined;
     const emailToId = new Map(people.map((p) => [p.email.toLowerCase(), p.id]));
     const newDepts = new Map<string, string>();
     const deptId = (name?: string) => {
@@ -166,8 +178,10 @@ export async function importPeople(csv: string, dryRun: boolean) {
       const p = row.safeParse(obj);
       if (!p.success) return skipped.push({ line: i + 2, reason: p.error.issues[0]!.message });
       const email = p.data.email.toLowerCase();
-      if (emailToId.has(email) || valid.some((v) => v.email.toLowerCase() === email)) return skipped.push({ line: i + 2, reason: t("{email} is already in the company", { email }) });
-      if (p.data.office && !officeByName(p.data.office)) return skipped.push({ line: i + 2, reason: t("no office called {office}", { office: p.data.office }) });
+      if (emailToId.has(email) || valid.some((v) => v.email.toLowerCase() === email))
+        return skipped.push({ line: i + 2, reason: t("{email} is already in the company", { email }) });
+      if (p.data.office && !officeByName(p.data.office))
+        return skipped.push({ line: i + 2, reason: t("no office called {office}", { office: p.data.office }) });
       valid.push({ ...p.data, line: i + 2, id: newId("emp") });
     });
     for (const v of valid) emailToId.set(v.email.toLowerCase(), v.id);
@@ -188,7 +202,9 @@ export async function importPeople(csv: string, dryRun: boolean) {
         schema.employees,
         valid.map((v, i) => {
           const office = officeByName(v.office) ?? hq;
-          const role = (ROLES as readonly string[]).includes((v.role ?? "").toLowerCase()) ? ((v.role ?? "").toLowerCase() as (typeof ROLES)[number]) : "employee";
+          const role = (ROLES as readonly string[]).includes((v.role ?? "").toLowerCase())
+            ? ((v.role ?? "").toLowerCase() as (typeof ROLES)[number])
+            : "employee";
           return {
             id: v.id,
             code: `E${String(count + i + 1).padStart(3, "0")}`,
@@ -224,12 +240,23 @@ export async function importPeople(csv: string, dryRun: boolean) {
         valid
           .filter((v) => v.joined_on && v.joined_on > today)
           .flatMap((v) =>
-            ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({ id: newId("lct"), employeeId: v.id, kind: "onboarding" as const, title, ownerRole, dueOn: addDays(v.joined_on!, off), sort: i })),
+            ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({
+              id: newId("lct"),
+              employeeId: v.id,
+              kind: "onboarding" as const,
+              title,
+              ownerRole,
+              dueOn: addDays(v.joined_on!, off),
+              sort: i,
+            })),
           ),
       ),
     ];
     await db.batch(statements as [never, ...never[]]);
-    await directoryAddMany(user.orgId, valid.map((v) => v.email));
+    await directoryAddMany(
+      user.orgId,
+      valid.map((v) => v.email),
+    );
     const base = await baseUrl();
     revalidatePath("/people");
     return {

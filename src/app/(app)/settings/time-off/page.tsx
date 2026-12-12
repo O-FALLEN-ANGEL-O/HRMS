@@ -23,7 +23,9 @@ export default async function TimeOffSettings({ searchParams }: { searchParams: 
   ]);
   const year = fmt.today().slice(0, 4);
   const scopes = [
-    ...org.countries.filter((c) => org.offices.some((o) => o.country === c)).map((c) => ({ value: `country:${c}`, label: `${countryInfo(c).flag} ${t(countryInfo(c).name)}` })),
+    ...org.countries
+      .filter((c) => org.offices.some((o) => o.country === c))
+      .map((c) => ({ value: `country:${c}`, label: `${countryInfo(c).flag} ${t(countryInfo(c).name)}` })),
     ...org.offices.map((o) => ({ value: `office:${o.id}`, label: `${t("Only")} ${o.name}` })),
   ];
   const filter = sp.scope && org.countries.includes(sp.scope) ? sp.scope : null;
@@ -45,7 +47,10 @@ export default async function TimeOffSettings({ searchParams }: { searchParams: 
                   {lt.annualQuota ? t("{n} days a year", { n: lt.annualQuota }) : lt.paid ? t("Unlimited") : t("Unpaid")}
                 </td>
                 <td className="px-3 py-2.5 text-end whitespace-nowrap">
-                  <LeaveTypeForm countries={countryList} type={{ id: lt.id, name: lt.name, code: lt.code, annualQuota: lt.annualQuota, paid: lt.paid, country: lt.country }} />
+                  <LeaveTypeForm
+                    countries={countryList}
+                    type={{ id: lt.id, name: lt.name, code: lt.code, annualQuota: lt.annualQuota, paid: lt.paid, country: lt.country }}
+                  />
                   <DeleteButton id={lt.id} action={deleteLeaveType} confirm={t("Delete this leave type?")} />
                 </td>
               </tr>
@@ -84,7 +89,9 @@ export default async function TimeOffSettings({ searchParams }: { searchParams: 
             </li>
           ))}
         </ul>
-        <p className="text-ink-3 border-line border-t px-5 py-3 text-xs">{t("Holidays on lunar calendars move each year. Check the dates against your country's official list.")}</p>
+        <p className="text-ink-3 border-line border-t px-5 py-3 text-xs">
+          {t("Holidays on lunar calendars move each year. Check the dates against your country's official list.")}
+        </p>
       </Panel>
     </div>
   );

@@ -124,7 +124,9 @@ export async function copyWeek(fromStart: string, employeeIds: string[]) {
     if (!source.length) throw new UserError(t("There's nothing planned that week to copy."));
     const toStart = addDays(fromStart, 7);
     await db.batch([
-      db.delete(rosterEntries).where(and(inArray(rosterEntries.employeeId, employeeIds), gte(rosterEntries.date, toStart), lt(rosterEntries.date, addDays(toStart, 7)))),
+      db
+        .delete(rosterEntries)
+        .where(and(inArray(rosterEntries.employeeId, employeeIds), gte(rosterEntries.date, toStart), lt(rosterEntries.date, addDays(toStart, 7)))),
       ...insertChunks(
         db,
         rosterEntries,
@@ -144,11 +146,15 @@ export async function publishWeek(start: string, employeeIds: string[]) {
     await assertCanPlan(user, employeeIds, t);
     const db = await getDb();
     const range = and(inArray(rosterEntries.employeeId, employeeIds), gte(rosterEntries.date, start), lt(rosterEntries.date, addDays(start, 7)));
-    const drafts = await db.select({ employeeId: rosterEntries.employeeId }).from(rosterEntries).where(and(range, eq(rosterEntries.published, false)));
+    const drafts = await db
+      .select({ employeeId: rosterEntries.employeeId })
+      .from(rosterEntries)
+      .where(and(range, eq(rosterEntries.published, false)));
     if (!drafts.length) throw new UserError(t("Nothing new to publish for that week."));
     await db.update(rosterEntries).set({ published: true }).where(range);
     const fmt = await getFmt();
-    for (const id of new Set(drafts.map((d) => d.employeeId))) await notify(id, "Your shifts for the week of {date} are published", { date: fmt.date(start) }, "/shifts");
+    for (const id of new Set(drafts.map((d) => d.employeeId)))
+      await notify(id, "Your shifts for the week of {date} are published", { date: fmt.date(start) }, "/shifts");
     await audit(user.id, "roster.publish", "roster", start, { people: employeeIds.length });
     refresh();
     return { message: t("Published. {n} people notified.", { n: new Set(drafts.map((d) => d.employeeId)).size }) };
@@ -167,8 +173,12 @@ export async function requestSwap(_: unknown, fd: FormData) {
     if (v.date < (await todayFor(user))) throw new UserError(t("Pick a day from today onwards."));
     const db = await getDb();
     const [mine, theirs, colleague, open] = await Promise.all([
-      db.query.rosterEntries.findFirst({ where: and(eq(rosterEntries.employeeId, user.id), eq(rosterEntries.date, v.date), eq(rosterEntries.published, true)) }),
-      db.query.rosterEntries.findFirst({ where: and(eq(rosterEntries.employeeId, v.withId), eq(rosterEntries.date, v.date), eq(rosterEntries.published, true)) }),
+      db.query.rosterEntries.findFirst({
+        where: and(eq(rosterEntries.employeeId, user.id), eq(rosterEntries.date, v.date), eq(rosterEntries.published, true)),
+      }),
+      db.query.rosterEntries.findFirst({
+        where: and(eq(rosterEntries.employeeId, v.withId), eq(rosterEntries.date, v.date), eq(rosterEntries.published, true)),
+      }),
       db.query.employees.findFirst({ where: eq(employees.id, v.withId) }),
       db.query.shiftSwaps.findFirst({ where: and(eq(shiftSwaps.requesterId, user.id), eq(shiftSwaps.date, v.date), eq(shiftSwaps.status, "pending")) }),
     ]);
@@ -202,7 +212,12 @@ export async function respondSwap(id: string, accept: boolean) {
     }
     await db.update(shiftSwaps).set({ colleagueAccepted: true }).where(eq(shiftSwaps.id, id));
     if (requester?.managerId)
-      await notify(requester.managerId, "{a} and {b} want to swap shifts on {date}", { a: requester.name.split(" ")[0]!, b: user.name.split(" ")[0]!, date: fmt.date(s.date) }, "/approvals");
+      await notify(
+        requester.managerId,
+        "{a} and {b} want to swap shifts on {date}",
+        { a: requester.name.split(" ")[0]!, b: user.name.split(" ")[0]!, date: fmt.date(s.date) },
+        "/approvals",
+      );
     refresh();
     return { message: t("Accepted. Their manager will approve it.") };
   });
@@ -219,4 +234,3 @@ export async function cancelSwap(id: string) {
     return { message: t("Swap request cancelled.") };
   });
 }
-

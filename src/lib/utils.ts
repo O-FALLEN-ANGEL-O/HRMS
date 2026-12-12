@@ -11,7 +11,10 @@ export function newId(prefix: string) {
 
 export function randomToken(bytes = 24) {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
-  return [...b].map((x) => x.toString(36).padStart(2, "0")).join("").slice(0, bytes * 2);
+  return [...b]
+    .map((x) => x.toString(36).padStart(2, "0"))
+    .join("")
+    .slice(0, bytes * 2);
 }
 
 /* ---- Dates. Date strings are YYYY-MM-DD; instants are ISO strings in UTC. ---- */

@@ -187,7 +187,13 @@ export function TemplateEditor({ kinds, template }: { kinds: Kind[]; template?: 
               </Field>
             </div>
             <Field label={t("Text")} htmlFor={`tb-${template?.id ?? "new"}`}>
-              <textarea id={`tb-${template?.id ?? "new"}`} name="body" className="field min-h-[360px] font-mono text-xs" defaultValue={template?.body} required />
+              <textarea
+                id={`tb-${template?.id ?? "new"}`}
+                name="body"
+                className="field min-h-[360px] font-mono text-xs"
+                defaultValue={template?.body}
+                required
+              />
             </Field>
             <div className="flex justify-end">
               <SubmitButton pendingLabel={t("Saving")}>{t("Save template")}</SubmitButton>
@@ -364,9 +370,10 @@ export function SignaturePad({ requestId, name }: { requestId: string; name: str
     setLive(drawing.current);
   };
   const up = () => {
-    if (drawing.current && drawing.current.includes("L")) setStrokes((s) => [...s, drawing.current!]);
+    const stroke = drawing.current;
     drawing.current = null;
     setLive("");
+    if (stroke && stroke.includes("L")) setStrokes((s) => [...s, stroke]);
   };
   const path = [...strokes, live].filter(Boolean).join(" ");
 

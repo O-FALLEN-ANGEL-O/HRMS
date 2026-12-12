@@ -76,7 +76,8 @@ export async function uploadDocument(_: unknown, fd: FormData) {
       // One chunk per statement keeps each row's parameter under the size limit.
       ...chunks.map((c) => db.insert(documentChunks).values(c)),
     ]);
-    if (owner && owner !== user.id) await notify(owner, "{name} added a document for you: {title}", { name: user.name.split(" ")[0]!, title: v.title }, `/documents/${id}`);
+    if (owner && owner !== user.id)
+      await notify(owner, "{name} added a document for you: {title}", { name: user.name.split(" ")[0]!, title: v.title }, `/documents/${id}`);
     if (!owner && v.requiresAck) await announceAck(id, v.title, user.id);
     await audit(user.id, "document.upload", "document", id, { size: bytes.length });
     refresh();
@@ -86,14 +87,23 @@ export async function uploadDocument(_: unknown, fd: FormData) {
 
 async function announceAck(documentId: string, title: string, fromId: string) {
   const db = await getDb();
-  const people = await db.select({ id: employees.id }).from(employees).where(and(eq(employees.status, "active")));
+  const people = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(and(eq(employees.status, "active")));
   await db.batch(
     insertChunks(
       db,
       schema.notifications,
       people
         .filter((p) => p.id !== fromId)
-        .map((p) => ({ id: newId("nt"), employeeId: p.id, title: "Please read and acknowledge: {title}", vars: JSON.stringify({ title }), href: `/documents/${documentId}` })),
+        .map((p) => ({
+          id: newId("nt"),
+          employeeId: p.id,
+          title: "Please read and acknowledge: {title}",
+          vars: JSON.stringify({ title }),
+          href: `/documents/${documentId}`,
+        })),
     ) as [never, ...never[]],
   );
 }
@@ -105,7 +115,12 @@ export async function saveTemplate(_: unknown, fd: FormData) {
     const user = await requireUser();
     assert(isPeopleTeam(user), t("Only the People team manages templates."));
     const v = z
-      .object({ id: z.string().optional(), name: z.string().trim().min(2).max(80), kind: z.enum(DOCUMENT_KINDS), body: z.string().min(20, "Write the template text.").max(20_000) })
+      .object({
+        id: z.string().optional(),
+        name: z.string().trim().min(2).max(80),
+        kind: z.enum(DOCUMENT_KINDS),
+        body: z.string().min(20, "Write the template text.").max(20_000),
+      })
       .parse(formObject(fd));
     const db = await getDb();
     if (v.id) await db.update(documentTemplates).set({ name: v.name, kind: v.kind, body: v.body }).where(eq(documentTemplates.id, v.id));
@@ -205,7 +220,10 @@ export async function generateDocument(_: unknown, fd: FormData) {
         audience: "employee",
       }),
     ];
-    if (v.sign) statements.push(db.insert(signatureRequests).values({ id: newId("sig"), documentId: id, signerId: emp.id, requestedBy: user.id, message: v.message || null }) as never);
+    if (v.sign)
+      statements.push(
+        db.insert(signatureRequests).values({ id: newId("sig"), documentId: id, signerId: emp.id, requestedBy: user.id, message: v.message || null }) as never,
+      );
     await db.batch(statements as [never, ...never[]]);
     await notify(
       emp.id,
@@ -304,7 +322,10 @@ export async function declineSignature(requestId: string, reason: string) {
     const req = await db.query.signatureRequests.findFirst({ where: eq(signatureRequests.id, requestId) });
     if (!req || req.signerId !== user.id || req.status !== "pending") throw new UserError(t("This request was already handled."));
     const r = z.string().trim().min(3, "Say why you're declining.").max(300).parse(reason);
-    await db.update(signatureRequests).set({ status: "declined", declineReason: r, signedAt: new Date().toISOString() }).where(eq(signatureRequests.id, requestId));
+    await db
+      .update(signatureRequests)
+      .set({ status: "declined", declineReason: r, signedAt: new Date().toISOString() })
+      .where(eq(signatureRequests.id, requestId));
     await notify(req.requestedBy, "{name} declined to sign: {reason}", { name: user.name, reason: r }, `/documents/${req.documentId}`);
     refresh(req.documentId);
     return { message: t("Declined. The sender has been told why.") };
@@ -351,4 +372,3 @@ export async function previewTemplate(templateId: string, employeeId: string) {
     return { data: { body: fill(tpl.body, vars) } };
   });
 }
-

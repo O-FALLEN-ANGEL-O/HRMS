@@ -101,7 +101,10 @@ export async function updateFxRates(_: unknown, fd: FormData) {
       rates[m[1]!] = n;
     }
     const db = await getDb();
-    await db.update(orgSettings).set({ fxRates: JSON.stringify(rates) }).where(eq(orgSettings.id, "org"));
+    await db
+      .update(orgSettings)
+      .set({ fxRates: JSON.stringify(rates) })
+      .where(eq(orgSettings.id, "org"));
     await audit(user.id, "company.fx", "org", "org", rates);
     refreshSettings();
     return { message: t("Exchange rates saved.") };
@@ -139,7 +142,15 @@ export async function saveOffice(_: unknown, fd: FormData) {
       await db.batch([
         db
           .update(offices)
-          .set({ name: v.name, city: v.city, country: v.country, timezone: v.timezone, currency: v.currency, weekend: v.weekend.join(","), isHq: !!v.isHq || existing.isHq })
+          .set({
+            name: v.name,
+            city: v.city,
+            country: v.country,
+            timezone: v.timezone,
+            currency: v.currency,
+            weekend: v.weekend.join(","),
+            isHq: !!v.isHq || existing.isHq,
+          })
           .where(eq(offices.id, v.id)),
         db.update(employees).set({ location: v.city }).where(eq(employees.officeId, v.id)),
       ]);
@@ -153,9 +164,7 @@ export async function saveOffice(_: unknown, fd: FormData) {
     await audit(user.id, "office.create", "office", id);
     refreshSettings();
     return {
-      message: newCountry
-        ? t("Office added with this country's leave types, public holidays and payroll rules.")
-        : t("Office added."),
+      message: newCountry ? t("Office added with this country's leave types, public holidays and payroll rules.") : t("Office added."),
     };
   });
 }

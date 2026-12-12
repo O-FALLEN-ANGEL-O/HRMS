@@ -82,7 +82,9 @@ export default async function LifecyclePage() {
     <>
       <PageHeader
         title={t("Joiners & leavers")}
-        description={t("Checklists are created automatically when someone is added or their exit starts. When every step is done, their status updates by itself.")}
+        description={t(
+          "Checklists are created automatically when someone is added or their exit starts. When every step is done, their status updates by itself.",
+        )}
       />
       {people.length === 0 ? (
         <div className="panel">

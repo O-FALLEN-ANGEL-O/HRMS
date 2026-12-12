@@ -105,7 +105,9 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
               isRequester={tk.requesterId === user.id}
             />
             {!desk ? (
-              <p className="text-ink-2 mt-3 text-sm">{tk.assigneeId ? "Someone from the team is on it." : "Waiting for someone from the team to pick it up."}</p>
+              <p className="text-ink-2 mt-3 text-sm">
+                {tk.assigneeId ? "Someone from the team is on it." : "Waiting for someone from the team to pick it up."}
+              </p>
             ) : null}
           </Panel>
         </aside>

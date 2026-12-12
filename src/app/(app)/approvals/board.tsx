@@ -128,7 +128,9 @@ export function ApprovalsBoard({
   peopleTeam: boolean;
 }) {
   const t = useT();
-  const [tab, setTab] = useState<Tab>(leave.length ? "leave" : regularizations.length ? "regularization" : expenses.length ? "expense" : swaps.length ? "swap" : "leave");
+  const [tab, setTab] = useState<Tab>(
+    leave.length ? "leave" : regularizations.length ? "regularization" : expenses.length ? "expense" : swaps.length ? "swap" : "leave",
+  );
   const [hidden, hide] = useOptimistic<string[], string>([], (s, id) => [...s, id]);
   const [, start] = useTransition();
   const all = { leave, regularization: regularizations, expense: expenses, swap: swaps };

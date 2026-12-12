@@ -237,7 +237,11 @@ export function AddEmployee({
               </select>
             </Field>
           </div>
-          <Field label={t("Annual pay ({currency})", { currency })} htmlFor="annualPay" hint={t("Paid in the office's currency under that country's payroll rules.")}>
+          <Field
+            label={t("Annual pay ({currency})", { currency })}
+            htmlFor="annualPay"
+            hint={t("Paid in the office's currency under that country's payroll rules.")}
+          >
             <input id="annualPay" name="annualPay" type="number" inputMode="decimal" step="any" min={1} className="field tabular" required />
           </Field>
           <div className="flex justify-end pt-2">

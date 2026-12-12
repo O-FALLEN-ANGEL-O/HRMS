@@ -16,10 +16,12 @@ export type CurrentUser = typeof schema.employees.$inferSelect & {
   office: { id: string; name: string; city: string; country: string; timezone: string; currency: string; weekend: number[] } | null;
 };
 
-export async function createSession(orgId: string, employeeId: string) {
+/** `remember: false` keeps the session for a day and only until the browser closes. */
+export async function createSession(orgId: string, employeeId: string, opts: { remember?: boolean } = {}) {
+  const remember = opts.remember ?? true;
   const db = await orgDb(orgId);
   const id = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
+  const expiresAt = new Date(Date.now() + (remember ? SESSION_DAYS : 1) * 86_400_000).toISOString();
   await db.batch([
     db.insert(schema.sessions).values({ id, employeeId, expiresAt }),
     db.update(schema.employees).set({ lastSeenAt: new Date().toISOString() }).where(eq(schema.employees.id, employeeId)),
@@ -30,7 +32,7 @@ export async function createSession(orgId: string, employeeId: string) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    expires: new Date(expiresAt),
+    ...(remember ? { expires: new Date(expiresAt) } : {}),
   });
 }
 
@@ -77,7 +79,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     orgId,
     departmentName: row.departmentName,
     reportCount: Number(row.reportCount),
-    office: o ? { id: o.id, name: o.name, city: o.city, country: o.country, timezone: o.timezone, currency: o.currency, weekend: parseWeekend(o.weekend) } : null,
+    office: o
+      ? { id: o.id, name: o.name, city: o.city, country: o.country, timezone: o.timezone, currency: o.currency, weekend: parseWeekend(o.weekend) }
+      : null,
   };
 });
 

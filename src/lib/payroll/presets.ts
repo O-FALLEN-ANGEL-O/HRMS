@@ -92,7 +92,13 @@ const US: PayrollRules = {
   ],
   options: [
     { key: "retirement", label: "Contributes 5% to 401(k)", type: "boolean", default: false },
-    { key: "stateTax", label: "Withhold state income tax (4.5%)", type: "boolean", default: true, help: "Turn off for states without income tax, such as Texas or Florida." },
+    {
+      key: "stateTax",
+      label: "Withhold state income tax (4.5%)",
+      type: "boolean",
+      default: true,
+      help: "Turn off for states without income tax, such as Texas or Florida.",
+    },
   ],
 };
 
@@ -115,10 +121,29 @@ const GB: PayrollRules = {
         { from: 416.67, rate: 15 },
       ],
     },
-    { type: "percent", code: "er_pension", label: "Employer pension", base: "gross", rate: 3, baseFrom: 520, baseCap: 4_189.17, when: { option: "pension", equals: true } },
+    {
+      type: "percent",
+      code: "er_pension",
+      label: "Employer pension",
+      base: "gross",
+      rate: 3,
+      baseFrom: 520,
+      baseCap: 4_189.17,
+      when: { option: "pension", equals: true },
+    },
   ],
   deductions: [
-    { type: "percent", code: "pension", label: "Pension", base: "gross", rate: 5, baseFrom: 520, baseCap: 4_189.17, preTax: true, when: { option: "pension", equals: true } },
+    {
+      type: "percent",
+      code: "pension",
+      label: "Pension",
+      base: "gross",
+      rate: 5,
+      baseFrom: 520,
+      baseCap: 4_189.17,
+      preTax: true,
+      when: { option: "pension", equals: true },
+    },
     {
       type: "banded",
       code: "ni",

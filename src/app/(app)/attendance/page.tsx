@@ -36,7 +36,14 @@ export default async function AttendancePage() {
     holidayDates(user.office),
     db.select().from(schema.regularizations).where(eq(schema.regularizations.employeeId, user.id)).orderBy(desc(schema.regularizations.createdAt)).limit(6),
     db
-      .select({ date: schema.rosterEntries.date, shiftId: schema.rosterEntries.shiftId, start: schema.shifts.start, end: schema.shifts.end, name: schema.shifts.name, breakMinutes: schema.shifts.breakMinutes })
+      .select({
+        date: schema.rosterEntries.date,
+        shiftId: schema.rosterEntries.shiftId,
+        start: schema.shifts.start,
+        end: schema.shifts.end,
+        name: schema.shifts.name,
+        breakMinutes: schema.shifts.breakMinutes,
+      })
       .from(schema.rosterEntries)
       .leftJoin(schema.shifts, eq(schema.rosterEntries.shiftId, schema.shifts.id))
       .where(and(eq(schema.rosterEntries.employeeId, user.id), eq(schema.rosterEntries.published, true), gte(schema.rosterEntries.date, monthStart))),
@@ -146,7 +153,14 @@ export default async function AttendancePage() {
         const ptz = p.tz ?? tz;
         const local = todayIn(ptz);
         const a = att.find((x) => x.employeeId === p.id && x.date === local);
-        return { ...p, tz: ptz, checkIn: a?.checkIn ?? null, checkOut: a?.checkOut ?? null, mode: a?.mode ?? null, leave: lv.some((l) => l.employeeId === p.id) };
+        return {
+          ...p,
+          tz: ptz,
+          checkIn: a?.checkIn ?? null,
+          checkOut: a?.checkOut ?? null,
+          mode: a?.mode ?? null,
+          leave: lv.some((l) => l.employeeId === p.id),
+        };
       });
   }
   const inCount = team.filter((x) => x.checkIn).length;
@@ -189,7 +203,9 @@ export default async function AttendancePage() {
           <dl className="border-line mt-5 grid grid-cols-2 gap-4 border-t pt-4 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-ink-2">{t("Average day")}</dt>
-              <dd className="font-display tabular text-xl font-semibold">{avg ? `${Math.floor(avg)}h ${String(Math.round((avg % 1) * 60)).padStart(2, "0")}m` : "—"}</dd>
+              <dd className="font-display tabular text-xl font-semibold">
+                {avg ? `${Math.floor(avg)}h ${String(Math.round((avg % 1) * 60)).padStart(2, "0")}m` : "—"}
+              </dd>
             </div>
             <div>
               <dt className="text-ink-2">{rostered ? t("Late starts") : t("After 11:00")}</dt>
@@ -197,7 +213,9 @@ export default async function AttendancePage() {
             </div>
             <div>
               <dt className="text-ink-2">{t("Overtime")}</dt>
-              <dd className="font-display tabular text-xl font-semibold">{rostered ? `${Math.floor(overtime)}h ${String(Math.round((overtime % 1) * 60)).padStart(2, "0")}m` : "—"}</dd>
+              <dd className="font-display tabular text-xl font-semibold">
+                {rostered ? `${Math.floor(overtime)}h ${String(Math.round((overtime % 1) * 60)).padStart(2, "0")}m` : "—"}
+              </dd>
             </div>
             <div>
               <dt className="text-ink-2">{t("To correct")}</dt>
@@ -260,7 +278,9 @@ export default async function AttendancePage() {
               ))}
             </ul>
           ) : (
-            <p className="text-ink-2 px-5 py-6 text-sm">{t("Forgot to clock in or out? Raise a correction for any of the last 7 days and your manager will review it.")}</p>
+            <p className="text-ink-2 px-5 py-6 text-sm">
+              {t("Forgot to clock in or out? Raise a correction for any of the last 7 days and your manager will review it.")}
+            </p>
           )}
         </Panel>
       </div>

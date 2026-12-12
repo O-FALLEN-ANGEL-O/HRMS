@@ -27,7 +27,16 @@ export async function pendingApprovals(user: CurrentUser) {
   const other = alias(employees, "other");
   const [leave, regs, exps, swaps] = await Promise.all([
     db
-      .select({ r: leaveRequests, type: leaveTypes.name, typeHue: leaveTypes.hue, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId })
+      .select({
+        r: leaveRequests,
+        type: leaveTypes.name,
+        typeHue: leaveTypes.hue,
+        name: emp.name,
+        hue: emp.hue,
+        title: emp.title,
+        managerId: emp.managerId,
+        officeId: emp.officeId,
+      })
       .from(leaveRequests)
       .innerJoin(emp, eq(leaveRequests.employeeId, emp.id))
       .innerJoin(leaveTypes, eq(leaveRequests.leaveTypeId, leaveTypes.id))

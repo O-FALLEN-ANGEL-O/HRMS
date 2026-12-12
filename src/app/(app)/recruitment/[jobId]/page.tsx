@@ -65,8 +65,8 @@ export default async function JobPage({ params }: { params: Promise<{ jobId: str
         }))}
       />
       <p className="text-ink-3 text-xs">
-        {t("Match scores compare the resume to the requirements only.")} <Pill>AI</Pill> scores come from Workers AI; <Pill>{t("Keywords")}</Pill> scores come from the
-        built-in matcher when AI isn&apos;t available. Use them to prioritise reading, not to decide.
+        {t("Match scores compare the resume to the requirements only.")} <Pill>AI</Pill> scores come from Workers AI; <Pill>{t("Keywords")}</Pill> scores come
+        from the built-in matcher when AI isn&apos;t available. Use them to prioritise reading, not to decide.
       </p>
     </div>
   );

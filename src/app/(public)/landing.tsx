@@ -181,7 +181,9 @@ export function Landing({
             <p className="rise-in text-marigold-ink mb-4 inline-flex items-center gap-2 text-sm font-medium">
               <Globe2 className="size-4" aria-hidden /> {t("For teams of 5 or 5,000, in any country")}
             </p>
-            <h1 className="rise-in max-w-[16ch] text-[2.6rem] leading-[1.02] font-[680] sm:text-5xl md:text-[3.9rem]">{t("HR for every team, in every country.")}</h1>
+            <h1 className="rise-in max-w-[16ch] text-[2.6rem] leading-[1.02] font-[680] sm:text-5xl md:text-[3.9rem]">
+              {t("HR for every team, in every country.")}
+            </h1>
             <p style={{ ["--delay" as string]: "250ms", ["--rise" as string]: "0px" }} className="rise-in text-ink-2 mt-5 max-w-[54ch] text-lg">
               {t(
                 "People, shifts, time off, payroll in local currency, documents with e-signatures, hiring and reviews — set up for your countries, your holidays and your language in minutes.",
@@ -200,8 +202,12 @@ export function Landing({
             <p style={{ ["--delay" as string]: "500ms" }} className="rise-in text-ink-3 mt-4 text-sm">
               {t("Free while in preview. No card needed.")}
             </p>
-            {error ? <p className="bg-rose-soft text-rose mt-4 rounded-lg px-3 py-2 text-sm">{t("That person couldn't be signed in. Pick someone from the list.")}</p> : null}
-            {reset ? <p className="bg-teal-soft text-teal mt-4 rounded-lg px-3 py-2 text-sm">{t("Demo data was reset. Pick someone to start again.")}</p> : null}
+            {error ? (
+              <p className="bg-rose-soft text-rose mt-4 rounded-lg px-3 py-2 text-sm">{t("That person couldn't be signed in. Pick someone from the list.")}</p>
+            ) : null}
+            {reset ? (
+              <p className="bg-teal-soft text-teal mt-4 rounded-lg px-3 py-2 text-sm">{t("Demo data was reset. Pick someone to start again.")}</p>
+            ) : null}
           </div>
 
           <div className="flex flex-col items-center gap-5">
@@ -278,13 +284,19 @@ export function Landing({
               {t("Try it as someone at Northwind Labs")}
             </h2>
             <p className="text-ink-2 mt-1 max-w-[62ch]">
-              {t("A fictional company with offices in five countries. Each person sees what their role allows; approvals flow up the reporting line shown here.")}
+              {t(
+                "A fictional company with offices in five countries. Each person sees what their role allows; approvals flow up the reporting line shown here.",
+              )}
             </p>
           </div>
 
           <div className="mx-auto max-w-4xl">
             <div className="mx-auto max-w-sm">{card("E001", 0)}</div>
-            <div aria-hidden className="border-line-strong relative mx-auto hidden h-6 max-w-[calc(50%+2px)] border-x border-t md:block" style={{ marginTop: 20 }} />
+            <div
+              aria-hidden
+              className="border-line-strong relative mx-auto hidden h-6 max-w-[calc(50%+2px)] border-x border-t md:block"
+              style={{ marginTop: 20 }}
+            />
             <Connector className="md:hidden" />
             <div className="grid gap-x-8 md:grid-cols-2">
               <div>
@@ -342,7 +354,9 @@ export function Landing({
 
         <section className="border-line mt-16 rounded-[var(--radius-panel)] border px-6 py-10 text-center">
           <h2 className="text-3xl">{t("Bring your own team")}</h2>
-          <p className="text-ink-2 mx-auto mt-2 max-w-[50ch]">{t("Create your company, add your offices and invite people. Your data lives in its own database, separate from every other company.")}</p>
+          <p className="text-ink-2 mx-auto mt-2 max-w-[50ch]">
+            {t("Create your company, add your offices and invite people. Your data lives in its own database, separate from every other company.")}
+          </p>
           <Button asChild size="lg" className="mt-6">
             <Link href="/signup">
               {t("Set up your company")} <ArrowRight className="rtl:-scale-x-100" aria-hidden />

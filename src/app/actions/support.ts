@@ -6,15 +6,12 @@ import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { assert, canManageAssets, isPeopleTeam, requireUser } from "@/lib/auth";
 import { formObject, run, UserError } from "@/lib/action";
-import { askAssistant, triageTicket } from "@/lib/ai";
-import { audit, leaveBalances, notify } from "@/lib/queries";
+import { triageTicket } from "@/lib/ai";
+import { audit, notify } from "@/lib/queries";
 import { newId } from "@/lib/utils";
-import { currencyOf, getFmt, getOrg, todayFor } from "@/lib/org";
-import { getLang } from "@/lib/i18n/server";
-import { LANGUAGES } from "@/lib/i18n/core";
-import { country as countryInfo } from "@/lib/countries";
+import { currencyOf, getOrg, todayFor } from "@/lib/org";
 
-const { assets, tickets, ticketComments, employees, surveyResponses, surveys, policies } = schema;
+const { assets, tickets, ticketComments, employees, surveyResponses, surveys } = schema;
 
 /* ---------------- Assets ---------------- */
 
@@ -35,7 +32,11 @@ export async function addAsset(_: unknown, fd: FormData) {
     const org = await getOrg();
     const office = (v.officeId && org.officeById.get(v.officeId)) || user.office;
     const count = await db.$count(assets);
-    const prefix = org.name.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "AS";
+    const prefix =
+      org.name
+        .replace(/[^A-Za-z]/g, "")
+        .slice(0, 2)
+        .toUpperCase() || "AS";
     const tag = `${prefix}-${1001 + count}`;
     await db.insert(assets).values({
       id: newId("ast"),
@@ -61,7 +62,10 @@ export async function assignAsset(id: string, employeeId: string | null) {
       if (a.status === "retired") throw new UserError(t("Retired assets can't be assigned."));
       const emp = await db.query.employees.findFirst({ where: eq(employees.id, employeeId) });
       if (!emp) throw new UserError(t("Choose someone to assign it to."));
-      await db.update(assets).set({ status: "assigned", assignedTo: employeeId, assignedOn: await todayFor(user) }).where(eq(assets.id, id));
+      await db
+        .update(assets)
+        .set({ status: "assigned", assignedTo: employeeId, assignedOn: await todayFor(user) })
+        .where(eq(assets.id, id));
       await notify(employeeId, "{name} ({tag}) is assigned to you", { name: a.name, tag: a.tag }, "/assets");
       await audit(user.id, "asset.assign", "asset", id, { to: employeeId });
       revalidatePath("/assets");
@@ -109,7 +113,12 @@ export async function createTicket(_: unknown, fd: FormData) {
     const handlerRole = triage.category === "IT" || triage.category === "Facilities" ? "admin" : "hr";
     const handlers = await db.select({ id: employees.id }).from(employees).where(eq(employees.role, handlerRole));
     for (const h of handlers)
-      await notify(h.id, "New {priority}-priority {category} ticket #{number}: {subject}", { priority: triage.priority, category: triage.category, number, subject: v.subject }, `/helpdesk/${id}`);
+      await notify(
+        h.id,
+        "New {priority}-priority {category} ticket #{number}: {subject}",
+        { priority: triage.priority, category: triage.category, number, subject: v.subject },
+        `/helpdesk/${id}`,
+      );
     revalidatePath("/helpdesk");
     return {
       message:
@@ -173,47 +182,6 @@ export async function updateTicket(
     revalidatePath(`/helpdesk/${id}`);
     revalidatePath("/helpdesk");
     return { message: v.status === "resolved" ? "Marked resolved." : "Ticket updated." };
-  });
-}
-
-/* ---------------- HR assistant ---------------- */
-
-export async function ask(question: string, history: { role: "user" | "assistant"; content: string }[]) {
-  return run(async () => {
-    const user = await requireUser();
-    const q = z.string().min(2).max(500).parse(question.trim());
-    const h = z
-      .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(2000) }))
-      .max(12)
-      .parse(history);
-    const db = await getDb();
-    const today = await todayFor(user);
-    const [pols, balances, manager, org, lang] = await Promise.all([
-      db.select().from(policies),
-      leaveBalances(user.id, today.slice(0, 4), user.office?.country),
-      user.managerId ? db.query.employees.findFirst({ where: eq(employees.id, user.managerId) }) : null,
-      getOrg(),
-      getLang(),
-    ]);
-    const country = countryInfo(user.office?.country ?? org.country);
-    const context = [
-      `Name: ${user.name}. Role: ${user.title}, ${user.departmentName ?? ""}. Office: ${user.office?.name ?? "—"}, ${country.name}. Currency: ${user.office?.currency ?? org.currency}. Joined ${user.joinedOn}. Employment: ${user.employmentType.replace("_", "-")}.`,
-      manager ? `Manager: ${manager.name}.` : "",
-      `Leave left this year: ${balances
-        .filter((b) => b.paid && b.annualQuota > 0)
-        .map((b) => `${b.name} ${b.remaining} of ${b.annualQuota}`)
-        .join(", ")}.`,
-      `Today is ${today}.`,
-    ].join(" ");
-    const res = await askAssistant({
-      question: q,
-      history: h,
-      policies: pols,
-      context,
-      company: org.name,
-      language: LANGUAGES.find((l) => l.code === lang)?.name ?? "English",
-    });
-    return { data: res };
   });
 }
 

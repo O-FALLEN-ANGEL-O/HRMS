@@ -109,17 +109,17 @@ export function RosterPlanner({
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-sm">
+            <table className="w-full min-w-[760px] table-fixed border-collapse text-sm">
               <thead>
                 <tr className="border-line border-b">
-                  <th className="text-ink-3 bg-surface sticky start-0 z-10 px-4 py-2 text-start font-medium">{t("Person")}</th>
+                  <th className="text-ink-3 bg-surface sticky start-0 z-10 w-52 px-4 py-2 text-start font-medium">{t("Person")}</th>
                   {days.map((d) => (
                     <th key={d} className={cn("px-1.5 py-2 text-center font-medium", d === today ? "text-marigold-ink" : "text-ink-3")}>
                       <span className="block text-xs">{fmt.date(d, { weekday: "short" })}</span>
                       <span className="tabular">{Number(d.slice(8))}</span>
                     </th>
                   ))}
-                  <th className="text-ink-3 px-3 py-2 text-end font-medium">{t("Hours")}</th>
+                  <th className="text-ink-3 w-20 px-3 py-2 text-end font-medium">{t("Hours")}</th>
                 </tr>
               </thead>
               <tbody className="divide-line divide-y">
@@ -147,7 +147,7 @@ export function RosterPlanner({
                                 aria-label={`${p.name}, ${fmt.date(d, { weekday: "long", day: "numeric", month: "short" })}: ${s ? `${t(s.name)} ${s.start}–${s.end}` : e ? t("Day off") : t("Not planned")}`}
                                 className={cn(
                                   "hover:border-ink/40 relative grid h-11 w-full place-items-center rounded-[8px] border text-xs font-semibold transition-colors",
-                                  e && !e.published ? "border-dashed border-ink/40" : "border-transparent",
+                                  e && !e.published ? "border-ink/40 border-dashed" : "border-transparent",
                                   !e && "border-line text-ink-3 border-dashed font-normal",
                                   e && !s && "bg-surface-2 text-ink-3",
                                 )}
@@ -163,14 +163,20 @@ export function RosterPlanner({
                                 ) : (
                                   "+"
                                 )}
-                                {away ? <span className="bg-teal absolute -top-1 end-0 size-2 rounded-full" title={t("Leave")} /> : null}
+                                {away ? <span className="bg-teal absolute end-0 -top-1 size-2 rounded-full" title={t("Leave")} /> : null}
                               </Popover.Trigger>
                               <Popover.Portal>
-                                <Popover.Content sideOffset={6} className="border-line bg-surface z-50 w-52 rounded-[10px] border p-1 text-sm shadow-[var(--shadow)]">
+                                <Popover.Content
+                                  sideOffset={6}
+                                  className="border-line bg-surface z-50 w-52 rounded-[10px] border p-1 text-sm shadow-[var(--shadow)]"
+                                >
                                   {away ? <p className="text-teal px-2.5 py-1.5 text-xs">{t("On approved leave this day")}</p> : null}
                                   {shifts.map((x) => (
                                     <Popover.Close asChild key={x.id}>
-                                      <button className="hover:bg-surface-2 flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-start" onClick={() => set(p.id, d, x.id)}>
+                                      <button
+                                        className="hover:bg-surface-2 flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-start"
+                                        onClick={() => set(p.id, d, x.id)}
+                                      >
                                         <span className="grid size-6 place-items-center rounded text-[0.7rem] font-semibold" style={chip(x.hue)}>
                                           {x.code}
                                         </span>
@@ -188,7 +194,10 @@ export function RosterPlanner({
                                   </Popover.Close>
                                   {e ? (
                                     <Popover.Close asChild>
-                                      <button className="hover:bg-surface-2 text-ink-3 w-full rounded-md px-2.5 py-1.5 text-start" onClick={() => set(p.id, d, "clear")}>
+                                      <button
+                                        className="hover:bg-surface-2 text-ink-3 w-full rounded-md px-2.5 py-1.5 text-start"
+                                        onClick={() => set(p.id, d, "clear")}
+                                      >
                                         {t("Clear")}
                                       </button>
                                     </Popover.Close>
@@ -199,7 +208,9 @@ export function RosterPlanner({
                           </td>
                         );
                       })}
-                      <td className={cn("tabular px-3 py-2 text-end", hours > 48 ? "text-rose font-semibold" : "text-ink-2")}>{hours ? hours.toFixed(1) : "—"}</td>
+                      <td className={cn("tabular px-3 py-2 text-end", hours > 48 ? "text-rose font-semibold" : "text-ink-2")}>
+                        {hours ? hours.toFixed(1) : "—"}
+                      </td>
                     </tr>
                   );
                 })}
@@ -229,7 +240,9 @@ export function RosterPlanner({
           </div>
           <div className="border-line flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
             <p className="text-ink-3 text-xs">
-              {drafts ? t("{n} draft change(s) — dashed cells aren't visible to people until you publish.", { n: drafts }) : t("Everything this week is published.")}
+              {drafts
+                ? t("{n} draft change(s) — dashed cells aren't visible to people until you publish.", { n: drafts })
+                : t("Everything this week is published.")}
             </p>
             <div className="flex gap-2">
               <Button
@@ -395,7 +408,12 @@ export function MyShifts({
   outgoing,
 }: {
   today: string;
-  days: { date: string; shift: { id: string; name: string; start: string; end: string; hue: number; code: string } | null; note: string | null; peers: { id: string; name: string; shift: string }[] }[];
+  days: {
+    date: string;
+    shift: { id: string; name: string; start: string; end: string; hue: number; code: string } | null;
+    note: string | null;
+    peers: { id: string; name: string; shift: string }[];
+  }[];
   incoming: { id: string; date: string; name: string; hue: number; reason: string; accepted: boolean }[];
   outgoing: { id: string; date: string; name: string; status: string; accepted: boolean }[];
 }) {
@@ -431,7 +449,9 @@ export function MyShifts({
                   </p>
                   {d.note ? <p className="text-ink-3 text-xs">{t(d.note)}</p> : null}
                 </div>
-                {d.shift && d.peers.length ? <SwapDialog date={d.date} label={fmt.date(d.date, { weekday: "long", day: "numeric", month: "long" })} peers={d.peers} /> : null}
+                {d.shift && d.peers.length ? (
+                  <SwapDialog date={d.date} label={fmt.date(d.date, { weekday: "long", day: "numeric", month: "long" })} peers={d.peers} />
+                ) : null}
               </li>
             ))}
           </ul>
@@ -481,7 +501,9 @@ export function MyShifts({
                   <Repeat2 className="text-ink-3 size-4" aria-hidden />
                   <span className="flex-1">
                     {t("With {name}", { name: s.name })} · {fmt.date(s.date, { day: "numeric", month: "short" })}
-                    {s.status === "pending" ? <span className="text-ink-3 block text-xs">{s.accepted ? t("Agreed, waiting for manager") : t("Waiting for them to agree")}</span> : null}
+                    {s.status === "pending" ? (
+                      <span className="text-ink-3 block text-xs">{s.accepted ? t("Agreed, waiting for manager") : t("Waiting for them to agree")}</span>
+                    ) : null}
                   </span>
                   <StatusPill status={s.status} />
                   {s.status === "pending" ? (

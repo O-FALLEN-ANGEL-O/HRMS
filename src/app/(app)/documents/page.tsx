@@ -67,7 +67,14 @@ export default async function DocumentsPage() {
         .select({ d: schema.documents, name: owner.name })
         .from(schema.documents)
         .innerJoin(owner, eq(schema.documents.employeeId, owner.id))
-        .where(or(eq(schema.documents.kind, "contract"), eq(schema.documents.kind, "offer"), eq(schema.documents.kind, "identity"), eq(schema.documents.kind, "payroll")))
+        .where(
+          or(
+            eq(schema.documents.kind, "contract"),
+            eq(schema.documents.kind, "offer"),
+            eq(schema.documents.kind, "identity"),
+            eq(schema.documents.kind, "payroll"),
+          ),
+        )
         .orderBy(desc(schema.documents.createdAt))
         .limit(30)
     : [];
@@ -77,7 +84,11 @@ export default async function DocumentsPage() {
     <>
       <PageHeader
         title={t("Documents")}
-        description={hr ? t("Contracts, offer letters and policies. Send them for e-signature and see who has signed or read them.") : t("Your contracts and letters, and company policies to read.")}
+        description={
+          hr
+            ? t("Contracts, offer letters and policies. Send them for e-signature and see who has signed or read them.")
+            : t("Your contracts and letters, and company policies to read.")
+        }
         actions={
           <>
             <UploadDocument kinds={kinds} people={hr ? people : []} hr={hr} />
@@ -185,12 +196,18 @@ export default async function DocumentsPage() {
               ))}
             </ul>
             <p className="text-ink-3 border-line border-t px-5 py-3 text-xs">
-              {t("Merge fields:")} {"{{employee.name}} {{employee.title}} {{employee.joinedOn}} {{office.name}} {{office.country}} {{manager.name}} {{salary.annual}} {{company.name}} {{today}} {{custom.anything}}"}
+              {t("Merge fields:")}{" "}
+              {
+                "{{employee.name}} {{employee.title}} {{employee.joinedOn}} {{office.name}} {{office.country}} {{manager.name}} {{salary.annual}} {{company.name}} {{today}} {{custom.anything}}"
+              }
             </p>
           </Panel>
           {personal.length ? (
             <Panel title={t("People's documents")} className="xl:col-span-2" bodyClassName="p-0">
-              <DocList rows={personal.map((p) => ({ id: p.d.id, title: p.d.title, kind: p.d.kind, date: fmt.date(p.d.createdAt), file: p.d.fileName, who: p.name }))} t={t} />
+              <DocList
+                rows={personal.map((p) => ({ id: p.d.id, title: p.d.title, kind: p.d.kind, date: fmt.date(p.d.createdAt), file: p.d.fileName, who: p.name }))}
+                t={t}
+              />
             </Panel>
           ) : null}
         </div>
@@ -199,7 +216,13 @@ export default async function DocumentsPage() {
   );
 }
 
-function DocList({ rows, t }: { rows: { id: string; title: string; kind: string; date: string; file: string | null; who?: string }[]; t: (s: string) => string }) {
+function DocList({
+  rows,
+  t,
+}: {
+  rows: { id: string; title: string; kind: string; date: string; file: string | null; who?: string }[];
+  t: (s: string) => string;
+}) {
   return (
     <ul className="divide-line divide-y">
       {rows.map((d) => (

@@ -133,16 +133,36 @@ export const HOLIDAY_PRESETS: Record<string, H[]> = {
 export const holidayPreset = (country: string): H[] => HOLIDAY_PRESETS[country] ?? [];
 
 export const INDUSTRIES = {
-  technology: { label: "Technology & software", departments: ["Engineering", "Product & Design", "Sales", "Customer Success", "People", "Finance & Operations"], shifts: false },
-  retail: { label: "Retail & e-commerce", departments: ["Store Operations", "Merchandising", "Warehouse & Logistics", "Customer Service", "People", "Finance"], shifts: true },
+  technology: {
+    label: "Technology & software",
+    departments: ["Engineering", "Product & Design", "Sales", "Customer Success", "People", "Finance & Operations"],
+    shifts: false,
+  },
+  retail: {
+    label: "Retail & e-commerce",
+    departments: ["Store Operations", "Merchandising", "Warehouse & Logistics", "Customer Service", "People", "Finance"],
+    shifts: true,
+  },
   manufacturing: { label: "Manufacturing", departments: ["Production", "Quality", "Maintenance", "Supply Chain", "People", "Finance"], shifts: true },
   healthcare: { label: "Healthcare", departments: ["Nursing", "Clinical", "Front Desk", "Pharmacy", "People", "Finance & Admin"], shifts: true },
   hospitality: { label: "Hospitality & restaurants", departments: ["Front of House", "Kitchen", "Housekeeping", "Events", "People", "Finance"], shifts: true },
   education: { label: "Education", departments: ["Teaching", "Administration", "Admissions", "Student Services", "People", "Finance"], shifts: false },
-  services: { label: "Professional services", departments: ["Consulting", "Delivery", "Business Development", "People", "Finance & Operations"], shifts: false },
-  finance: { label: "Banking & finance", departments: ["Operations", "Risk & Compliance", "Relationship Management", "Technology", "People", "Finance"], shifts: false },
+  services: {
+    label: "Professional services",
+    departments: ["Consulting", "Delivery", "Business Development", "People", "Finance & Operations"],
+    shifts: false,
+  },
+  finance: {
+    label: "Banking & finance",
+    departments: ["Operations", "Risk & Compliance", "Relationship Management", "Technology", "People", "Finance"],
+    shifts: false,
+  },
   logistics: { label: "Logistics & transport", departments: ["Fleet", "Warehouse", "Dispatch", "Customer Service", "People", "Finance"], shifts: true },
-  construction: { label: "Construction & real estate", departments: ["Site Operations", "Engineering", "Procurement", "Safety", "People", "Finance"], shifts: true },
+  construction: {
+    label: "Construction & real estate",
+    departments: ["Site Operations", "Engineering", "Procurement", "Safety", "People", "Finance"],
+    shifts: true,
+  },
   nonprofit: { label: "Non-profit", departments: ["Programmes", "Fundraising", "Communications", "Volunteers", "People", "Finance"], shifts: false },
   other: { label: "Something else", departments: ["Operations", "Sales", "People", "Finance"], shifts: false },
 } as const;

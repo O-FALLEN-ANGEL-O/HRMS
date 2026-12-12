@@ -56,7 +56,11 @@ export default async function RecruitmentPage() {
         actions={
           canRecruit(user) ? (
             <Suspense>
-              <NewJob departments={departments.map((d) => ({ id: d.id, name: d.name }))} managers={managers} offices={(await getOrg()).offices.map((o) => ({ id: o.id, name: o.name }))} />
+              <NewJob
+                departments={departments.map((d) => ({ id: d.id, name: d.name }))}
+                managers={managers}
+                offices={(await getOrg()).offices.map((o) => ({ id: o.id, name: o.name }))}
+              />
             </Suspense>
           ) : null
         }
@@ -79,7 +83,8 @@ export default async function RecruitmentPage() {
                     {j.status !== "open" ? <StatusPill status={j.status} /> : null}
                   </div>
                   <p className="text-ink-2 text-sm">
-                    {dept}, {j.location} ({t(j.workMode === "onsite" ? "Onsite" : j.workMode === "hybrid" ? "Hybrid" : "Remote")}), {t.plural(j.openings, "{n} opening", "{n} openings")}
+                    {dept}, {j.location} ({t(j.workMode === "onsite" ? "Onsite" : j.workMode === "hybrid" ? "Hybrid" : "Remote")}),{" "}
+                    {t.plural(j.openings, "{n} opening", "{n} openings")}
                   </p>
                   <p className="text-ink-3 text-xs">
                     Hiring manager {manager}, opened {fmt.timeAgo(j.createdAt)}

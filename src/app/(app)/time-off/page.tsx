@@ -99,7 +99,13 @@ export default async function TimeOffPage() {
         />
         <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
           <Panel
-            title={isPeopleTeam(user) ? t("Who's away") : user.reportCount > 0 ? t("Your team's calendar") : t("{team} calendar", { team: user.departmentName ?? t("Team") })}
+            title={
+              isPeopleTeam(user)
+                ? t("Who's away")
+                : user.reportCount > 0
+                  ? t("Your team's calendar")
+                  : t("{team} calendar", { team: user.departmentName ?? t("Team") })
+            }
             bodyClassName="p-3 sm:p-5"
           >
             <TeamCalendar

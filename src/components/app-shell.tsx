@@ -77,7 +77,10 @@ function NavList({ nav, approvals, documents, onNavigate }: { nav: ShellNav[]; a
                       </span>
                     ) : null}
                     {item.badge === "documents" && documents > 0 ? (
-                      <span className="bg-sky tabular relative rounded-full px-1.5 text-xs font-semibold text-white" aria-label={t("{n} to sign", { n: documents })}>
+                      <span
+                        className="bg-sky tabular relative rounded-full px-1.5 text-xs font-semibold text-white"
+                        aria-label={t("{n} to sign", { n: documents })}
+                      >
                         {documents}
                       </span>
                     ) : null}
@@ -323,7 +326,7 @@ export function AppShell({
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <a
         href="#main"
-        className="focus:bg-ink focus:text-paper sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[60] focus:rounded-md focus:px-3 focus:py-2"
+        className="focus:bg-ink focus:text-paper sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[60] focus:rounded-md focus:px-3 focus:py-2"
       >
         {t("Skip to content")}
       </a>

@@ -53,9 +53,9 @@ export function officeStatements(
     const leave = leavePreset(c.code);
     if (leave.length)
       statements.push(
-        db.insert(schema.leaveTypes).values(
-          leave.map((t) => ({ id: newId("lt"), name: t.name, code: t.code, annualQuota: t.annualQuota, paid: t.paid, country: c.code, hue: t.hue })),
-        ),
+        db
+          .insert(schema.leaveTypes)
+          .values(leave.map((t) => ({ id: newId("lt"), name: t.name, code: t.code, annualQuota: t.annualQuota, paid: t.paid, country: c.code, hue: t.hue }))),
       );
     const hol = holidayPreset(c.code);
     if (hol.length)
@@ -92,7 +92,8 @@ export function companyStatements(db: Db, input: NewCompany): BatchItem<"sqlite"
   const industry = INDUSTRIES[input.industry] ?? INDUSTRIES.other;
   const deptIds = industry.departments.map((name, i) => ({ id: newId("dep"), name, hue: (i * 57 + 200) % 360 }));
   const peopleDept = deptIds.find((d) => d.name === "People") ?? deptIds[0]!;
-  const hq = officeStatements(db, { name: `${c.name} HQ`, city: c.name, country: c.code, isHq: true, hue: 222 }, { newCountry: true });
+  const hqCity = c.timezone.split("/").pop()!.replace(/_/g, " ");
+  const hq = officeStatements(db, { name: `${hqCity} HQ`, city: hqCity, country: c.code, isHq: true, hue: 222 }, { newCountry: true });
   const today = new Date().toISOString().slice(0, 10);
 
   const out: BatchItem<"sqlite">[] = [
@@ -142,7 +143,9 @@ export function companyStatements(db: Db, input: NewCompany): BatchItem<"sqlite"
     out.push(
       db
         .insert(schema.shifts)
-        .values(SHIFT_PRESETS.map((s) => ({ id: newId("sh"), name: s.name, code: s.code, start: s.start, end: s.end, breakMinutes: s.breakMinutes, hue: s.hue }))),
+        .values(
+          SHIFT_PRESETS.map((s) => ({ id: newId("sh"), name: s.name, code: s.code, start: s.start, end: s.end, breakMinutes: s.breakMinutes, hue: s.hue })),
+        ),
     );
   }
   return out;

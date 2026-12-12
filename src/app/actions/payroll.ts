@@ -73,7 +73,9 @@ export async function runPayroll(month: string, country: string) {
       where: and(lt(payrollRuns.month, m), eq(payrollRuns.country, country), eq(payrollRuns.status, "finalized")),
       orderBy: desc(payrollRuns.month),
     });
-    const prevSlips = prevRun ? await db.select({ employeeId: payslips.employeeId, net: payslips.net }).from(payslips).where(eq(payslips.runId, prevRun.id)) : [];
+    const prevSlips = prevRun
+      ? await db.select({ employeeId: payslips.employeeId, net: payslips.net }).from(payslips).where(eq(payslips.runId, prevRun.id))
+      : [];
 
     const runId = existing?.id ?? newId("run");
     const rows = [];
@@ -144,7 +146,11 @@ export async function runPayroll(month: string, country: string) {
         ? db.update(payrollRuns).set({ aiReview: review, currency: rules.currency }).where(eq(payrollRuns.id, runId))
         : db.insert(payrollRuns).values({ id: runId, month: m, country, currency: rules.currency, createdBy: user.id, aiReview: review }),
       db.delete(payslips).where(eq(payslips.runId, runId)),
-      ...insertChunks(db, payslips, rows.map(({ name: _n, ...r }) => r)),
+      ...insertChunks(
+        db,
+        payslips,
+        rows.map(({ name: _n, ...r }) => r),
+      ),
     ]);
     await audit(user.id, "payroll.run", "payroll_run", runId, { month: m, country, headcount: rows.length });
     revalidatePath("/payroll");
@@ -257,7 +263,11 @@ export async function saveSalary(_: unknown, fd: FormData) {
     assert(canRunPayroll(user), t("Only HR and admins can change salaries."));
     const raw = formObject(fd);
     const v = z
-      .object({ employeeId: z.string(), annualPay: z.coerce.number().positive(t("Enter the annual pay.")).max(1_000_000_000), effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+      .object({
+        employeeId: z.string(),
+        annualPay: z.coerce.number().positive(t("Enter the annual pay.")).max(1_000_000_000),
+        effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      })
       .parse(raw);
     const db = await getDb();
     const emp = await db.query.employees.findFirst({ where: eq(employees.id, v.employeeId) });
@@ -275,7 +285,10 @@ export async function saveSalary(_: unknown, fd: FormData) {
     await db
       .insert(salaryStructures)
       .values({ employeeId: emp.id, annualPay: v.annualPay, currency, options: JSON.stringify(options), effectiveFrom: v.effectiveFrom })
-      .onConflictDoUpdate({ target: salaryStructures.employeeId, set: { annualPay: v.annualPay, currency, options: JSON.stringify(options), effectiveFrom: v.effectiveFrom } });
+      .onConflictDoUpdate({
+        target: salaryStructures.employeeId,
+        set: { annualPay: v.annualPay, currency, options: JSON.stringify(options), effectiveFrom: v.effectiveFrom },
+      });
     await audit(user.id, "salary.update", "employee", emp.id);
     revalidatePath(`/people/${emp.id}`);
     return { message: t("Salary saved.") };

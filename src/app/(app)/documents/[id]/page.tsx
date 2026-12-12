@@ -67,7 +67,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
           <h1 className="text-3xl">{doc.title}</h1>
           <p className="text-ink-2 mt-1 text-sm">
             {t(doc.kind[0]!.toUpperCase() + doc.kind.slice(1))}
-            {owner ? ` · ${t("for {name}", { name: owner.name })}` : ""} · {t("added {date} by {name}", { date: fmt.date(doc.createdAt, { day: "numeric", month: "long", year: "numeric" }), name: uploader?.name ?? "—" })}
+            {owner ? ` · ${t("for {name}", { name: owner.name })}` : ""} ·{" "}
+            {t("added {date} by {name}", { date: fmt.date(doc.createdAt, { day: "numeric", month: "long", year: "numeric" }), name: uploader?.name ?? "—" })}
           </p>
         </div>
         <div className="no-print flex flex-wrap gap-2">
@@ -85,7 +86,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <article className="panel overflow-hidden print:border-0">
           {doc.body !== null ? (
             <div className="px-7 py-8 text-[0.95rem] leading-relaxed whitespace-pre-wrap">{doc.body}</div>
@@ -126,7 +127,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
             <Panel title={t("Acknowledgement")}>
               {ack ? (
                 <p className="text-teal flex items-center gap-2 text-sm">
-                  <ShieldCheck className="size-4" aria-hidden /> {t("You acknowledged this on {date}.", { date: fmt.date(ack.at, { day: "numeric", month: "long", year: "numeric" }) })}
+                  <ShieldCheck className="size-4" aria-hidden />{" "}
+                  {t("You acknowledged this on {date}.", { date: fmt.date(ack.at, { day: "numeric", month: "long", year: "numeric" }) })}
                 </p>
               ) : (
                 <AcknowledgeButton id={doc.id} />
@@ -154,12 +156,18 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                       <span className="flex-1 font-medium">{r.name}</span>
                       <StatusPill status={r.r.status} />
                     </div>
-                    <dl className="text-ink-3 mt-1.5 ms-8 space-y-0.5 text-xs">
+                    <dl className="text-ink-3 ms-8 mt-1.5 space-y-0.5 text-xs">
                       <div>{t("Requested {date}", { date: fmt.dateTime(r.r.createdAt) })}</div>
-                      {r.r.signedAt ? <div>{r.r.status === "signed" ? t("Signed {date}", { date: fmt.dateTime(r.r.signedAt) }) : t("Declined {date}", { date: fmt.dateTime(r.r.signedAt) })}</div> : null}
+                      {r.r.signedAt ? (
+                        <div>
+                          {r.r.status === "signed"
+                            ? t("Signed {date}", { date: fmt.dateTime(r.r.signedAt) })
+                            : t("Declined {date}", { date: fmt.dateTime(r.r.signedAt) })}
+                        </div>
+                      ) : null}
                       {r.r.declineReason ? <div>“{r.r.declineReason}”</div> : null}
                       {r.r.ip ? <div>{t("From {ip}", { ip: r.r.ip })}</div> : null}
-                      {r.r.userAgent ? <div className="truncate">{r.r.userAgent}</div> : null}
+                      {r.r.userAgent ? <div className="break-all">{r.r.userAgent}</div> : null}
                       {r.r.documentHash ? (
                         <div className={r.r.documentHash === doc.sha256 ? "text-teal" : "text-rose"}>
                           {r.r.documentHash === doc.sha256 ? t("Signed this exact version") : t("Signed a different version")}

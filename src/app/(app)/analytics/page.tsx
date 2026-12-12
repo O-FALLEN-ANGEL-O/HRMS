@@ -125,7 +125,10 @@ export default async function AnalyticsPage() {
           {
             label: t("Headcount"),
             value: String(current.length),
-            sub: t("{a} joining, {b} leaving", { a: current.filter((p) => p.e.status === "onboarding").length, b: current.filter((p) => p.e.status === "offboarding").length }),
+            sub: t("{a} joining, {b} leaving", {
+              a: current.filter((p) => p.e.status === "onboarding").length,
+              b: current.filter((p) => p.e.status === "offboarding").length,
+            }),
           },
           {
             label: t("Attrition, last 12 months"),
@@ -133,9 +136,19 @@ export default async function AnalyticsPage() {
             sub: t.plural(exitsLastYear, "{n} exit", "{n} exits"),
           },
           { label: t("Average tenure"), value: t("{n} yrs", { n: avgTenure.toFixed(1) }), sub: t("current employees") },
-          { label: t("Monthly payroll cost"), value: fmt.moneyCompact(monthlyCost, org.currency), sub: t("in {currency}, incl. employer contributions", { currency: org.currency }) },
+          {
+            label: t("Monthly payroll cost"),
+            value: fmt.moneyCompact(monthlyCost, org.currency),
+            sub: t("in {currency}, incl. employer contributions", { currency: org.currency }),
+          },
           ...(company
-            ? [{ label: "eNPS", value: enps.length ? `${Math.round(((prom - det) / enps.length) * 100)}` : "—", sub: t.plural(enps.length, "{n} response", "{n} responses") }]
+            ? [
+                {
+                  label: "eNPS",
+                  value: enps.length ? `${Math.round(((prom - det) / enps.length) * 100)}` : "—",
+                  sub: t.plural(enps.length, "{n} response", "{n} responses"),
+                },
+              ]
             : []),
         ]}
         headcount={headcount}

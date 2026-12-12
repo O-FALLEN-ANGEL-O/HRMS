@@ -599,6 +599,7 @@ function insert(table: string, rows: Row[]): string[] {
 }
 
 export const TABLES_IN_DELETE_ORDER = [
+  "assistant_log",
   "acknowledgements",
   "signature_requests",
   "document_chunks",
@@ -794,7 +795,10 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
 
   const people = DEMO_PEOPLE.map((p, i) => {
     const joinedOn = addDays(today, -p.joinedDaysAgo);
-    const [first, last] = p.name.toLowerCase().replace(/[^a-z ]/g, "").split(" ");
+    const [first, last] = p.name
+      .toLowerCase()
+      .replace(/[^a-z ]/g, "")
+      .split(" ");
     const o = officeOf(p);
     const dial = { IN: "+91 98", GB: "+44 7700 9", AE: "+971 50 ", SG: "+65 9", US: "+1 212 555 " }[o.country];
     return {
@@ -828,7 +832,15 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
     ...insert(
       "leave_types",
       countries.flatMap((c) =>
-        (LEAVE_PRESETS[c] ?? []).map((t) => ({ id: LEAVE_ID(c, t.code), name: t.name, code: t.code, annual_quota: t.annualQuota, paid: t.paid, country: c, hue: t.hue })),
+        (LEAVE_PRESETS[c] ?? []).map((t) => ({
+          id: LEAVE_ID(c, t.code),
+          name: t.name,
+          code: t.code,
+          annual_quota: t.annualQuota,
+          paid: t.paid,
+          country: c,
+          hue: t.hue,
+        })),
       ),
     ),
   );
@@ -905,8 +917,24 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
 
   /* Shifts and rosters for the support team */
   const SHIFT_WORKERS = ["E016", "E017", "E026", "E034", "E035", "E037"];
-  const shiftRows = SHIFT_PRESETS.map((s, i) => ({ id: `sh_${s.code.toLowerCase()}`, name: s.name, code: s.code, start: s.start, end: s.end, break_minutes: s.breakMinutes, office_id: null, hue: s.hue, archived: false, _i: i }));
-  out.push(...insert("shifts", shiftRows.map(({ _i, ...s }) => s)));
+  const shiftRows = SHIFT_PRESETS.map((s, i) => ({
+    id: `sh_${s.code.toLowerCase()}`,
+    name: s.name,
+    code: s.code,
+    start: s.start,
+    end: s.end,
+    break_minutes: s.breakMinutes,
+    office_id: null,
+    hue: s.hue,
+    archived: false,
+    _i: i,
+  }));
+  out.push(
+    ...insert(
+      "shifts",
+      shiftRows.map(({ _i, ...s }) => s),
+    ),
+  );
   const shiftById = new Map(shiftRows.map((s) => [s.id, s]));
   const weekStart = startOfWeek(today, 1);
   const rosterRows: Row[] = [];
@@ -1157,7 +1185,9 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
   for (const p of DEMO_PEOPLE.filter((p) => p.joinedDaysAgo > 0 && p.status !== "exited")) {
     const mac = p.dept === "dep_eng" || p.dept === "dep_prd";
     const o = officeOf(p);
-    const cost = { INR: mac ? 2_09_900 : 1_24_000, GBP: mac ? 2_199 : 1_349, AED: mac ? 8_999 : 5_499, SGD: mac ? 3_299 : 2_099, USD: mac ? 2_399 : 1_499 }[o.currency]!;
+    const cost = { INR: mac ? 2_09_900 : 1_24_000, GBP: mac ? 2_199 : 1_349, AED: mac ? 8_999 : 5_499, SGD: mac ? 3_299 : 2_099, USD: mac ? 2_399 : 1_499 }[
+      o.currency
+    ]!;
     assetRows.push({
       id: `ast_${tagN}`,
       tag: `NW-${tagN}`,
@@ -1832,7 +1862,11 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
   out.push(
     ...insert(
       "policies",
-      [...POLICIES, ...DEFAULT_POLICIES("Northwind Labs").filter((d) => d.title === "Code of conduct")].map((p, i) => ({ id: `pol_${i}`, title: p.title, body: p.body })),
+      [...POLICIES, ...DEFAULT_POLICIES("Northwind Labs").filter((d) => d.title === "Code of conduct")].map((p, i) => ({
+        id: `pol_${i}`,
+        title: p.title,
+        body: p.body,
+      })),
     ),
   );
 
@@ -1850,9 +1884,23 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
         created_at: created(0),
       },
       { id: "nt_4", employee_id: empId("E005"), title: "Ritika Das applied for Product Designer", href: "/recruitment", read_at: null, created_at: created(1) },
-      { id: "nt_5", employee_id: empId("E001"), title: `Payroll for ${thisMonth} is ready to run in 5 countries`, href: "/payroll", read_at: null, created_at: created(0) },
+      {
+        id: "nt_5",
+        employee_id: empId("E001"),
+        title: `Payroll for ${thisMonth} is ready to run in 5 countries`,
+        href: "/payroll",
+        read_at: null,
+        created_at: created(0),
+      },
       { id: "nt_6", employee_id: empId("E033"), title: "Layla asked to swap a shift with Rami", href: "/approvals", read_at: null, created_at: created(1) },
-      { id: "nt_7", employee_id: empId("E004"), title: "Arjun asked you to sign a confidentiality agreement", href: "/documents", read_at: null, created_at: created(2) },
+      {
+        id: "nt_7",
+        employee_id: empId("E004"),
+        title: "Arjun asked you to sign a confidentiality agreement",
+        href: "/documents",
+        read_at: null,
+        created_at: created(2),
+      },
       { id: "nt_8", employee_id: empId("E034"), title: "Next week's roster is drafted", href: "/shifts", read_at: null, created_at: created(0) },
     ]),
   );
@@ -1869,7 +1917,9 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
     const p = personBy.get(code)!;
     const o = officeOf(p);
     const mgr = p.mgr ? personBy.get(p.mgr)! : null;
-    const money = new Intl.NumberFormat(o.country === "IN" ? "en-IN" : "en-GB", { style: "currency", currency: o.currency, maximumFractionDigits: 0 }).format(p.ctc);
+    const money = new Intl.NumberFormat(o.country === "IN" ? "en-IN" : "en-GB", { style: "currency", currency: o.currency, maximumFractionDigits: 0 }).format(
+      p.ctc,
+    );
     const vars: Record<string, string> = {
       "employee.name": p.name,
       "employee.title": p.title,
@@ -1881,7 +1931,7 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
       "salary.annual": money,
       "salary.currency": o.currency,
       "manager.name": mgr?.name ?? "the leadership team",
-      today: today,
+      today: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`)),
       "custom.days": "3",
     };
     return tpl.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k: string) => vars[k] ?? `{{${k}}}`);
@@ -1889,12 +1939,66 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
   type DocRow = { id: string; title: string; kind: string; employee_id: string | null; body: string; audience: string; requires_ack: boolean; d: number };
   const docRows: DocRow[] = [
     { id: "doc_coc", title: "Code of conduct", kind: "policy", employee_id: null, body: CODE_OF_CONDUCT, audience: "everyone", requires_ack: true, d: 45 },
-    { id: "doc_handbook", title: "Employee handbook 2026", kind: "policy", employee_id: null, body: HANDBOOK, audience: "everyone", requires_ack: false, d: 300 },
-    { id: "doc_offer_e023", title: "Offer letter — Zoya Khan", kind: "offer", employee_id: empId("E023"), body: fill(OFFER_TEMPLATE, "E023"), audience: "employee", requires_ack: false, d: 12 },
-    { id: "doc_offer_e022", title: "Offer letter — Harsh Vardhan", kind: "offer", employee_id: empId("E022"), body: fill(OFFER_TEMPLATE, "E022"), audience: "employee", requires_ack: false, d: 25 },
-    { id: "doc_nda_e022", title: "Confidentiality agreement — Harsh Vardhan", kind: "contract", employee_id: empId("E022"), body: fill(NDA_TEMPLATE, "E022"), audience: "employee", requires_ack: false, d: 4 },
-    { id: "doc_nda_e004", title: "Confidentiality agreement — Rohan Desai", kind: "contract", employee_id: empId("E004"), body: fill(NDA_TEMPLATE, "E004"), audience: "employee", requires_ack: false, d: 2 },
-    { id: "doc_remote_e034", title: "Remote work agreement — Layla Haddad", kind: "contract", employee_id: empId("E034"), body: fill(REMOTE_TEMPLATE, "E034"), audience: "employee", requires_ack: false, d: 30 },
+    {
+      id: "doc_handbook",
+      title: "Employee handbook 2026",
+      kind: "policy",
+      employee_id: null,
+      body: HANDBOOK,
+      audience: "everyone",
+      requires_ack: false,
+      d: 300,
+    },
+    {
+      id: "doc_offer_e023",
+      title: "Offer letter — Zoya Khan",
+      kind: "offer",
+      employee_id: empId("E023"),
+      body: fill(OFFER_TEMPLATE, "E023"),
+      audience: "employee",
+      requires_ack: false,
+      d: 12,
+    },
+    {
+      id: "doc_offer_e022",
+      title: "Offer letter — Harsh Vardhan",
+      kind: "offer",
+      employee_id: empId("E022"),
+      body: fill(OFFER_TEMPLATE, "E022"),
+      audience: "employee",
+      requires_ack: false,
+      d: 25,
+    },
+    {
+      id: "doc_nda_e022",
+      title: "Confidentiality agreement — Harsh Vardhan",
+      kind: "contract",
+      employee_id: empId("E022"),
+      body: fill(NDA_TEMPLATE, "E022"),
+      audience: "employee",
+      requires_ack: false,
+      d: 4,
+    },
+    {
+      id: "doc_nda_e004",
+      title: "Confidentiality agreement — Rohan Desai",
+      kind: "contract",
+      employee_id: empId("E004"),
+      body: fill(NDA_TEMPLATE, "E004"),
+      audience: "employee",
+      requires_ack: false,
+      d: 2,
+    },
+    {
+      id: "doc_remote_e034",
+      title: "Remote work agreement — Layla Haddad",
+      kind: "contract",
+      employee_id: empId("E034"),
+      body: fill(REMOTE_TEMPLATE, "E034"),
+      audience: "employee",
+      requires_ack: false,
+      d: 30,
+    },
   ];
   out.push(
     ...insert(
@@ -1921,7 +2025,15 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
   const signature = "M10 40 C 30 10, 50 10, 60 35 S 90 60, 110 30 S 140 10, 160 38 M 60 45 L 150 45";
   out.push(
     ...insert("signature_requests", [
-      { id: "sig_0", document_id: "doc_offer_e023", signer_id: empId("E023"), requested_by: empId("E002"), status: "pending", message: "Welcome aboard! Please sign your offer letter before your first day.", created_at: created(12) },
+      {
+        id: "sig_0",
+        document_id: "doc_offer_e023",
+        signer_id: empId("E023"),
+        requested_by: empId("E002"),
+        status: "pending",
+        message: "Welcome aboard! Please sign your offer letter before your first day.",
+        created_at: created(12),
+      },
       {
         id: "sig_1",
         document_id: "doc_offer_e022",
@@ -1937,8 +2049,24 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
         document_hash: docHash("doc_offer_e022"),
         created_at: created(25),
       },
-      { id: "sig_2", document_id: "doc_nda_e022", signer_id: empId("E022"), requested_by: empId("E002"), status: "pending", message: "Standard NDA for all engineers.", created_at: created(4) },
-      { id: "sig_3", document_id: "doc_nda_e004", signer_id: empId("E004"), requested_by: empId("E002"), status: "pending", message: "We're refreshing NDAs for everyone with customer data access. Thanks!", created_at: created(2) },
+      {
+        id: "sig_2",
+        document_id: "doc_nda_e022",
+        signer_id: empId("E022"),
+        requested_by: empId("E002"),
+        status: "pending",
+        message: "Standard NDA for all engineers.",
+        created_at: created(4),
+      },
+      {
+        id: "sig_3",
+        document_id: "doc_nda_e004",
+        signer_id: empId("E004"),
+        requested_by: empId("E002"),
+        status: "pending",
+        message: "We're refreshing NDAs for everyone with customer data access. Thanks!",
+        created_at: created(2),
+      },
       {
         id: "sig_4",
         document_id: "doc_remote_e034",

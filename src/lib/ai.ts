@@ -197,8 +197,7 @@ export async function triageTicket(subject: string, description: string) {
     [
       {
         role: "system",
-        content:
-          "You triage internal helpdesk tickets for a company. Harassment, safety, pay not received, or someone unable to work is high priority.",
+        content: "You triage internal helpdesk tickets for a company. Harassment, safety, pay not received, or someone unable to work is high priority.",
       },
       {
         role: "user",

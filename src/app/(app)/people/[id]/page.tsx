@@ -180,7 +180,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                 [Phone, t("Phone"), emp.phone ?? "—"],
                 [MapPin, t("Office"), office ? `${office.name}, ${t(c.name)}` : emp.location],
                 ...(office ? [[Clock, t("Local time"), <LocalTime key="lt" timeZone={office.timezone} />] as const] : []),
-                [Briefcase, t("Employee ID"), `${emp.code}, ${t(emp.employmentType === "full_time" ? "Full-time" : emp.employmentType === "part_time" ? "Part-time" : emp.employmentType === "contract" ? "Contract" : "Intern")}`],
+                [
+                  Briefcase,
+                  t("Employee ID"),
+                  `${emp.code}, ${t(emp.employmentType === "full_time" ? "Full-time" : emp.employmentType === "part_time" ? "Part-time" : emp.employmentType === "contract" ? "Contract" : "Intern")}`,
+                ],
                 [CalendarDays, t("Joined"), `${fmt.longDate(emp.joinedOn)} (${tenure(emp.joinedOn, today, t)})`],
                 ...(emp.exitOn ? [[CalendarDays, t("Last day"), fmt.longDate(emp.exitOn)] as const] : []),
               ].map(([Icon, label, value]) => {

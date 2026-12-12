@@ -32,7 +32,11 @@ export async function signInAs(formData: FormData) {
   redirect("/home");
 }
 
-const signInSchema = z.object({ email: z.email("Enter your work email."), password: z.string().min(1, "Enter your password.") });
+const signInSchema = z.object({
+  email: z.email("Enter your work email."),
+  password: z.string().min(1, "Enter your password."),
+  remember: z.string().optional(),
+});
 
 export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
   const parsed = signInSchema.safeParse(formObject(fd));
@@ -44,7 +48,7 @@ export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
     const emp = await db.query.employees.findFirst({ where: eq(schema.employees.email, email) });
     if (!emp || emp.status === "exited") continue;
     if (await verifyPassword(parsed.data.password, emp.passwordHash)) {
-      await createSession(org.id, emp.id);
+      await createSession(org.id, emp.id, { remember: parsed.data.remember === "on" });
       const settings = await db.query.orgSettings.findFirst();
       await rememberLanguage(emp.language ?? settings?.language);
       redirect(settings && !settings.setupDone && emp.role === "admin" ? "/setup" : "/home");
@@ -76,7 +80,9 @@ export async function signUp(_: unknown, fd: FormData): Promise<FormResult> {
   const ip = (await headers()).get("cf-connecting-ip") ?? "local";
   if (!(await signupAllowed(ip))) return { ok: false, error: "Too many new companies from your network in the last hour. Try again later." };
 
-  const orgId = randomToken(8).toLowerCase().replace(/[^a-z0-9]/g, "x");
+  const orgId = randomToken(8)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "x");
   let slug = slugify(v.company);
   if (await slugTaken(slug)) slug = `${slug}-${orgId.slice(0, 4)}`;
   const lang = await getLang();

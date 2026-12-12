@@ -23,7 +23,8 @@ export default async function ExpensesPage() {
   const mine = await db.select().from(schema.expenses).where(eq(schema.expenses.employeeId, user.id)).orderBy(desc(schema.expenses.spentOn));
   const thisYear = mine.filter((e) => e.spentOn.startsWith(year));
   // Totals in the viewer's own currency (claims in other currencies are converted through the company's rates).
-  const inMine = (amount: number, c: string) => (c === cur ? amount : toBase(amount, c, org.currency, org.fx) / (cur === org.currency ? 1 : (org.fx[cur] ?? 1)));
+  const inMine = (amount: number, c: string) =>
+    c === cur ? amount : toBase(amount, c, org.currency, org.fx) / (cur === org.currency ? 1 : (org.fx[cur] ?? 1));
   const sum = (s: string[]) => thisYear.filter((e) => s.includes(e.status)).reduce((a, e) => a + inMine(e.amount, e.currency), 0);
 
   const queue = isPeopleTeam(user)

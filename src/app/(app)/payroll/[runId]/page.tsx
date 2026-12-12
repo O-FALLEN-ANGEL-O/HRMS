@@ -53,7 +53,9 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
             </h1>
             <StatusPill status={run.status} />
           </div>
-          <p className="text-ink-2 mt-1">{t("{country} · {n} people, {amount} to pay out", { country: t(c.name), n: slips.length, amount: money(sum("net")) })}</p>
+          <p className="text-ink-2 mt-1">
+            {t("{country} · {n} people, {amount} to pay out", { country: t(c.name), n: slips.length, amount: money(sum("net")) })}
+          </p>
         </div>
         <RunActions runId={run.id} month={run.month} country={run.country} status={run.status} hasErrors={errors.length > 0} />
       </div>

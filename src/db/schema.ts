@@ -665,3 +665,23 @@ export const auditLog = sqliteTable("audit_log", {
   detail: text("detail"),
   createdAt: createdAt(),
 });
+
+/** One question asked of the assistant. Used for rate limits and the admin's "what people ask" report; answers are not stored. */
+export const assistantLog = sqliteTable(
+  "assistant_log",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id").notNull(),
+    role: text("role").notNull(),
+    page: text("page"),
+    question: text("question").notNull(),
+    /** "ai" | "rules" | "sensitive" | "guide" */
+    source: text("source").notNull(),
+    /** False when the assistant had nothing to go on. */
+    answered: integer("answered", { mode: "boolean" }).notNull().default(true),
+    /** 1 helpful, -1 not helpful. */
+    rating: integer("rating"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("assistant_log_emp_idx").on(t.employeeId, t.createdAt)],
+);

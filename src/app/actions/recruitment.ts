@@ -152,11 +152,20 @@ export async function moveCandidate(id: string, stage: (typeof CANDIDATE_STAGES)
           hue: Math.floor(Math.random() * 360),
         }),
         db.insert(lifecycleTasks).values(
-          ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({ id: newId("lct"), employeeId: empId, kind: "onboarding" as const, title, ownerRole, dueOn: addDays(joinedOn, off), sort: i })),
+          ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({
+            id: newId("lct"),
+            employeeId: empId,
+            kind: "onboarding" as const,
+            title,
+            ownerRole,
+            dueOn: addDays(joinedOn, off),
+            sort: i,
+          })),
         ),
       ]);
       await directoryAdd(user.orgId, email);
-      if (job.hiringManagerId) await notify(job.hiringManagerId, "{name} accepted — joining {date}. Onboarding checklist created.", { name: c.name, date: joinedOn }, "/lifecycle");
+      if (job.hiringManagerId)
+        await notify(job.hiringManagerId, "{name} accepted — joining {date}. Onboarding checklist created.", { name: c.name, date: joinedOn }, "/lifecycle");
       revalidatePath("/lifecycle");
       revalidatePath("/people");
       revalidatePath(`/recruitment/${c.jobId}`);

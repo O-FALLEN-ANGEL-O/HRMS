@@ -45,12 +45,20 @@ function df(locale: string, opts: Intl.DateTimeFormatOptions) {
   return f;
 }
 
+/** Currencies whose payroll is kept in whole units (matching the payroll presets). */
+const WHOLE_UNITS = new Set(["INR", "JPY", "KRW", "VND", "IDR", "CLP", "HUF"]);
+
 export function makeFmt(cfg: FmtConfig) {
   const { locale, timeZone } = cfg;
   const money = (n: number, currency = cfg.currency, opts: { exact?: boolean } = {}) =>
-    nf(locale, { style: "currency", currency, maximumFractionDigits: opts.exact ? undefined : 0, minimumFractionDigits: opts.exact ? undefined : 0 }).format(
-      opts.exact ? n : Math.round(n),
-    );
+    !Number.isFinite(n)
+      ? "—"
+      : nf(locale, {
+          style: "currency",
+          currency,
+          maximumFractionDigits: opts.exact ? undefined : 0,
+          minimumFractionDigits: opts.exact ? undefined : 0,
+        }).format(opts.exact ? n : Math.round(n));
   const date = (d: string | null | undefined, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => {
     if (!d) return "—";
     const isDay = d.length === 10;
@@ -61,8 +69,9 @@ export function makeFmt(cfg: FmtConfig) {
     /** Whole units, e.g. ₹12,000 or $1,250. */
     money,
     /** With minor units, e.g. $1,250.40. */
-    moneyExact: (n: number, currency = cfg.currency) => money(n, currency, { exact: true }),
-    moneyCompact: (n: number, currency = cfg.currency) => nf(locale, { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(n),
+    moneyExact: (n: number, currency = cfg.currency) => money(n, currency, { exact: !WHOLE_UNITS.has(currency) }),
+    moneyCompact: (n: number, currency = cfg.currency) =>
+      !Number.isFinite(n) ? "—" : nf(locale, { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(n),
     currencySymbol: (currency = cfg.currency) =>
       nf(locale, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
         .formatToParts(0)
@@ -73,7 +82,8 @@ export function makeFmt(cfg: FmtConfig) {
     date,
     longDate: (d: string | null | undefined) => date(d, { day: "numeric", month: "long", year: "numeric" }),
     weekday: (d: string) => date(d, { weekday: "short" }),
-    time: (iso: string | null | undefined, tz = timeZone) => (iso ? df(locale, { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "—"),
+    time: (iso: string | null | undefined, tz = timeZone) =>
+      iso ? df(locale, { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "—",
     dateTime: (iso: string | null | undefined) =>
       iso ? df(locale, { timeZone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "—",
     month: (month: string) => date(`${month}-01`, { month: "long", year: "numeric" }),
@@ -97,9 +107,9 @@ export function makeFmt(cfg: FmtConfig) {
 
 export type Fmt = ReturnType<typeof makeFmt>;
 
-/** Converts an amount into the company's reporting currency using its exchange rates. */
+/** Converts an amount into the company's reporting currency. NaN when no exchange rate is set, which formats as "—". */
 export function toBase(amount: number, currency: string, base: string, rates: Record<string, number>) {
   if (currency === base) return amount;
   const r = rates[currency];
-  return r ? amount * r : amount;
+  return r ? amount * r : NaN;
 }

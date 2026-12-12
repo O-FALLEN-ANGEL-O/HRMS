@@ -104,7 +104,11 @@ export function ApplyLeave({
             aria-live="polite"
           >
             {days === 0 ? t("Those dates are weekends or holidays.") : t.plural(days, "{n} working day", "{n} working days")}
-            {!isLop && remaining !== undefined ? `, ${t("{n} left after this", { n: Math.max(0, remaining - days) })}` : isLop ? `, ${t("deducted from salary")}` : ""}
+            {!isLop && remaining !== undefined
+              ? `, ${t("{n} left after this", { n: Math.max(0, remaining - days) })}`
+              : isLop
+                ? `, ${t("deducted from salary")}`
+                : ""}
           </p>
           <Field label={t("Reason")} htmlFor="reason">
             <textarea id="reason" name="reason" required minLength={3} className="field min-h-20" placeholder={t("A few words for your manager")} />

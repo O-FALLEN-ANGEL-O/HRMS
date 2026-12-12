@@ -177,7 +177,14 @@ async function roleKpis(
         ring: countries.length ? Math.max(0.05, (paid + drafts * 0.5) / countries.length) : 0,
         icon: <Wallet />,
       },
-      { label: t("Open tickets"), value: openTickets, sub: t("across all desks"), href: "/helpdesk", tone: openTickets > 6 ? "rose" : "sky", icon: <LifeBuoy /> },
+      {
+        label: t("Open tickets"),
+        value: openTickets,
+        sub: t("across all desks"),
+        href: "/helpdesk",
+        tone: openTickets > 6 ? "rose" : "sky",
+        icon: <LifeBuoy />,
+      },
       { label: t("Joiners & leavers"), value: joining, sub: t("checklists in progress"), href: "/lifecycle", tone: "sky", icon: <UserPlus /> },
       {
         label: "eNPS",
@@ -326,90 +333,98 @@ export default async function HomePage() {
         t,
       ),
     );
-  const kpisP = roleKpis(user, today, trendP, fmt, t, org.countries.filter((c) => org.offices.some((o) => o.country === c)));
-
-  const [todayRow, approvals, myPending, hol, upcomingLeave, people, pinned, recentKudos, goals, myTasks, trend, kpis, todayShift, toSign, toAck] = await Promise.all([
-    db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, user.id), eq(attendance.date, today)) }),
-    pendingApprovals(user),
-    db
-      .select({ r: leaveRequests, type: leaveTypes.name })
-      .from(leaveRequests)
-      .innerJoin(leaveTypes, eq(leaveRequests.leaveTypeId, leaveTypes.id))
-      .where(and(eq(leaveRequests.employeeId, user.id), eq(leaveRequests.status, "pending"))),
-    db
-      .select()
-      .from(holidays)
-      .where(and(holidayScope(office), gte(holidays.date, today), lte(holidays.date, addDays(today, 45))))
-      .orderBy(holidays.date),
-    db
-      .select({ r: leaveRequests, name: employees.name, hue: employees.hue })
-      .from(leaveRequests)
-      .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
-      .where(
-        and(
-          eq(leaveRequests.status, "approved"),
-          lte(leaveRequests.startDate, weekAhead),
-          gte(leaveRequests.endDate, today),
-          user.reportCount > 0 || isPeopleTeam(user) ? sql`1=1` : eq(employees.departmentId, user.departmentId ?? ""),
-        ),
-      )
-      .orderBy(leaveRequests.startDate)
-      .limit(6),
-    db
-      .select({ id: employees.id, name: employees.name, hue: employees.hue, birthday: employees.birthday, joinedOn: employees.joinedOn })
-      .from(employees)
-      .where(ne(employees.status, "exited")),
-    db
-      .select({ a: announcements, name: employees.name })
-      .from(announcements)
-      .innerJoin(employees, eq(announcements.authorId, employees.id))
-      .orderBy(desc(announcements.pinned), desc(announcements.createdAt))
-      .limit(1),
-    db
-      .select({ k: kudos, fromName: fromEmp.name, toName: toEmp.name, toHue: toEmp.hue })
-      .from(kudos)
-      .innerJoin(fromEmp, eq(fromEmp.id, kudos.fromId))
-      .innerJoin(toEmp, eq(toEmp.id, kudos.toId))
-      .orderBy(desc(kudos.createdAt))
-      .limit(3),
-    db
-      .select({ id: objectives.id, title: objectives.title, start: keyResults.start, target: keyResults.target, current: keyResults.current })
-      .from(objectives)
-      .innerJoin(keyResults, eq(keyResults.objectiveId, objectives.id))
-      .where(eq(objectives.ownerId, user.id)),
-    db
-      .select({ t: lifecycleTasks, name: employees.name })
-      .from(lifecycleTasks)
-      .innerJoin(employees, eq(lifecycleTasks.employeeId, employees.id))
-      .where(
-        and(
-          eq(lifecycleTasks.ownerRole, user.role),
-          user.role === "manager" ? eq(employees.managerId, user.id) : user.role === "employee" ? eq(lifecycleTasks.employeeId, user.id) : sql`1=1`,
-          sql`${lifecycleTasks.doneAt} is null`,
-          lte(lifecycleTasks.dueOn, addDays(today, 7)),
-        ),
-      )
-      .orderBy(lifecycleTasks.dueOn)
-      .limit(5),
+  const kpisP = roleKpis(
+    user,
+    today,
     trendP,
-    kpisP,
-    db
-      .select({ name: schema.shifts.name, start: schema.shifts.start, end: schema.shifts.end, shiftId: schema.rosterEntries.shiftId })
-      .from(schema.rosterEntries)
-      .leftJoin(schema.shifts, eq(schema.rosterEntries.shiftId, schema.shifts.id))
-      .where(and(eq(schema.rosterEntries.employeeId, user.id), eq(schema.rosterEntries.date, today), eq(schema.rosterEntries.published, true)))
-      .limit(1),
-    db
-      .select({ id: schema.signatureRequests.id, documentId: schema.signatureRequests.documentId, title: schema.documents.title })
-      .from(schema.signatureRequests)
-      .innerJoin(schema.documents, eq(schema.signatureRequests.documentId, schema.documents.id))
-      .where(and(eq(schema.signatureRequests.signerId, user.id), eq(schema.signatureRequests.status, "pending"))),
-    db
-      .select({ id: schema.documents.id, title: schema.documents.title })
-      .from(schema.documents)
-      .leftJoin(schema.acknowledgements, and(eq(schema.acknowledgements.documentId, schema.documents.id), eq(schema.acknowledgements.employeeId, user.id)))
-      .where(and(eq(schema.documents.requiresAck, true), sql`${schema.acknowledgements.employeeId} is null`)),
-  ]);
+    fmt,
+    t,
+    org.countries.filter((c) => org.offices.some((o) => o.country === c)),
+  );
+
+  const [todayRow, approvals, myPending, hol, upcomingLeave, people, pinned, recentKudos, goals, myTasks, trend, kpis, todayShift, toSign, toAck] =
+    await Promise.all([
+      db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, user.id), eq(attendance.date, today)) }),
+      pendingApprovals(user),
+      db
+        .select({ r: leaveRequests, type: leaveTypes.name })
+        .from(leaveRequests)
+        .innerJoin(leaveTypes, eq(leaveRequests.leaveTypeId, leaveTypes.id))
+        .where(and(eq(leaveRequests.employeeId, user.id), eq(leaveRequests.status, "pending"))),
+      db
+        .select()
+        .from(holidays)
+        .where(and(holidayScope(office), gte(holidays.date, today), lte(holidays.date, addDays(today, 45))))
+        .orderBy(holidays.date),
+      db
+        .select({ r: leaveRequests, name: employees.name, hue: employees.hue })
+        .from(leaveRequests)
+        .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
+        .where(
+          and(
+            eq(leaveRequests.status, "approved"),
+            lte(leaveRequests.startDate, weekAhead),
+            gte(leaveRequests.endDate, today),
+            user.reportCount > 0 || isPeopleTeam(user) ? sql`1=1` : eq(employees.departmentId, user.departmentId ?? ""),
+          ),
+        )
+        .orderBy(leaveRequests.startDate)
+        .limit(6),
+      db
+        .select({ id: employees.id, name: employees.name, hue: employees.hue, birthday: employees.birthday, joinedOn: employees.joinedOn })
+        .from(employees)
+        .where(ne(employees.status, "exited")),
+      db
+        .select({ a: announcements, name: employees.name })
+        .from(announcements)
+        .innerJoin(employees, eq(announcements.authorId, employees.id))
+        .orderBy(desc(announcements.pinned), desc(announcements.createdAt))
+        .limit(1),
+      db
+        .select({ k: kudos, fromName: fromEmp.name, toName: toEmp.name, toHue: toEmp.hue })
+        .from(kudos)
+        .innerJoin(fromEmp, eq(fromEmp.id, kudos.fromId))
+        .innerJoin(toEmp, eq(toEmp.id, kudos.toId))
+        .orderBy(desc(kudos.createdAt))
+        .limit(3),
+      db
+        .select({ id: objectives.id, title: objectives.title, start: keyResults.start, target: keyResults.target, current: keyResults.current })
+        .from(objectives)
+        .innerJoin(keyResults, eq(keyResults.objectiveId, objectives.id))
+        .where(eq(objectives.ownerId, user.id)),
+      db
+        .select({ t: lifecycleTasks, name: employees.name })
+        .from(lifecycleTasks)
+        .innerJoin(employees, eq(lifecycleTasks.employeeId, employees.id))
+        .where(
+          and(
+            eq(lifecycleTasks.ownerRole, user.role),
+            user.role === "manager" ? eq(employees.managerId, user.id) : user.role === "employee" ? eq(lifecycleTasks.employeeId, user.id) : sql`1=1`,
+            sql`${lifecycleTasks.doneAt} is null`,
+            lte(lifecycleTasks.dueOn, addDays(today, 7)),
+          ),
+        )
+        .orderBy(lifecycleTasks.dueOn)
+        .limit(5),
+      trendP,
+      kpisP,
+      db
+        .select({ name: schema.shifts.name, start: schema.shifts.start, end: schema.shifts.end, shiftId: schema.rosterEntries.shiftId })
+        .from(schema.rosterEntries)
+        .leftJoin(schema.shifts, eq(schema.rosterEntries.shiftId, schema.shifts.id))
+        .where(and(eq(schema.rosterEntries.employeeId, user.id), eq(schema.rosterEntries.date, today), eq(schema.rosterEntries.published, true)))
+        .limit(1),
+      db
+        .select({ id: schema.signatureRequests.id, documentId: schema.signatureRequests.documentId, title: schema.documents.title })
+        .from(schema.signatureRequests)
+        .innerJoin(schema.documents, eq(schema.signatureRequests.documentId, schema.documents.id))
+        .where(and(eq(schema.signatureRequests.signerId, user.id), eq(schema.signatureRequests.status, "pending"))),
+      db
+        .select({ id: schema.documents.id, title: schema.documents.title })
+        .from(schema.documents)
+        .leftJoin(schema.acknowledgements, and(eq(schema.acknowledgements.documentId, schema.documents.id), eq(schema.acknowledgements.employeeId, user.id)))
+        .where(and(eq(schema.documents.requiresAck, true), sql`${schema.acknowledgements.employeeId} is null`)),
+    ]);
   const shiftToday = todayShift[0];
   const rostered = todayShift.length > 0;
 
@@ -559,7 +574,10 @@ export default async function HomePage() {
               ) : null}
               {docsWaiting ? (
                 <HeroChip href={toSign[0] ? `/documents/${toSign[0].documentId}` : `/documents/${toAck[0]!.id}`} tone="marigold">
-                  <FileSignature aria-hidden /> {toSign.length ? t.plural(toSign.length, "{n} document to sign", "{n} documents to sign") : t("Please read: {title}", { title: toAck[0]!.title })}
+                  <FileSignature aria-hidden />{" "}
+                  {toSign.length
+                    ? t.plural(toSign.length, "{n} document to sign", "{n} documents to sign")
+                    : t("Please read: {title}", { title: toAck[0]!.title })}
                 </HeroChip>
               ) : null}
               {shiftToday?.name ? (
@@ -783,8 +801,8 @@ export default async function HomePage() {
             <li key={k.k.id} className="flex gap-3 text-sm">
               <Avatar name={k.toName} hue={k.toHue} size={28} />
               <p className="text-ink-2">
-                <span className="text-ink font-medium">{k.fromName.split(" ")[0]}</span> → <span className="text-ink font-medium">{k.toName.split(" ")[0]}</span>:{" "}
-                {k.k.message}
+                <span className="text-ink font-medium">{k.fromName.split(" ")[0]}</span> →{" "}
+                <span className="text-ink font-medium">{k.toName.split(" ")[0]}</span>: {k.k.message}
               </p>
             </li>
           ))}

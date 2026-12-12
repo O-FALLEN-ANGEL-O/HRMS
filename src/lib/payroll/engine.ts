@@ -277,8 +277,14 @@ export function computePayslip(rules: PayrollRules, input: PayInput): PayslipRes
   const reimbursements = roundTo(input.reimbursements ?? 0, d);
   const gross = roundTo(earned + reimbursements, d);
   const nonZero = deductions.filter((l) => l.amount !== 0);
-  const totalDeductions = roundTo(nonZero.reduce((s, l) => s + l.amount, 0), d);
-  const employerTotal = roundTo(employer.reduce((s, l) => s + l.amount, 0), d);
+  const totalDeductions = roundTo(
+    nonZero.reduce((s, l) => s + l.amount, 0),
+    d,
+  );
+  const employerTotal = roundTo(
+    employer.reduce((s, l) => s + l.amount, 0),
+    d,
+  );
   return {
     daysInPeriod,
     daysPayable,

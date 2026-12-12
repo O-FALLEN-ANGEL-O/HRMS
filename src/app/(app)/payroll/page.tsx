@@ -63,12 +63,17 @@ export default async function PayrollPage() {
         })
       : null;
   const months = [...new Set(runs.map((r) => r.r.month))];
+  const missingFx = org.currencies.filter((c) => c !== org.currency && !org.fx[c]);
 
   return (
     <>
       <PageHeader
         title={t("Payroll")}
-        description={canRunPayroll(user) ? t("Run payroll for each country, review what changed, then finalize to publish payslips.") : t("Your payslips and salary breakup.")}
+        description={
+          canRunPayroll(user)
+            ? t("Run payroll for each country, review what changed, then finalize to publish payslips.")
+            : t("Your payslips and salary breakup.")
+        }
         actions={
           canRunPayroll(user) ? (
             <Button asChild variant="outline">
@@ -94,9 +99,7 @@ export default async function PayrollPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{t(c.name)}</p>
                       <p className="text-ink-3 text-xs">
-                        {run
-                          ? t("{n} payslips · {net} net", { n: run.headcount, net: fmt.money(run.net, run.r.currency) })
-                          : t("Not run yet")}
+                        {run ? t("{n} payslips · {net} net", { n: run.headcount, net: fmt.money(run.net, run.r.currency) }) : t("Not run yet")}
                       </p>
                     </div>
                     {run ? <StatusPill status={run.r.status} /> : null}
@@ -112,6 +115,16 @@ export default async function PayrollPage() {
             </ul>
           </Panel>
 
+          {missingFx.length ? (
+            <p className="bg-marigold-soft text-marigold-ink mb-4 rounded-[10px] px-4 py-2.5 text-sm">
+              {t("Set exchange rates for {list} to see company totals in {base}.", { list: missingFx.join(", "), base: org.currency })}{" "}
+              {user.role === "admin" ? (
+                <Link className="link" href="/settings">
+                  {t("Exchange rates")}
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
           <Panel title={t("Payroll history")} className="mb-6" bodyClassName="p-0">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -141,7 +154,9 @@ export default async function PayrollPage() {
                           <td className="tabular px-3 py-3 text-end">{r.headcount}</td>
                           <td className="tabular px-3 py-3 text-end">{fmt.money(r.gross, r.r.currency)}</td>
                           <td className="tabular px-3 py-3 text-end font-medium">{fmt.money(r.net, r.r.currency)}</td>
-                          <td className="tabular text-ink-2 px-3 py-3 text-end">{fmt.money(toBase(r.cost, r.r.currency, org.currency, org.fx), org.currency)}</td>
+                          <td className="tabular text-ink-2 px-3 py-3 text-end">
+                            {fmt.money(toBase(r.cost, r.r.currency, org.currency, org.fx), org.currency)}
+                          </td>
                           <td className="px-3 py-3">
                             <StatusPill status={r.r.status} />
                           </td>
@@ -242,7 +257,9 @@ export default async function PayrollPage() {
           )}
         </Panel>
       </div>
-      <p className="text-ink-3 mt-4 text-xs">{t("Payroll rules are a starting point for each country and aren't tax advice. Check them with a local adviser.")}</p>
+      <p className="text-ink-3 mt-4 text-xs">
+        {t("Payroll rules are a starting point for each country and aren't tax advice. Check them with a local adviser.")}
+      </p>
     </>
   );
 }

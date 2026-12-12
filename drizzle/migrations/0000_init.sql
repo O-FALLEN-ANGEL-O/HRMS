@@ -32,6 +32,19 @@ CREATE TABLE `assets` (
 	`currency` text NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE `assistant_log` (
+	`id` text PRIMARY KEY NOT NULL,
+	`employee_id` text NOT NULL,
+	`role` text NOT NULL,
+	`page` text,
+	`question` text NOT NULL,
+	`source` text NOT NULL,
+	`answered` integer DEFAULT true NOT NULL,
+	`rating` integer,
+	`created_at` text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX `assistant_log_emp_idx` ON `assistant_log` (`employee_id`,`created_at`);--> statement-breakpoint
 CREATE TABLE `attendance` (
 	`id` text PRIMARY KEY NOT NULL,
 	`employee_id` text NOT NULL,

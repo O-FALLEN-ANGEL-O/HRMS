@@ -29,7 +29,14 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     db
       .select()
       .from(schema.rosterEntries)
-      .where(and(eq(schema.rosterEntries.employeeId, user.id), eq(schema.rosterEntries.published, true), gte(schema.rosterEntries.date, today), lte(schema.rosterEntries.date, addDays(today, 20))))
+      .where(
+        and(
+          eq(schema.rosterEntries.employeeId, user.id),
+          eq(schema.rosterEntries.published, true),
+          gte(schema.rosterEntries.date, today),
+          lte(schema.rosterEntries.date, addDays(today, 20)),
+        ),
+      )
       .orderBy(schema.rosterEntries.date),
     db
       .select({ s: schema.shiftSwaps, name: other.name, hue: other.hue })
@@ -65,7 +72,12 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     : [];
   const peerRoster = peerIds.length
     ? await db
-        .select({ employeeId: schema.rosterEntries.employeeId, date: schema.rosterEntries.date, shiftId: schema.rosterEntries.shiftId, name: schema.employees.name })
+        .select({
+          employeeId: schema.rosterEntries.employeeId,
+          date: schema.rosterEntries.date,
+          shiftId: schema.rosterEntries.shiftId,
+          name: schema.employees.name,
+        })
         .from(schema.rosterEntries)
         .innerJoin(schema.employees, eq(schema.rosterEntries.employeeId, schema.employees.id))
         .where(
@@ -122,7 +134,13 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         ? db
             .select()
             .from(schema.rosterEntries)
-            .where(and(inArray(schema.rosterEntries.employeeId, ids), gte(schema.rosterEntries.date, weekStart), lt(schema.rosterEntries.date, addDays(weekStart, 7))))
+            .where(
+              and(
+                inArray(schema.rosterEntries.employeeId, ids),
+                gte(schema.rosterEntries.date, weekStart),
+                lt(schema.rosterEntries.date, addDays(weekStart, 7)),
+              ),
+            )
         : [],
       ids.length
         ? db
@@ -164,10 +182,18 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         actions={
           planner ? (
             <nav className="border-line bg-surface inline-flex rounded-[10px] border p-1 text-sm" aria-label={t("View")}>
-              <a href="?view=roster" className={`rounded-md px-3 py-1.5 ${view === "roster" ? "bg-ink text-paper" : "text-ink-2"}`} aria-current={view === "roster" ? "page" : undefined}>
+              <a
+                href="?view=roster"
+                className={`rounded-md px-3 py-1.5 ${view === "roster" ? "bg-ink text-paper" : "text-ink-2"}`}
+                aria-current={view === "roster" ? "page" : undefined}
+              >
                 {t("Roster")}
               </a>
-              <a href="?view=me" className={`rounded-md px-3 py-1.5 ${view === "me" ? "bg-ink text-paper" : "text-ink-2"}`} aria-current={view === "me" ? "page" : undefined}>
+              <a
+                href="?view=me"
+                className={`rounded-md px-3 py-1.5 ${view === "me" ? "bg-ink text-paper" : "text-ink-2"}`}
+                aria-current={view === "me" ? "page" : undefined}
+              >
                 {t("My shifts")}
               </a>
             </nav>
@@ -178,7 +204,18 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         <div className="space-y-6">
           <RosterPlanner {...roster} />
           <ShiftTemplates
-            shifts={shifts.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name, code: s.code, start: s.start, end: s.end, breakMinutes: s.breakMinutes, hue: s.hue, officeId: s.officeId }))}
+            shifts={shifts
+              .filter((s) => !s.archived)
+              .map((s) => ({
+                id: s.id,
+                name: s.name,
+                code: s.code,
+                start: s.start,
+                end: s.end,
+                breakMinutes: s.breakMinutes,
+                hue: s.hue,
+                officeId: s.officeId,
+              }))}
             offices={org.offices.map((o) => ({ id: o.id, name: o.name }))}
           />
         </div>

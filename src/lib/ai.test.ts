@@ -41,7 +41,14 @@ describe("policy assistant fallback", () => {
     { title: "Expenses", body: "Internet is reimbursed up to ₹1,000 a month." },
   ];
   it("answers from the most relevant policy", async () => {
-    const r = await ai.askAssistant({ question: "How many sick leave days do I get?", history: [], policies, company: "Northwind Labs", language: "English", context: "" });
+    const r = await ai.askAssistant({
+      question: "How many sick leave days do I get?",
+      history: [],
+      policies,
+      company: "Northwind Labs",
+      language: "English",
+      context: "",
+    });
     expect(r.source).toBe("rules");
     expect(r.sources).toEqual(["Leave policy"]);
     expect(r.answer).toContain("10 days");

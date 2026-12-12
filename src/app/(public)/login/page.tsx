@@ -1,12 +1,13 @@
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
-import { LoginForm } from "./form";
+import { LiquidAuth } from "../liquid-auth";
+import { signupOptions } from "../signup-options";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
   const user = await getCurrentUser().catch(() => null);
   if (user) redirect("/home");
-  return <LoginForm />;
+  return <LiquidAuth initial="signin" signup={await signupOptions()} />;
 }

@@ -39,7 +39,9 @@ export default async function CompanySettings() {
         {foreign.length ? (
           <FxForm base={org.currency} currencies={foreign} rates={org.fx} />
         ) : (
-          <p className="text-ink-2 text-sm">{t("All your offices use {currency}. Add an office in another country to set exchange rates.", { currency: org.currency })}</p>
+          <p className="text-ink-2 text-sm">
+            {t("All your offices use {currency}. Add an office in another country to set exchange rates.", { currency: org.currency })}
+          </p>
         )}
       </Panel>
     </div>

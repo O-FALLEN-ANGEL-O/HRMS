@@ -14,7 +14,11 @@ export default async function TeamsSettings() {
   const [t, teams, counts] = await Promise.all([
     getT(),
     db.select().from(schema.departments).orderBy(schema.departments.name),
-    db.select({ id: schema.employees.departmentId, n: sql<number>`count(*)` }).from(schema.employees).where(sql`${schema.employees.status} != 'exited'`).groupBy(schema.employees.departmentId),
+    db
+      .select({ id: schema.employees.departmentId, n: sql<number>`count(*)` })
+      .from(schema.employees)
+      .where(sql`${schema.employees.status} != 'exited'`)
+      .groupBy(schema.employees.departmentId),
   ]);
   return (
     <Panel title={t("Teams")} bodyClassName="p-0" action={<TeamForm />}>

@@ -19,7 +19,10 @@ export function InviteForm({ token, who }: { token: string; who: { name: string;
       </AuthFrame>
     );
   return (
-    <AuthFrame title={t("Welcome, {name}", { name: who.name.split(" ")[0]! })} intro={t("Choose a password to join {company} on HR+.", { company: who.company })}>
+    <AuthFrame
+      title={t("Welcome, {name}", { name: who.name.split(" ")[0]! })}
+      intro={t("Choose a password to join {company} on HR+.", { company: who.company })}
+    >
       <form action={action} className="space-y-4">
         <input type="hidden" name="token" value={token} />
         <input type="email" value={who.email} readOnly autoComplete="username" className="sr-only" tabIndex={-1} aria-hidden />

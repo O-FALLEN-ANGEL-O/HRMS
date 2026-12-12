@@ -70,7 +70,8 @@ export function CompanyForm({
           <select id="locale" name="locale" className="field" defaultValue={org.locale}>
             {locales.map((l) => (
               <option key={l} value={l}>
-                {l} — {new Intl.NumberFormat(l).format(1234567.89)} · {new Intl.DateTimeFormat(l, { dateStyle: "medium" }).format(new Date(Date.UTC(2026, 11, 31)))}
+                {l} — {new Intl.NumberFormat(l).format(1234567.89)} ·{" "}
+                {new Intl.DateTimeFormat(l, { dateStyle: "medium" }).format(new Date(Date.UTC(2026, 11, 31)))}
               </option>
             ))}
           </select>
@@ -305,7 +306,17 @@ export function LeaveTypeForm({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("Days a year")} htmlFor="quota" hint={t("0 means no fixed limit.")}>
-              <input id="quota" name="annualQuota" type="number" step="0.5" min={0} max={365} className="field tabular" defaultValue={type?.annualQuota ?? 0} required />
+              <input
+                id="quota"
+                name="annualQuota"
+                type="number"
+                step="0.5"
+                min={0}
+                max={365}
+                className="field tabular"
+                defaultValue={type?.annualQuota ?? 0}
+                required
+              />
             </Field>
             <Field label={t("Country")} htmlFor="ltcountry">
               <select id="ltcountry" name="country" className="field" defaultValue={type?.country ?? ""}>

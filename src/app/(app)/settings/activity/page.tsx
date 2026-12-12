@@ -26,7 +26,9 @@ export default async function ActivitySettings() {
     <div className="space-y-6">
       {org.isDemo && user.role === "admin" ? (
         <Panel title={t("Demo data")}>
-          <p className="text-ink-2 text-sm">{t("Everything resets to the starting story every night. Reset now to undo your changes; everyone gets signed out.")}</p>
+          <p className="text-ink-2 text-sm">
+            {t("Everything resets to the starting story every night. Reset now to undo your changes; everyone gets signed out.")}
+          </p>
           <ResetDemo />
         </Panel>
       ) : null}
