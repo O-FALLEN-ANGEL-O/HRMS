@@ -247,13 +247,13 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
             <Panel title={self ? t("Your time off this year") : t("Time off this year")}>
               <div className="grid grid-cols-3 gap-4">
                 {balances
-                  .filter((b) => b.paid && b.annualQuota > 0)
+                  .filter((b) => b.paid && b.entitled > 0)
                   .map((b) => (
                     <div key={b.id}>
                       <p className="text-ink-2 text-sm">{t(b.name)}</p>
                       <p className="font-display tabular text-2xl font-semibold">
                         {b.remaining}
-                        <span className="text-ink-3 text-sm font-normal"> / {b.annualQuota}</span>
+                        <span className="text-ink-3 text-sm font-normal"> / {b.entitled}</span>
                       </p>
                     </div>
                   ))}

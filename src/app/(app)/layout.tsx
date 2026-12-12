@@ -11,6 +11,8 @@ import { MotionProvider } from "@/components/motion-provider";
 import { Toaster } from "sonner";
 import { AssistantWidget } from "@/components/assistant/widget";
 import { OfflineBanner } from "@/components/offline-banner";
+import { LiveSync } from "@/components/live-sync";
+import { VerifyBanner } from "@/components/verify-banner";
 import { personaFor } from "@/lib/assistant/intents";
 
 export const dynamic = "force-dynamic";
@@ -34,17 +36,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <LocaleProvider lang={lang} dict={dict} fmt={fmt}>
       <MotionProvider>
-        <AppShell
-          user={{ id: user.id, name: user.name, title: user.title, role: user.role, hue: user.hue, isDemo: org.isDemo }}
-          nav={navFor({ role: user.role, reportCount: user.reportCount, flags: org.flags, setupDone: org.setupDone }).map(({ show, ...rest }) => rest)}
-          approvals={approvals}
-          documents={toSign}
-          orgName={org.name}
-          notifications={notifications.map((n) => ({ id: n.id, title: n.title, vars: n.vars, href: n.href, read: !!n.readAt, createdAt: n.createdAt }))}
-          people={people.map((p) => ({ id: p.id, name: p.name, title: p.title }))}
+        <LiveSync
+          latest={
+            notifications[0] && !notifications[0].readAt
+              ? { id: notifications[0].id, title: notifications[0].title, vars: notifications[0].vars, href: notifications[0].href }
+              : null
+          }
         >
-          {children}
-        </AppShell>
+          <AppShell
+            user={{ id: user.id, name: user.name, title: user.title, role: user.role, hue: user.hue, isDemo: org.isDemo }}
+            nav={navFor({ role: user.role, reportCount: user.reportCount, flags: org.flags, setupDone: org.setupDone }).map(({ show, ...rest }) => rest)}
+            approvals={approvals}
+            documents={toSign}
+            orgName={org.name}
+            notifications={notifications.map((n) => ({ id: n.id, title: n.title, vars: n.vars, href: n.href, read: !!n.readAt, createdAt: n.createdAt }))}
+            people={people.map((p) => ({ id: p.id, name: p.name, title: p.title }))}
+          >
+            {!user.emailVerifiedAt && user.role === "admin" && !org.isDemo ? <VerifyBanner email={user.email} /> : null}
+            {children}
+          </AppShell>
+        </LiveSync>
         <OfflineBanner />
         <AssistantWidget userId={user.id} firstName={user.name.split(" ")[0]!} persona={personaFor(user.role, user.reportCount)} />
         <Toaster

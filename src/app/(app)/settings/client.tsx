@@ -275,7 +275,21 @@ export function LeaveTypeForm({
   type,
 }: {
   countries: string[];
-  type?: { id: string; name: string; code: string; annualQuota: number; paid: boolean; country: string | null };
+  type?: {
+    id: string;
+    name: string;
+    code: string;
+    annualQuota: number;
+    paid: boolean;
+    country: string | null;
+    accrual?: string;
+    carryForwardMax?: number;
+    encashable?: boolean;
+    duringProbation?: boolean;
+    countNonWorking?: boolean;
+    noticeDays?: number;
+    creditOnly?: boolean;
+  };
 }) {
   const t = useT();
   return (
@@ -331,6 +345,62 @@ export function LeaveTypeForm({
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="paid" defaultChecked={type?.paid ?? true} className="size-4 accent-[var(--ink)]" /> {t("Paid leave")}
           </label>
+          <details
+            className="border-line rounded-[10px] border px-3 py-2"
+            open={
+              !!type &&
+              (type.accrual === "monthly" ||
+                !!type.carryForwardMax ||
+                !!type.noticeDays ||
+                type.creditOnly ||
+                type.countNonWorking ||
+                type.duringProbation === false ||
+                type.encashable)
+            }
+          >
+            <summary className="cursor-pointer text-sm font-medium">{t("Rules")}</summary>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Field label={t("Earned")} htmlFor="accrual">
+                <select id="accrual" name="accrual" className="field" defaultValue={type?.accrual ?? "annual"}>
+                  <option value="annual">{t("All on 1 January")}</option>
+                  <option value="monthly">{t("Monthly (1/12 each month)")}</option>
+                </select>
+              </Field>
+              <Field label={t("Carry forward up to")} htmlFor="carry" hint={t("Days that roll into next year.")}>
+                <input
+                  id="carry"
+                  name="carryForwardMax"
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={365}
+                  className="field tabular"
+                  defaultValue={type?.carryForwardMax ?? 0}
+                />
+              </Field>
+              <Field label={t("Notice needed (days)")} htmlFor="notice">
+                <input id="notice" name="noticeDays" type="number" min={0} max={90} className="field tabular" defaultValue={type?.noticeDays ?? 0} />
+              </Field>
+            </div>
+            <div className="mt-3 grid gap-2 text-sm">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="duringProbation" defaultChecked={type?.duringProbation ?? true} className="size-4 accent-[var(--ink)]" />{" "}
+                {t("Can be taken during probation")}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="countNonWorking" defaultChecked={type?.countNonWorking ?? false} className="size-4 accent-[var(--ink)]" />{" "}
+                {t("Count weekends and holidays inside a request (sandwich rule)")}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="encashable" defaultChecked={type?.encashable ?? false} className="size-4 accent-[var(--ink)]" />{" "}
+                {t("Unused days paid out on exit")}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="creditOnly" defaultChecked={type?.creditOnly ?? false} className="size-4 accent-[var(--ink)]" />{" "}
+                {t("Comp-off: earned only by working on a day off")}
+              </label>
+            </div>
+          </details>
           <div className="flex justify-end">
             <SubmitButton pendingLabel={t("Saving")}>{t("Save")}</SubmitButton>
           </div>

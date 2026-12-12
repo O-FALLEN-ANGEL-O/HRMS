@@ -23,13 +23,104 @@ const toSql = (v: unknown): SqlValue => {
   return JSON.stringify(v);
 };
 
+/** Tables whose changes aren't worth telling open pages about. */
+const QUIET_TABLES = new Set(["sessions", "audit_log", "assistant_log", "_migrations", "email_outbox", "api_keys"]);
+const WRITE_TABLE = /^\s*(?:insert\s+(?:or\s+\w+\s+)?into|update|delete\s+from)\s+"?(\w+)"?/i;
+
+type Attachment = { employeeId: string; name: string; hue: number };
+
 export class OrgDatabase extends DurableObject<CloudflareEnv> {
   private sql: SqlStorage;
+  private changed = new Set<string>();
+  private flushQueued = false;
 
   constructor(ctx: DurableObjectState, env: CloudflareEnv) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     void ctx.blockConcurrencyWhile(async () => this.migrate());
+    // Keep-alive pings are answered without waking the object.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  /* ---------------- Real-time sync ----------------
+   * Every open HR+ tab keeps a WebSocket to its company's object. After any
+   * write we tell them which tables changed (names only, never data); each tab
+   * then re-fetches the page it's showing, so lists, badges and approvals
+   * update everywhere within a second. The sockets hibernate between messages.
+   */
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
+    const sessionId = new URL(request.url).searchParams.get("s") ?? "";
+    const row = this.sql
+      .exec<{ employee_id: string; name: string; hue: number }>(
+        "SELECT s.employee_id, e.name, e.hue FROM sessions s JOIN employees e ON e.id = s.employee_id WHERE s.id = ? AND s.expires_at > ? AND e.status != 'exited'",
+        sessionId,
+        new Date().toISOString(),
+      )
+      .toArray()[0];
+    if (!row) return new Response("Not signed in", { status: 401 });
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server, [row.employee_id]);
+    server.serializeAttachment({ employeeId: row.employee_id, name: row.name, hue: row.hue } satisfies Attachment);
+    this.broadcastPresence();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage() {
+    // Clients only listen; nothing to do.
+  }
+
+  webSocketClose(ws: WebSocket, code: number) {
+    try {
+      ws.close(code, "bye");
+    } catch {}
+    this.broadcastPresence(ws);
+  }
+
+  webSocketError(ws: WebSocket) {
+    this.broadcastPresence(ws);
+  }
+
+  private send(msg: unknown, skip?: WebSocket) {
+    const data = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === skip) continue;
+      try {
+        ws.send(data);
+      } catch {}
+    }
+  }
+
+  private broadcastPresence(leaving?: WebSocket) {
+    const online = new Map<string, Attachment>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === leaving) continue;
+      const a = ws.deserializeAttachment() as Attachment | null;
+      if (a) online.set(a.employeeId, a);
+    }
+    this.send({ type: "presence", online: [...online.values()] }, leaving);
+  }
+
+  private noteWrite(sql: string) {
+    const t = sql.match(WRITE_TABLE)?.[1];
+    if (!t || QUIET_TABLES.has(t)) return;
+    this.changed.add(t);
+    if (this.flushQueued) return;
+    this.flushQueued = true;
+    // Batch every write in this turn into one message.
+    queueMicrotask(() => {
+      this.flushQueued = false;
+      const tables = [...this.changed];
+      this.changed.clear();
+      if (tables.length) this.send({ type: "changed", tables, at: Date.now() });
+    });
+  }
+
+  /** Tells every open tab to refresh, e.g. after the demo reset. */
+  announce(tables: string[]) {
+    this.send({ type: "changed", tables, at: Date.now() });
   }
 
   private migrate() {
@@ -51,6 +142,7 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
 
   private run(sql: string, params: unknown[], method: QueryMethod): { rows: unknown[] } {
     const cursor = this.sql.exec(sql, ...params.map(toSql));
+    if (!/^\s*select/i.test(sql)) this.noteWrite(sql);
     if (method === "run") {
       cursor.toArray();
       return { rows: [] };
@@ -88,6 +180,7 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
     this.ctx.storage.transactionSync(() => {
       for (const s of statements) this.sql.exec(s);
     });
+    this.send({ type: "reset" });
     return statements.length;
   }
 
@@ -108,6 +201,62 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
         .map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !SKIP_COLS.has(k))));
     }
     return out;
+  }
+
+  /**
+   * Daily nudge: anything waiting for approval for more than two days gets a
+   * reminder notification to whoever has to decide it (the manager, their
+   * stand-in, or the People team for second-step items). Once a day at most.
+   */
+  remindStale(now = new Date()): number {
+    if (!this.exists()) return 0;
+    const cutoff = new Date(now.getTime() - 2 * 86_400_000).toISOString();
+    const today = now.toISOString().slice(0, 10);
+    const rows = this.sql
+      .exec<{ approver: string | null; delegate: string | null; delegate_until: string | null; step: number; kind: string }>(
+        `SELECT m.id AS approver, m.delegate_id AS delegate, m.delegate_until, r.step, 'leave' AS kind
+           FROM leave_requests r JOIN employees e ON e.id = r.employee_id LEFT JOIN employees m ON m.id = e.manager_id
+          WHERE r.status = 'pending' AND r.created_at < ?
+         UNION ALL
+         SELECT m.id, m.delegate_id, m.delegate_until, x.step, 'expense'
+           FROM expenses x JOIN employees e ON e.id = x.employee_id LEFT JOIN employees m ON m.id = e.manager_id
+          WHERE x.status = 'pending' AND x.created_at < ?`,
+        cutoff,
+        cutoff,
+      )
+      .toArray();
+    const team = this.sql
+      .exec<{ id: string }>("SELECT id FROM employees WHERE role IN ('hr','admin') AND status != 'exited'")
+      .toArray()
+      .map((r) => r.id);
+    const counts = new Map<string, number>();
+    for (const r of rows) {
+      const to = r.step >= 2 || !r.approver ? team : [r.approver, ...(r.delegate && (r.delegate_until ?? "") >= today ? [r.delegate] : [])];
+      for (const id of to) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    let sent = 0;
+    for (const [id, n] of counts) {
+      const already = this.sql
+        .exec(
+          "SELECT 1 FROM notifications WHERE employee_id = ? AND title = ? AND created_at >= ?",
+          id,
+          "{n} request(s) have waited more than two days for you",
+          `${today}T00:00:00`,
+        )
+        .toArray().length;
+      if (already) continue;
+      this.sql.exec(
+        "INSERT INTO notifications (id, employee_id, title, vars, href, created_at) VALUES (?, ?, ?, ?, '/approvals', ?)",
+        `nt_${crypto.randomUUID().slice(0, 12)}`,
+        id,
+        "{n} request(s) have waited more than two days for you",
+        JSON.stringify({ n }),
+        now.toISOString(),
+      );
+      this.noteWrite("insert into notifications");
+      sent++;
+    }
+    return sent;
   }
 
   /** Deletes all of this company's data. */

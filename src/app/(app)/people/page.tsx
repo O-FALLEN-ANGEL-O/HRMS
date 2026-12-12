@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import { Suspense } from "react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, canManagePeople } from "@/lib/auth";
@@ -32,6 +33,7 @@ export default async function PeoplePage() {
         actions={
           canManagePeople(user) ? (
             <Suspense>
+              <ExportButton href="/api/csv/people" label={t("Export CSV")} />
               <AddEmployee
                 departments={departments}
                 offices={org.offices.map((o) => ({ id: o.id, name: o.name, currency: o.currency, isHq: o.isHq }))}

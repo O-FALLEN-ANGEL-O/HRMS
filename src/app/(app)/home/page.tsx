@@ -266,15 +266,15 @@ async function roleKpis(
   }
   const tones: Tone[] = ["teal", "sky", "marigold"];
   balances
-    .filter((b) => b.paid && b.annualQuota > 0)
+    .filter((b) => b.paid && b.entitled > 0)
     .slice(0, 3)
     .forEach((b, i) =>
       kpis.push({
         label: t(b.name),
         value: b.remaining,
-        sub: t("of {n} days left", { n: b.annualQuota }) + (b.pending ? `, ${t("{n} pending", { n: b.pending })}` : ""),
+        sub: t("of {n} days left", { n: b.entitled }) + (b.pending ? `, ${t("{n} pending", { n: b.pending })}` : ""),
         href: "/time-off",
-        ring: b.remaining / b.annualQuota,
+        ring: b.remaining / b.entitled,
         tone: tones[i % tones.length],
         icon: <Plane />,
       }),

@@ -9,11 +9,43 @@ import { todayIn } from "./src/lib/utils";
 
 export { OrgDatabase } from "./src/db/org-do";
 
+const SESSION_COOKIE = "hrp_session";
+
 export default {
-  fetch: handler.fetch,
+  async fetch(request: Request, env: CloudflareEnv, ctx: ExecutionContext) {
+    // Real-time sync: hand the WebSocket to the signed-in company's database object.
+    if (new URL(request.url).pathname === "/api/live") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
+      const origin = request.headers.get("Origin");
+      if (origin && new URL(origin).host !== new URL(request.url).host) return new Response("Forbidden", { status: 403 });
+      const raw = (request.headers.get("Cookie") ?? "").split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+      const [orgId, sessionId] = decodeURIComponent(raw?.slice(SESSION_COOKIE.length + 1) ?? "").split(".");
+      if (!orgId || !sessionId || !/^[a-z0-9-]{3,40}$/.test(orgId)) return new Response("Not signed in", { status: 401 });
+      const stub = env.ORG.get(env.ORG.idFromName(orgId));
+      const url = new URL(request.url);
+      url.searchParams.set("s", sessionId);
+      return stub.fetch(new Request(url, request));
+    }
+    return handler.fetch(request, env, ctx);
+  },
   async scheduled(_controller: ScheduledController, env: CloudflareEnv, ctx: ExecutionContext) {
-    if (env.DEMO_MODE !== "true") return;
-    const stub = env.ORG.get(env.ORG.idFromName("demo"));
-    ctx.waitUntil(stub.resetDemo("demo", todayIn("Asia/Kolkata")).then((n) => console.log(`demo reset: ${n} statements`)));
+    if (env.DEMO_MODE === "true") {
+      const stub = env.ORG.get(env.ORG.idFromName("demo"));
+      ctx.waitUntil(stub.resetDemo("demo", todayIn("Asia/Kolkata")).then((n) => console.log(`demo reset: ${n} statements`)));
+    }
+    // Approval reminders for every real company.
+    ctx.waitUntil(
+      (async () => {
+        const { results } = await env.DB.prepare("SELECT id FROM orgs WHERE is_demo = 0").all<{ id: string }>();
+        for (const { id } of results) {
+          try {
+            const n = await env.ORG.get(env.ORG.idFromName(id)).remindStale();
+            if (n) console.log(`reminders ${id}: ${n}`);
+          } catch (err) {
+            console.warn(`reminders ${id} failed`, err);
+          }
+        }
+      })().catch((err) => console.warn("reminders failed", err)),
+    );
   },
 } satisfies ExportedHandler<CloudflareEnv>;

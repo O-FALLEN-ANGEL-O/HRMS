@@ -12,7 +12,7 @@ export const OPERATOR = {
   appUrl: "https://hr.praxel.space",
 };
 
-export const EFFECTIVE = "2026-12-12";
+export const EFFECTIVE = "2026-12-13";
 
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { slug: string; title: string; summary: string; sections: LegalSection[] };
@@ -111,6 +111,8 @@ export const PRIVACY: LegalDoc = {
       heading: "Who else processes it",
       body: [
         "Cloudflare, Inc. hosts HR+ (Workers, Durable Objects, D1) and runs the assistant's AI model (Workers AI). Data is encrypted in transit and at rest. Cloudflare may process data in data centres outside your country under its data processing addendum and standard contractual clauses.",
+        "Resend, Inc. delivers HR+ emails (invites, password resets and alerts) once a company's email is switched on; it receives the recipient's address and the message.",
+        "Slack, Microsoft Teams or other endpoints receive event summaries only if a company admin connects them in Settings; that company is responsible for those destinations.",
         "No other company receives your data. We'll update this list and tell admins before adding a new processor.",
       ],
     },
@@ -186,7 +188,7 @@ export const SECURITY: LegalDoc = {
     {
       heading: "Accounts",
       body: [
-        "Passwords are hashed with PBKDF2-SHA256. Sign-in is throttled per email and per network and locks for 15 minutes after repeated failures, with the same message whether or not an email exists. Setting a new password signs out every other session. Access links expire and work once.",
+        "Passwords are hashed with PBKDF2-SHA256. Anyone can turn on two-step sign-in with an authenticator app. Sign-in and password resets are throttled per email and per network and lock for 15 minutes after repeated failures, with the same message whether or not an email exists. Setting a new password signs out every other session. Access links expire (resets after an hour) and work once.",
       ],
     },
     {

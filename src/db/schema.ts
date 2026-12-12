@@ -32,6 +32,8 @@ export const orgSettings = sqliteTable("org_settings", {
   setupDone: integer("setup_done", { mode: "boolean" }).notNull().default(false),
   features: text("features").notNull().default('{"shifts":true,"documents":true}'), // JSON flags
   isDemo: integer("is_demo", { mode: "boolean" }).notNull().default(false),
+  /** When a second approval from the People team is needed. JSON, see lib/approvals.ts. */
+  approvalRules: text("approval_rules").notNull().default("{}"),
   createdAt: createdAt(),
 });
 
@@ -88,6 +90,29 @@ export const employees = sqliteTable(
     inviteToken: text("invite_token"),
     inviteExpiresAt: text("invite_expires_at"),
     lastSeenAt: text("last_seen_at"),
+    /* Self-service details (changes go through approval, see profile_changes). */
+    personalEmail: text("personal_email"),
+    address: text("address"),
+    emergencyName: text("emergency_name"),
+    emergencyPhone: text("emergency_phone"),
+    bankName: text("bank_name"),
+    bankAccount: text("bank_account"),
+    /** IFSC, sort code, routing number or SWIFT, depending on the country. */
+    bankCode: text("bank_code"),
+    /** JSON of statutory numbers by key, e.g. {"uan": "...", "pan": "...", "ni": "..."}. */
+    statutoryIds: text("statutory_ids"),
+    probationEndsOn: text("probation_ends_on"),
+    emailVerifiedAt: text("email_verified_at"),
+    emailToken: text("email_token"),
+    emailAlerts: integer("email_alerts", { mode: "boolean" }).notNull().default(true),
+    /** Two-factor sign-in (TOTP). */
+    totpSecret: text("totp_secret"),
+    totpEnabled: integer("totp_enabled", { mode: "boolean" }).notNull().default(false),
+    /** Someone who approves on this person's behalf while they're away. */
+    delegateId: text("delegate_id"),
+    delegateUntil: text("delegate_until"),
+    /** Secret part of this person's calendar feed URL. */
+    calendarToken: text("calendar_token"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -117,6 +142,42 @@ export const leaveTypes = sqliteTable("leave_types", {
   paid: integer("paid", { mode: "boolean" }).notNull().default(true),
   country: text("country"), // null = offered in every country
   hue: integer("hue").notNull().default(160),
+  /** "annual": whole quota on 1 January; "monthly": quota/12 earned each month. */
+  accrual: text("accrual", { enum: ["annual", "monthly"] })
+    .notNull()
+    .default("annual"),
+  /** Unused days that roll into next year, at most this many. */
+  carryForwardMax: real("carry_forward_max").notNull().default(0),
+  /** Unused days can be paid out when someone leaves. */
+  encashable: integer("encashable", { mode: "boolean" }).notNull().default(false),
+  /** Can be taken during probation. */
+  duringProbation: integer("during_probation", { mode: "boolean" }).notNull().default(true),
+  /** Count weekends and holidays inside a request (the "sandwich" rule). */
+  countNonWorking: integer("count_non_working", { mode: "boolean" }).notNull().default(false),
+  /** Days of notice needed before the start date. */
+  noticeDays: integer("notice_days").notNull().default(0),
+  /** Comp-off: balance comes only from credits earned by working on days off. */
+  creditOnly: integer("credit_only", { mode: "boolean" }).notNull().default(false),
+});
+
+/** Extra leave days: comp-off earned for working a holiday or weekend, or manual grants. */
+export const leaveCredits = sqliteTable("leave_credits", {
+  id: text("id").primaryKey(),
+  employeeId: text("employee_id")
+    .notNull()
+    .references(() => employees.id, { onDelete: "cascade" }),
+  leaveTypeId: text("leave_type_id")
+    .notNull()
+    .references(() => leaveTypes.id, { onDelete: "cascade" }),
+  days: real("days").notNull(),
+  reason: text("reason").notNull(),
+  workedOn: text("worked_on"),
+  expiresOn: text("expires_on"),
+  status: text("status", { enum: ["pending", "approved", "rejected"] })
+    .notNull()
+    .default("approved"),
+  approverId: text("approver_id"),
+  createdAt: createdAt(),
 });
 
 export const leaveRequests = sqliteTable(
@@ -137,6 +198,9 @@ export const leaveRequests = sqliteTable(
     status: text("status", { enum: ["pending", "approved", "rejected", "cancelled"] })
       .notNull()
       .default("pending"),
+    /** 1 = waiting for the manager, 2 = waiting for the People team. */
+    step: integer("step").notNull().default(1),
+    firstApproverId: text("first_approver_id"),
     approverId: text("approver_id"),
     decisionNote: text("decision_note"),
     decidedAt: text("decided_at"),
@@ -260,6 +324,8 @@ export const expenses = sqliteTable("expenses", {
   status: text("status", { enum: ["pending", "approved", "rejected", "reimbursed"] })
     .notNull()
     .default("pending"),
+  step: integer("step").notNull().default(1),
+  firstApproverId: text("first_approver_id"),
   approverId: text("approver_id"),
   decidedAt: text("decided_at"),
   createdAt: createdAt(),
@@ -685,3 +751,68 @@ export const assistantLog = sqliteTable(
   },
   (t) => [index("assistant_log_emp_idx").on(t.employeeId, t.createdAt)],
 );
+
+/* ---------------- Self-service, email, integrations ---------------- */
+
+/** A person asking to change their own details; the People team approves. */
+export const profileChanges = sqliteTable(
+  "profile_changes",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    /** JSON of field -> new value. */
+    changes: text("changes").notNull(),
+    status: text("status", { enum: ["pending", "approved", "rejected"] })
+      .notNull()
+      .default("pending"),
+    approverId: text("approver_id"),
+    decidedAt: text("decided_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("profile_changes_status_idx").on(t.status)],
+);
+
+/** Every email HR+ sends (or would send, before a provider is set up). */
+export const emailOutbox = sqliteTable(
+  "email_outbox",
+  {
+    id: text("id").primaryKey(),
+    to: text("to").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    kind: text("kind").notNull(),
+    /** queued, sent, failed, or logged (no provider configured). */
+    status: text("status").notNull().default("queued"),
+    error: text("error"),
+    sentAt: text("sent_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("email_outbox_created_idx").on(t.createdAt)],
+);
+
+/** Keys for the HR+ API. Only a hash is stored. */
+export const apiKeys = sqliteTable("api_keys", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  prefix: text("prefix").notNull(),
+  hash: text("hash").notNull(),
+  createdBy: text("created_by").notNull(),
+  lastUsedAt: text("last_used_at"),
+  revokedAt: text("revoked_at"),
+  createdAt: createdAt(),
+});
+
+/** Where HR+ posts events: Slack, Microsoft Teams or any HTTPS endpoint. */
+export const webhooks = sqliteTable("webhooks", {
+  id: text("id").primaryKey(),
+  kind: text("kind", { enum: ["slack", "teams", "generic"] }).notNull(),
+  url: text("url").notNull(),
+  /** JSON array of event names; empty = all. */
+  events: text("events").notNull().default("[]"),
+  secret: text("secret").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  lastStatus: text("last_status"),
+  createdAt: createdAt(),
+});

@@ -14,6 +14,7 @@ import { ONBOARDING_TASKS } from "@/lib/company-presets";
 import { isLang } from "@/lib/i18n/core";
 import { baseUrl } from "@/lib/invites";
 import { addDays, newId, randomToken } from "@/lib/utils";
+import { sendEmail } from "@/lib/email";
 import { ROLES } from "@/db/schema";
 import { country as countryInfo } from "@/lib/countries";
 
@@ -258,9 +259,18 @@ export async function importPeople(csv: string, dryRun: boolean) {
       valid.map((v) => v.email),
     );
     const base = await baseUrl();
+    const company = await db.query.orgSettings.findFirst();
+    for (const [i, v] of valid.entries())
+      await sendEmail(db, {
+        to: v.email,
+        kind: "invite",
+        subject: t("You're invited to {company} on HR+", { company: company?.name ?? "HR+" }),
+        text: `${t("Hi {name},", { name: v.name.split(" ")[0]! })}\n\n${t("{company} uses HR+ for time off, pay, shifts and documents. Set your password to get started. The link expires in 14 days.", { company: company?.name ?? "" })}`,
+        action: { label: t("Set your password"), url: `${base}/invite/${user.orgId}.${tokens[i]}` },
+      });
     revalidatePath("/people");
     return {
-      message: t("Imported {n} people.", { n: valid.length }),
+      message: t("Imported {n} people and emailed their invites.", { n: valid.length }),
       data: { added: valid.map((v, i) => ({ name: v.name, email: v.email.toLowerCase(), url: `${base}/invite/${user.orgId}.${tokens[i]}` })), skipped },
     };
   });

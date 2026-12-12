@@ -27,7 +27,7 @@ export async function accessLink(employeeId: string) {
     if (!emp || emp.status === "exited") throw new UserError(t("Employee not found."));
     const url = await issueAccessLink(user.orgId, employeeId);
     await audit(user.id, "employee.access_link", "employee", employeeId);
-    return { message: t("Link created. Copy it and send it to {name}.", { name: first(emp.name) }), data: { url } };
+    return { message: t("Link emailed to {name}. You can also copy it.", { name: first(emp.name) }), data: { url } };
   });
 }
 

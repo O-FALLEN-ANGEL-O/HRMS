@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -56,6 +57,11 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           <p className="text-ink-2 mt-1">
             {t("{country} · {n} people, {amount} to pay out", { country: t(c.name), n: slips.length, amount: money(sum("net")) })}
           </p>
+        </div>
+        <div className="no-print flex flex-wrap gap-2">
+          <ExportButton href={`/api/csv/register?run=${run.id}`} label={t("Payroll register")} />
+          <ExportButton href={`/api/csv/bank?run=${run.id}`} label={t("Bank transfer file")} />
+          {run.country === "IN" ? <ExportButton href={`/api/csv/ecr?run=${run.id}`} label={t("PF ECR file")} /> : null}
         </div>
         <RunActions runId={run.id} month={run.month} country={run.country} status={run.status} hasErrors={errors.length > 0} />
       </div>

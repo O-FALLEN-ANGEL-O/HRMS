@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { CalendarPlus, ChevronLeft, ChevronRight, TreePalm } from "lucide-react";
-import { applyLeave, cancelLeave } from "@/app/actions/workday";
+import { CalendarPlus, ChevronLeft, ChevronRight, Repeat2, TreePalm } from "lucide-react";
+import { applyLeave, cancelLeave, claimCompOff } from "@/app/actions/workday";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, EmptyState, Field, StatusPill, SubmitButton } from "@/components/ui";
 import { addDays, cn, isWeekend, workingDays } from "@/lib/utils";
@@ -16,21 +17,24 @@ export function ApplyLeave({
   today,
   holidays,
 }: {
-  types: { id: string; name: string; code: string; paid: boolean; quota: number }[];
+  types: { id: string; name: string; code: string; paid: boolean; quota: number; creditOnly?: boolean }[];
   balances: { id: string; remaining: number }[];
   today: string;
   holidays: string[];
 }) {
   const t = useT();
   const fmt = useFmt();
-  const [typeId, setTypeId] = useState(types[0]?.id ?? "");
-  const [start, setStart] = useState(addDays(today, 1));
-  const [end, setEnd] = useState(addDays(today, 1));
+  // Pip and links can prefill: /time-off?new=1&from=YYYY-MM-DD&to=YYYY-MM-DD&type=CODE
+  const sp = useSearchParams();
+  const iso = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const [typeId, setTypeId] = useState(types.find((x) => x.code === sp.get("type")?.toUpperCase())?.id ?? types[0]?.id ?? "");
+  const [start, setStart] = useState(iso(sp.get("from")) ?? addDays(today, 1));
+  const [end, setEnd] = useState(iso(sp.get("to")) ?? iso(sp.get("from")) ?? addDays(today, 1));
   const [half, setHalf] = useState(false);
   const days = start && end && end >= start ? (half ? 0.5 : workingDays(start, end, holidays, fmt.cfg.weekend)) : 0;
   const remaining = balances.find((b) => b.id === typeId)?.remaining;
   const sel = types.find((x) => x.id === typeId);
-  const isLop = !!sel && (!sel.paid || sel.quota === 0);
+  const isLop = !!sel && (!sel.paid || (sel.quota === 0 && !sel.creditOnly));
 
   return (
     <FormDialog
@@ -51,7 +55,7 @@ export function ApplyLeave({
               {types.map((x) => (
                 <option key={x.id} value={x.id}>
                   {t(x.name)}
-                  {x.paid && x.quota > 0 ? ` (${t("{n} left", { n: balances.find((b) => b.id === x.id)?.remaining ?? 0 })})` : ""}
+                  {x.paid && (x.quota > 0 || x.creditOnly) ? ` (${t("{n} left", { n: balances.find((b) => b.id === x.id)?.remaining ?? 0 })})` : ""}
                 </option>
               ))}
             </select>
@@ -349,5 +353,36 @@ export function TeamCalendar({
       </div>
       <p className="text-ink-3 mt-2 px-2 text-xs">{t("Dashed means waiting for approval.")}</p>
     </div>
+  );
+}
+
+/** Claim a day off for working on a weekend or holiday. */
+export function ClaimCompOff({ today }: { today: string }) {
+  const t = useT();
+  return (
+    <FormDialog
+      title={t("Claim comp-off")}
+      description={t("Worked on a weekend or holiday? Pick the day; HR+ checks your clock-in and adds the time to your balance.")}
+      action={claimCompOff}
+      trigger={
+        <Button variant="outline">
+          <Repeat2 aria-hidden /> {t("Comp-off")}
+        </Button>
+      }
+    >
+      {() => (
+        <>
+          <Field label={t("Day you worked")} htmlFor="workedOn">
+            <input id="workedOn" name="workedOn" type="date" max={today} min={addDays(today, -30)} className="field" required />
+          </Field>
+          <Field label={t("What you worked on")} htmlFor="coreason">
+            <input id="coreason" name="reason" className="field" required maxLength={200} />
+          </Field>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Checking")}>{t("Claim")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
   );
 }

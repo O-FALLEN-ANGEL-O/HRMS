@@ -4,7 +4,7 @@ This file tracks HR+ against the standard launch checklist: legal, security, per
 
 Key: ✅ done · ➖ not applicable · ⏳ open (the note says who owns it and why).
 
-Last reviewed: 2026-12-12.
+Last reviewed: 2026-12-13.
 
 ## 1. Legal and trust
 
@@ -32,33 +32,33 @@ Last reviewed: 2026-12-12.
 
 ## 2. Security
 
-| Item                                                                     |     | Notes                                                                                                            |
-| ------------------------------------------------------------------------ | --- | ---------------------------------------------------------------------------------------------------------------- |
-| Secrets server-only, none in git or JS                                   | ✅  | Bindings come from Cloudflare. There are no API keys in the repo.                                                |
-| Tenant isolation                                                         | ✅  | Each company has its own Durable Object database.                                                                |
-| Server-side auth and authorization on every action and route             | ✅  | `requireUser`/`requireRole` plus per-record checks (`canApproveFor`, document access).                           |
-| Input validation, parameterised queries                                  | ✅  | Zod on every action. Drizzle parameterises all queries.                                                          |
-| XSS                                                                      | ✅  | React escapes output. The only raw HTML is JSON-LD, with `<` escaped.                                            |
-| CSRF                                                                     | ✅  | Server Actions check Origin. Cookies are SameSite=Lax. The JSON API needs a preflight.                           |
-| Password hashing                                                         | ✅  | PBKDF2-SHA256.                                                                                                   |
-| Login rate limit and lockout                                             | ✅  | 8 failures per email or 40 per IP in 15 minutes locks sign-in.                                                   |
-| No user enumeration                                                      | ✅  | Same message and delay whether or not the account exists.                                                        |
-| Reset links expire and are single-use; sessions reset on password change | ✅  |                                                                                                                  |
-| Secure cookies                                                           | ✅  | HttpOnly, Secure, SameSite=Lax, with expiry.                                                                     |
-| Upload restrictions                                                      | ✅  | Extension allowlist, magic-byte check, 8 MB limit, stored type set by the server, served sandboxed with nosniff. |
-| Security headers                                                         | ✅  | CSP, HSTS (preload), nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP.                        |
-| HTTPS                                                                    | ✅  | Cloudflare custom domain plus HSTS.                                                                              |
-| No exposed source maps, debug tools or verbose errors                    | ✅  | `productionBrowserSourceMaps: false`. `run()` hides internals. The error page shows only a reference ID.         |
-| Rate limit sign-up                                                       | ✅  | 5 per hour per IP.                                                                                               |
-| Bot protection on sign-up                                                | ⏳  | Rate limit only. Add Cloudflare Turnstile if abuse shows up.                                                     |
-| Payment amounts set on the server, signed webhooks                       | ➖  | No payments yet.                                                                                                 |
-| AI: prompt injection, scope, cost caps                                   | ✅  | Sources are treated as data. Facts are filtered by role. 60 questions per hour. Pip can't take actions.          |
-| Audit log                                                                | ✅  | Settings → Activity.                                                                                             |
-| Monitoring and logs                                                      | ✅  | Workers observability is on. ⏳ Prajwal: set up Cloudflare notifications for error spikes.                       |
-| Backups and restore                                                      | ✅  | Durable Object SQLite has 30-day point-in-time recovery. Full export is also available.                          |
-| Encryption at rest                                                       | ✅  | Provided by Cloudflare.                                                                                          |
-| Dependency scan                                                          | ⏳  | `npm audit` was blocked in this session. Run it locally or turn on Dependabot.                                   |
-| Email verification                                                       | ⏳  | HR+ doesn't send email yet, so admins hand out access links. Add verification once email sending exists.         |
+| Item                                                                     |     | Notes                                                                                                                                                                              |
+| ------------------------------------------------------------------------ | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Secrets server-only, none in git or JS                                   | ✅  | Bindings come from Cloudflare. There are no API keys in the repo.                                                                                                                  |
+| Tenant isolation                                                         | ✅  | Each company has its own Durable Object database.                                                                                                                                  |
+| Server-side auth and authorization on every action and route             | ✅  | `requireUser`/`requireRole` plus per-record checks (`canApproveFor`, document access).                                                                                             |
+| Input validation, parameterised queries                                  | ✅  | Zod on every action. Drizzle parameterises all queries.                                                                                                                            |
+| XSS                                                                      | ✅  | React escapes output. The only raw HTML is JSON-LD, with `<` escaped.                                                                                                              |
+| CSRF                                                                     | ✅  | Server Actions check Origin. Cookies are SameSite=Lax. The JSON API needs a preflight.                                                                                             |
+| Password hashing                                                         | ✅  | PBKDF2-SHA256.                                                                                                                                                                     |
+| Login rate limit and lockout                                             | ✅  | 8 failures per email or 40 per IP in 15 minutes locks sign-in.                                                                                                                     |
+| No user enumeration                                                      | ✅  | Same message and delay whether or not the account exists.                                                                                                                          |
+| Reset links expire and are single-use; sessions reset on password change | ✅  |                                                                                                                                                                                    |
+| Secure cookies                                                           | ✅  | HttpOnly, Secure, SameSite=Lax, with expiry.                                                                                                                                       |
+| Upload restrictions                                                      | ✅  | Extension allowlist, magic-byte check, 8 MB limit, stored type set by the server, served sandboxed with nosniff.                                                                   |
+| Security headers                                                         | ✅  | CSP, HSTS (preload), nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP.                                                                                          |
+| HTTPS                                                                    | ✅  | Cloudflare custom domain plus HSTS.                                                                                                                                                |
+| No exposed source maps, debug tools or verbose errors                    | ✅  | `productionBrowserSourceMaps: false`. `run()` hides internals. The error page shows only a reference ID.                                                                           |
+| Rate limit sign-up                                                       | ✅  | 5 per hour per IP.                                                                                                                                                                 |
+| Bot protection on sign-up                                                | ⏳  | Rate limit only. Add Cloudflare Turnstile if abuse shows up.                                                                                                                       |
+| Payment amounts set on the server, signed webhooks                       | ➖  | No payments yet.                                                                                                                                                                   |
+| AI: prompt injection, scope, cost caps                                   | ✅  | Sources are treated as data. Facts are filtered by role. 60 questions per hour. Pip can't take actions.                                                                            |
+| Audit log                                                                | ✅  | Settings → Activity.                                                                                                                                                               |
+| Monitoring and logs                                                      | ✅  | Workers observability is on. ⏳ Prajwal: set up Cloudflare notifications for error spikes.                                                                                         |
+| Backups and restore                                                      | ✅  | Durable Object SQLite has 30-day point-in-time recovery. Full export is also available.                                                                                            |
+| Encryption at rest                                                       | ✅  | Provided by Cloudflare.                                                                                                                                                            |
+| Dependency scan                                                          | ⏳  | `npm audit` was blocked in this session. Run it locally or turn on Dependabot.                                                                                                     |
+| Email verification                                                       | ✅  | Admins confirm their email from a link (banner until done). Delivery needs RESEND_API_KEY + EMAIL_FROM; until then emails sit in the outbox (Settings → Approvals & integrations). |
 
 ## 3. Performance
 
@@ -90,21 +90,21 @@ Last reviewed: 2026-12-12.
 
 ## 5. Product readiness
 
-| Item                                          |     | Notes                                                                                           |
-| --------------------------------------------- | --- | ----------------------------------------------------------------------------------------------- |
-| Onboarding, sign-up, log-in, setup wizard     | ✅  |                                                                                                 |
-| Password reset                                | ✅  | Via an access link from HR. There is no self-serve email yet; see Security.                     |
-| Account and company deletion                  | ✅  |                                                                                                 |
-| Roles and permissions                         | ✅  | Admin, HR, manager, employee, recruiter.                                                        |
-| Empty, loading, error and offline states      | ✅  | Includes the offline banner, app error page and 404.                                            |
-| Success and error messages                    | ✅  | Toasts and inline alerts.                                                                       |
-| Notifications                                 | ✅  | In-app.                                                                                         |
-| Analytics                                     | ✅  | Cloudflare Web Analytics: cookieless, disclosed in privacy and cookie policies, allowed in CSP. |
-| Crash reporting                               | ✅  | Workers observability logs.                                                                     |
-| Responsive, no horizontal scroll, mobile menu | ✅  |                                                                                                 |
-| Clickable logo                                | ✅  |                                                                                                 |
-| Copyright year                                | ✅  | Computed.                                                                                       |
-| Beta testers                                  | ⏳  | Prajwal.                                                                                        |
+| Item                                          |     | Notes                                                                                                                          |
+| --------------------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Onboarding, sign-up, log-in, setup wizard     | ✅  |                                                                                                                                |
+| Password reset                                | ✅  | Self-serve: “Forgot password?” emails a one-hour, single-use link (throttled, no enumeration). HR can still send access links. |
+| Account and company deletion                  | ✅  |                                                                                                                                |
+| Roles and permissions                         | ✅  | Admin, HR, manager, employee, recruiter.                                                                                       |
+| Empty, loading, error and offline states      | ✅  | Includes the offline banner, app error page and 404.                                                                           |
+| Success and error messages                    | ✅  | Toasts and inline alerts.                                                                                                      |
+| Notifications                                 | ✅  | In-app.                                                                                                                        |
+| Analytics                                     | ✅  | Cloudflare Web Analytics: cookieless, disclosed in privacy and cookie policies, allowed in CSP.                                |
+| Crash reporting                               | ✅  | Workers observability logs.                                                                                                    |
+| Responsive, no horizontal scroll, mobile menu | ✅  |                                                                                                                                |
+| Clickable logo                                | ✅  |                                                                                                                                |
+| Copyright year                                | ✅  | Computed.                                                                                                                      |
+| Beta testers                                  | ⏳  | Prajwal.                                                                                                                       |
 
 ## 6. Accessibility
 

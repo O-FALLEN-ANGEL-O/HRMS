@@ -5,7 +5,7 @@ import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useFormStatus } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AtSign, Building2, KeyRound, Loader2, LockKeyhole, Play, UserRound } from "lucide-react";
-import { signIn, signUp } from "@/app/actions/auth";
+import { requestPasswordReset, signIn, signUp } from "@/app/actions/auth";
 import { useT } from "@/lib/i18n/client";
 import { LanguageMenu } from "@/components/language-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -294,7 +294,23 @@ function Field({
   );
 }
 
-function PasswordField({ id, label, autoComplete, minLength, error }: { id: string; label: string; autoComplete: string; minLength?: number; error?: string }) {
+function PasswordField({
+  id,
+  label,
+  autoComplete,
+  minLength,
+  error,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  autoComplete: string;
+  minLength?: number;
+  error?: string;
+  value?: string;
+  onChange?: (v: string) => void;
+}) {
   const t = useT();
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
@@ -311,6 +327,7 @@ function PasswordField({ id, label, autoComplete, minLength, error }: { id: stri
         required
         error={error}
         onKeyUp={(e) => setCaps(e.getModifierState?.("CapsLock") ?? false)}
+        {...(onChange ? { value, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value) } : {})}
         trailing={
           <button
             type="button"
@@ -368,53 +385,48 @@ function SignInForm({ onSwitch, idp = "" }: { onSwitch: () => void; idp?: string
   const t = useT();
   const [state, action] = useActionState(signIn, null);
   const [forgot, setForgot] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const needCode = !!(state && !state.ok && state.needCode);
   const error = state && !state.ok ? state.error : null;
   return (
     <div>
       <Heading idp={idp}>{t("Sign in")}</Heading>
       <p className="text-ink-2 mt-1 text-sm">{t("Use the email your company added you with.")}</p>
-      <Shake on={state}>
-        <form action={action} className="mt-7 space-y-3.5">
-          <Field
-            id={`${idp}email`}
-            name="email"
-            type="email"
-            label={t("Work email")}
-            icon={<AtSign />}
-            autoComplete="email"
-            required
-            placeholder="you@company.com"
-          />
-          <PasswordField id={`${idp}password`} label={t("Password")} autoComplete="current-password" />
-          <div className="flex items-center justify-between text-xs">
-            <label className="text-ink-2 flex cursor-pointer items-center gap-2">
-              <input type="checkbox" name="remember" defaultChecked className="size-3.5 accent-[color:var(--brand-2)]" />
-              {t("Remember me")}
-            </label>
-            <button type="button" onClick={() => setForgot((f) => !f)} className="auth-link font-semibold hover:underline" aria-expanded={forgot}>
-              {t("Forgot password?")}
-            </button>
-          </div>
-          <AnimatePresence>
-            {forgot ? (
-              <motion.p
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="bg-sky-soft text-ink-2 overflow-hidden rounded-[10px] px-3 py-2 text-xs"
-              >
-                {t("Ask your HR team for a new access link. They'll find it on your profile under People → Access link; it lets you set a new password.")}
-              </motion.p>
+      {forgot ? (
+        <ResetPanel idp={idp} onBack={() => setForgot(false)} />
+      ) : (
+        <Shake on={state}>
+          <form action={action} className="mt-7 space-y-3.5">
+            <Field
+              id={`${idp}email`}
+              name="email"
+              type="email"
+              label={t("Work email")}
+              icon={<AtSign />}
+              autoComplete="email"
+              required
+              placeholder="you@company.com"
+            />
+            <PasswordField id={`${idp}password`} label={t("Password")} autoComplete="current-password" />
+            <div className="flex items-center justify-between text-xs">
+              <label className="text-ink-2 flex cursor-pointer items-center gap-2">
+                <input type="checkbox" name="remember" defaultChecked className="size-3.5 accent-[color:var(--brand-2)]" />
+                {t("Remember me")}
+              </label>
+              <button type="button" onClick={() => setForgot((f) => !f)} className="auth-link font-semibold hover:underline" aria-expanded={forgot}>
+                {t("Forgot password?")}
+              </button>
+            </div>
+            {error ? (
+              <p role="alert" className="bg-rose-soft text-rose rounded-[10px] px-3 py-2 text-sm">
+                {t(error)}
+              </p>
             ) : null}
-          </AnimatePresence>
-          {error ? (
-            <p role="alert" className="bg-rose-soft text-rose rounded-[10px] px-3 py-2 text-sm">
-              {t(error)}
-            </p>
-          ) : null}
-          <Primary pending={t("Signing in")}>{t("Sign in")}</Primary>
-        </form>
-      </Shake>
+            <Primary pending={t("Signing in")}>{t("Sign in")}</Primary>
+          </form>
+        </Shake>
+      )}
       <div className="text-ink-3 my-4 flex items-center gap-3 text-xs">
         <span className="bg-line h-px flex-1" />
         {t("or")}
@@ -434,6 +446,39 @@ function SignInForm({ onSwitch, idp = "" }: { onSwitch: () => void; idp?: string
         </button>
       </p>
     </div>
+  );
+}
+
+function ResetPanel({ idp, onBack }: { idp: string; onBack: () => void }) {
+  const t = useT();
+  const [state, action] = useActionState(requestPasswordReset, null);
+  return (
+    <form action={action} className="mt-7 space-y-3.5">
+      <p className="text-ink-2 text-sm">{t("Enter your work email and we'll send you a link to set a new password.")}</p>
+      <Field
+        id={`${idp}reset-email`}
+        name="email"
+        type="email"
+        label={t("Work email")}
+        icon={<AtSign />}
+        autoComplete="email"
+        required
+        placeholder="you@company.com"
+      />
+      {state?.ok ? (
+        <p role="status" className="bg-teal-soft text-teal rounded-[10px] px-3 py-2 text-sm">
+          {t(state.message!)}
+        </p>
+      ) : state?.error ? (
+        <p role="alert" className="bg-rose-soft text-rose rounded-[10px] px-3 py-2 text-sm">
+          {t(state.error)}
+        </p>
+      ) : null}
+      <Primary pending={t("Sending")}>{t("Email me a reset link")}</Primary>
+      <button type="button" onClick={onBack} className="auth-link w-full text-center text-sm font-semibold hover:underline">
+        {t("Back to sign in")}
+      </button>
+    </form>
   );
 }
 
