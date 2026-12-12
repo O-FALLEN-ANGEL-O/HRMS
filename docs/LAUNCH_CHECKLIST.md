@@ -90,21 +90,21 @@ Last reviewed: 2026-12-12.
 
 ## 5. Product readiness
 
-| Item                                          |     | Notes                                                                       |
-| --------------------------------------------- | --- | --------------------------------------------------------------------------- |
-| Onboarding, sign-up, log-in, setup wizard     | ✅  |                                                                             |
-| Password reset                                | ✅  | Via an access link from HR. There is no self-serve email yet; see Security. |
-| Account and company deletion                  | ✅  |                                                                             |
-| Roles and permissions                         | ✅  | Admin, HR, manager, employee, recruiter.                                    |
-| Empty, loading, error and offline states      | ✅  | Includes the offline banner, app error page and 404.                        |
-| Success and error messages                    | ✅  | Toasts and inline alerts.                                                   |
-| Notifications                                 | ✅  | In-app.                                                                     |
-| Analytics                                     | ➖  | None by design, for privacy.                                                |
-| Crash reporting                               | ✅  | Workers observability logs.                                                 |
-| Responsive, no horizontal scroll, mobile menu | ✅  |                                                                             |
-| Clickable logo                                | ✅  |                                                                             |
-| Copyright year                                | ✅  | Computed.                                                                   |
-| Beta testers                                  | ⏳  | Prajwal.                                                                    |
+| Item                                          |     | Notes                                                                                           |
+| --------------------------------------------- | --- | ----------------------------------------------------------------------------------------------- |
+| Onboarding, sign-up, log-in, setup wizard     | ✅  |                                                                                                 |
+| Password reset                                | ✅  | Via an access link from HR. There is no self-serve email yet; see Security.                     |
+| Account and company deletion                  | ✅  |                                                                                                 |
+| Roles and permissions                         | ✅  | Admin, HR, manager, employee, recruiter.                                                        |
+| Empty, loading, error and offline states      | ✅  | Includes the offline banner, app error page and 404.                                            |
+| Success and error messages                    | ✅  | Toasts and inline alerts.                                                                       |
+| Notifications                                 | ✅  | In-app.                                                                                         |
+| Analytics                                     | ✅  | Cloudflare Web Analytics: cookieless, disclosed in privacy and cookie policies, allowed in CSP. |
+| Crash reporting                               | ✅  | Workers observability logs.                                                                     |
+| Responsive, no horizontal scroll, mobile menu | ✅  |                                                                                                 |
+| Clickable logo                                | ✅  |                                                                                                 |
+| Copyright year                                | ✅  | Computed.                                                                                       |
+| Beta testers                                  | ⏳  | Prajwal.                                                                                        |
 
 ## 6. Accessibility
 

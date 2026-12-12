@@ -4,11 +4,12 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 /** Security headers on every response. Scripts are same-origin only; inline is needed for Next's bootstrap. */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  // Cloudflare Web Analytics (cookieless) is injected by the platform.
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://cloudflareinsights.com",
   "media-src 'self' blob:",
   "frame-src 'self'",
   "frame-ancestors 'self'",
