@@ -91,6 +91,25 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
     return statements.length;
   }
 
+  /**
+   * Everything the company has stored, as plain rows per table, for a data
+   * export. Secrets (password hashes, session ids, invite tokens) and raw
+   * file bytes are left out.
+   */
+  exportAll(): Record<string, Record<string, unknown>[]> {
+    const SKIP_TABLES = new Set(["sessions", "document_chunks", "_migrations"]);
+    const SKIP_COLS = new Set(["password_hash", "invite_token", "invite_expires_at", "signature"]);
+    const out: Record<string, Record<string, unknown>[]> = {};
+    for (const t of [...TABLES_IN_DELETE_ORDER].reverse()) {
+      if (SKIP_TABLES.has(t)) continue;
+      out[t] = this.sql
+        .exec(`SELECT * FROM ${t}`)
+        .toArray()
+        .map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !SKIP_COLS.has(k))));
+    }
+    return out;
+  }
+
   /** Deletes all of this company's data. */
   destroy() {
     this.ctx.storage.transactionSync(() => {

@@ -69,13 +69,13 @@ export default async function AssistantInsights() {
           <p className="text-ink-3 border-line border-b px-5 py-2 text-xs">
             {t("Add a policy or document that covers these and Pip will use it straight away.")}
           </p>
-          <List items={top(rows.filter((r) => !r.answered))} empty={t("Nothing yet — every question had an answer.")} />
+          <List items={top(rows.filter((r) => !r.answered))} empty={t("Nothing yet. Every question had an answer.")} />
         </Panel>
         <Panel title={t("Rated not helpful")} bodyClassName="p-0">
           <List items={top(rows.filter((r) => r.rating === -1))} empty={t("No thumbs-down so far.")} />
         </Panel>
         <Panel title={t("Most asked")} bodyClassName="p-0">
-          <List items={top(rows, 10)} empty={t("No questions yet. Pip lives in the corner of every page — try it.")} />
+          <List items={top(rows, 10)} empty={t("No questions yet. Pip lives in the corner of every page; try it.")} />
         </Panel>
         <Panel title={t("Who asks")}>
           {byRole.length ? (

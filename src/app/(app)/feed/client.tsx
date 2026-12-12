@@ -61,7 +61,7 @@ export function GiveKudos({ people }: { people: { id: string; name: string }[] }
               required
               minLength={8}
               maxLength={280}
-              placeholder={t("Be specific — it means more.")}
+              placeholder={t("Be specific. It means more.")}
             />
           </Field>
           <div className="flex justify-end">

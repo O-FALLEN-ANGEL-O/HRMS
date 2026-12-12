@@ -3,7 +3,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { orgDb, schema, validOrgId } from "@/db/client";
 import { InviteForm } from "./form";
 
-export const metadata: Metadata = { title: "Set your password" };
+export const metadata: Metadata = { title: "Set your password", robots: { index: false, follow: false } };
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

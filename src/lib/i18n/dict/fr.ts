@@ -11,7 +11,7 @@ const dict: Dict = {
   "Add a person": "Ajouter une personne",
   "Add candidate": "Ajouter un candidat",
   "Add people": "Ajouter des personnes",
-  "Add your offices in any country — leave types, holidays and payroll rules come with them.":
+  "Add offices in any country. Leave types, holidays and payroll rules come with them.":
     "Ajoutez vos bureaux dans n'importe quel pays : types de congés, jours fériés et règles de paie sont inclus.",
   Adding: "Ajout en cours",
   Admin: "Administrateur",
@@ -137,9 +137,9 @@ const dict: Dict = {
   "I couldn't find that in your company's policies or your HR+ records. Try rephrasing, or press “Talk to a person” and the People team will help.":
     "Je ne l'ai trouvé ni dans les politiques de votre entreprise ni dans vos données HR+. Reformulez, ou appuyez sur « Parler à une personne » et l'équipe RH vous aidera.",
   "I forgot to clock out yesterday. What do I do?": "J'ai oublié de pointer mon départ hier. Que faire ?",
-  "I know your leave, shifts, pay, documents and your company's policies — and how everything in HR+ works.":
+  "I know your leave, shifts, pay, documents and your company's policies, and how everything in HR+ works.":
     "Je connais vos congés, plannings, paie, documents et les politiques de votre entreprise — et le fonctionnement de HR+.",
-  "I'm really sorry you're going through this, and I'm glad you said something. Please reach out to someone now — a local crisis line, emergency services, or someone you trust. If you'd like your HR team to know and help, press “Talk to a person privately” below. I haven't saved what you wrote.":
+  "I'm really sorry you're going through this, and I'm glad you said something. Please reach out to someone now: a local crisis line, emergency services, or someone you trust. If you'd like your HR team to know and help, press “Talk to a person privately” below. I haven't saved what you wrote.":
     "Je suis vraiment désolé que vous traversiez cela, et je suis content que vous en parliez. Contactez quelqu'un maintenant : une ligne d'écoute locale, les services d'urgence ou une personne de confiance. Si vous voulez que votre équipe RH soit informée et vous aide, appuyez sur « Parler à une personne en privé » ci-dessous. Je n'ai pas enregistré ce que vous avez écrit.",
   "I've passed this to your People team as ticket #{number}. They'll reply in the helpdesk.":
     "J'ai transmis ceci à votre équipe RH sous le ticket n° {number}. Elle vous répondra dans le support.",
@@ -280,7 +280,7 @@ const dict: Dict = {
   Team: "Équipe",
   Text: "Texte",
   "Thank someone in public": "Remerciez quelqu'un publiquement",
-  "Thank you for telling me. This deserves a real person, not an automated answer. Press “Talk to a person privately” to send this to your People team as a confidential, high-priority ticket — only they will see it. If you're in danger right now, contact local emergency services. I haven't saved what you wrote.":
+  "Thank you for telling me. This deserves a real person, not an automated answer. Press “Talk to a person privately” to send this to your People team as a confidential, high-priority ticket. Only they will see it. If you're in danger right now, contact local emergency services. I haven't saved what you wrote.":
     "Merci de m'en avoir parlé. Cela mérite une vraie personne, pas une réponse automatique. Appuyez sur « Parler à une personne en privé » pour l'envoyer à votre équipe RH en ticket confidentiel et prioritaire — elle seule le verra. Si vous êtes en danger maintenant, contactez les services d'urgence locaux. Je n'ai pas enregistré ce que vous avez écrit.",
   Thinking: "Réflexion",
   "Thinking…": "Réflexion…",

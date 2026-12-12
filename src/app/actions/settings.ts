@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_ORG_ID, getDb, orgStub, schema } from "@/db/client";
-import { renameOrg } from "@/db/control";
-import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
+import { renameOrg, unregisterOrg } from "@/db/control";
+import { assert, destroySession, isPeopleTeam, requireUser } from "@/lib/auth";
 import { dateStr, formObject, run, UserError } from "@/lib/action";
 import { audit } from "@/lib/queries";
 import { getOrg } from "@/lib/org";
@@ -44,6 +44,20 @@ export async function resetDemo() {
   revalidatePath("/", "layout");
   // Sessions were wiped with everything else.
   redirect("/?reset=1#try");
+}
+
+/** Permanently deletes the company and everything in it. The admin types the company name to confirm. */
+export async function deleteCompany(_: unknown, fd: FormData) {
+  const user = await requireUser();
+  assert(user.role === "admin", "Only admins can delete the company.");
+  const org = await getOrg();
+  if (org.isDemo) return { ok: false as const, error: "The demo company can't be deleted. Reset it instead." };
+  if (String(fd.get("confirm") ?? "").trim() !== org.name) return { ok: false as const, error: "Type the company name exactly to confirm." };
+  const stub = await orgStub(user.orgId);
+  await stub.destroy();
+  await unregisterOrg(user.orgId);
+  await destroySession().catch(() => {});
+  redirect("/?deleted=1");
 }
 
 /* ---------------- Company ---------------- */

@@ -11,7 +11,7 @@ const dict: Dict = {
   "Add a person": "व्यक्ति जोड़ें",
   "Add candidate": "उम्मीदवार जोड़ें",
   "Add people": "लोग जोड़ें",
-  "Add your offices in any country — leave types, holidays and payroll rules come with them.":
+  "Add offices in any country. Leave types, holidays and payroll rules come with them.":
     "किसी भी देश में अपने दफ़्तर जोड़ें — छुट्टी के प्रकार, अवकाश और पेरोल नियम साथ आते हैं।",
   Adding: "जोड़ा जा रहा है",
   Admin: "एडमिन",
@@ -137,9 +137,9 @@ const dict: Dict = {
   "I couldn't find that in your company's policies or your HR+ records. Try rephrasing, or press “Talk to a person” and the People team will help.":
     "यह आपकी कंपनी की नीतियों या HR+ रिकॉर्ड में नहीं मिला। दूसरे शब्दों में पूछें, या “किसी व्यक्ति से बात करें” दबाएँ, People टीम मदद करेगी।",
   "I forgot to clock out yesterday. What do I do?": "मैं कल क्लॉक आउट करना भूल गया। अब क्या करूँ?",
-  "I know your leave, shifts, pay, documents and your company's policies — and how everything in HR+ works.":
+  "I know your leave, shifts, pay, documents and your company's policies, and how everything in HR+ works.":
     "मुझे आपकी छुट्टियाँ, शिफ़्ट, वेतन, दस्तावेज़ और कंपनी की नीतियाँ पता हैं — और HR+ में सब कुछ कैसे काम करता है।",
-  "I'm really sorry you're going through this, and I'm glad you said something. Please reach out to someone now — a local crisis line, emergency services, or someone you trust. If you'd like your HR team to know and help, press “Talk to a person privately” below. I haven't saved what you wrote.":
+  "I'm really sorry you're going through this, and I'm glad you said something. Please reach out to someone now: a local crisis line, emergency services, or someone you trust. If you'd like your HR team to know and help, press “Talk to a person privately” below. I haven't saved what you wrote.":
     "मुझे बहुत दुख है कि आप इससे गुज़र रहे हैं, और अच्छा हुआ कि आपने बताया। कृपया अभी किसी से संपर्क करें — स्थानीय संकट हेल्पलाइन, आपातकालीन सेवाएँ, या कोई भरोसेमंद व्यक्ति। अगर आप चाहते हैं कि HR टीम जाने और मदद करे, तो नीचे “किसी व्यक्ति से निजी रूप से बात करें” दबाएँ। आपने जो लिखा, मैंने सेव नहीं किया।",
   "I've passed this to your People team as ticket #{number}. They'll reply in the helpdesk.":
     "मैंने इसे टिकट #{number} के रूप में आपकी People टीम को भेज दिया है। वे हेल्पडेस्क में जवाब देंगे।",
@@ -280,7 +280,7 @@ const dict: Dict = {
   Team: "टीम",
   Text: "टेक्स्ट",
   "Thank someone in public": "सबके सामने किसी को धन्यवाद दें",
-  "Thank you for telling me. This deserves a real person, not an automated answer. Press “Talk to a person privately” to send this to your People team as a confidential, high-priority ticket — only they will see it. If you're in danger right now, contact local emergency services. I haven't saved what you wrote.":
+  "Thank you for telling me. This deserves a real person, not an automated answer. Press “Talk to a person privately” to send this to your People team as a confidential, high-priority ticket. Only they will see it. If you're in danger right now, contact local emergency services. I haven't saved what you wrote.":
     "बताने के लिए धन्यवाद। इसके लिए किसी असली व्यक्ति की ज़रूरत है, स्वचालित जवाब की नहीं। “किसी व्यक्ति से निजी रूप से बात करें” दबाकर इसे गोपनीय, उच्च-प्राथमिकता टिकट के रूप में People टीम को भेजें — केवल वही देखेंगे। अगर आप अभी ख़तरे में हैं, तो स्थानीय आपातकालीन सेवाओं से संपर्क करें। आपने जो लिखा, मैंने सेव नहीं किया।",
   Thinking: "सोच रहा है",
   "Thinking…": "सोच रहा है…",

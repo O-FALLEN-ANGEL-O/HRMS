@@ -165,7 +165,7 @@ export async function moveCandidate(id: string, stage: (typeof CANDIDATE_STAGES)
       ]);
       await directoryAdd(user.orgId, email);
       if (job.hiringManagerId)
-        await notify(job.hiringManagerId, "{name} accepted — joining {date}. Onboarding checklist created.", { name: c.name, date: joinedOn }, "/lifecycle");
+        await notify(job.hiringManagerId, "{name} accepted and joins on {date}. Onboarding checklist created.", { name: c.name, date: joinedOn }, "/lifecycle");
       revalidatePath("/lifecycle");
       revalidatePath("/people");
       revalidatePath(`/recruitment/${c.jobId}`);

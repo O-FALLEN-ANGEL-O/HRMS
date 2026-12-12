@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_ORG_ID, orgDb, orgStub, schema } from "@/db/client";
-import { orgsForEmail, registerOrg, signupAllowed, slugTaken } from "@/db/control";
+import { clearSignInFailures, orgsForEmail, recordSignInFailure, registerOrg, signInLockedFor, signupAllowed, slugTaken } from "@/db/control";
 import { createSession, destroySession } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { companyStatements } from "@/lib/company";
@@ -42,19 +42,25 @@ export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
   const parsed = signInSchema.safeParse(formObject(fd));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message };
   const email = parsed.data.email.toLowerCase();
+  const ip = (await headers()).get("cf-connecting-ip") ?? "local";
+  const locked = await signInLockedFor(email, ip);
+  if (locked)
+    return { ok: false, error: `Too many attempts. Try again in ${locked} minute${locked === 1 ? "" : "s"}, or ask your HR team for a new access link.` };
   const orgs = await orgsForEmail(email);
   for (const org of orgs) {
     const db = await orgDb(org.id);
     const emp = await db.query.employees.findFirst({ where: eq(schema.employees.email, email) });
     if (!emp || emp.status === "exited") continue;
     if (await verifyPassword(parsed.data.password, emp.passwordHash)) {
+      await clearSignInFailures(email);
       await createSession(org.id, emp.id, { remember: parsed.data.remember === "on" });
       const settings = await db.query.orgSettings.findFirst();
       await rememberLanguage(emp.language ?? settings?.language);
       redirect(settings && !settings.setupDone && emp.role === "admin" ? "/setup" : "/home");
     }
   }
-  // Same message whether the email exists or not.
+  // Same message and timing whether the email exists or not.
+  await recordSignInFailure(email, ip);
   await new Promise((r) => setTimeout(r, 300));
   return { ok: false, error: "That email and password don't match. Check them, or ask your HR team for a new invite link." };
 }
@@ -127,6 +133,8 @@ export async function acceptInvite(_: unknown, fd: FormData): Promise<FormResult
     .update(schema.employees)
     .set({ passwordHash: await hashPassword(parsed.data.password), inviteToken: null, inviteExpiresAt: null })
     .where(eq(schema.employees.id, emp.id));
+  // A new password signs out every other session.
+  await db.delete(schema.sessions).where(eq(schema.sessions.employeeId, emp.id));
   await createSession(orgId, emp.id);
   const settings = await db.query.orgSettings.findFirst();
   await rememberLanguage(emp.language ?? settings?.language);

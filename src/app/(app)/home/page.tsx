@@ -15,11 +15,11 @@ import {
   Plane,
   Receipt,
   Smile,
-  Sparkles,
   Ticket,
   UserPlus,
   Users,
   Wallet,
+  Bot,
 } from "lucide-react";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
@@ -296,7 +296,7 @@ function quickActions(user: CurrentUser, t: T, onShifts: boolean) {
     leave: { href: "/time-off?new=1", icon: <CalendarPlus />, label: t("Apply for time off"), hint: t("Half days and holidays counted for you") },
     expense: { href: "/expenses?new=1", icon: <Receipt />, label: t("File an expense"), hint: t("Paid with the next payroll") },
     ticket: { href: "/helpdesk?new=1", icon: <Ticket />, label: t("Raise a ticket"), hint: t("Sorted to the right team") },
-    assistant: { href: "/assistant", icon: <Sparkles />, label: t("Ask HR assistant"), hint: t("Answers from company policy") },
+    assistant: { href: "/assistant", icon: <Bot />, label: t("Ask HR assistant"), hint: t("Answers from company policy") },
     payroll: { href: "/payroll", icon: <Wallet />, label: t("Run payroll"), hint: t("Every country, local rules") },
     person: { href: "/people?add=1", icon: <UserPlus />, label: t("Add a person"), hint: t("Onboarding checklist included") },
     kudos: { href: "/feed?kudos=1", icon: <Heart />, label: t("Give kudos"), hint: t("Thank someone in public") },

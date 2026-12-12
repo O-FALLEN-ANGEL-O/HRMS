@@ -241,7 +241,7 @@ export function RosterPlanner({
           <div className="border-line flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
             <p className="text-ink-3 text-xs">
               {drafts
-                ? t("{n} draft change(s) — dashed cells aren't visible to people until you publish.", { n: drafts })
+                ? t("{n} draft change(s). Dashed cells aren't visible to people until you publish.", { n: drafts })
                 : t("Everything this week is published.")}
             </p>
             <div className="flex gap-2">

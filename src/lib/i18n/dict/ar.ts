@@ -11,7 +11,7 @@ const dict: Dict = {
   "Add a person": "إضافة شخص",
   "Add candidate": "إضافة مرشح",
   "Add people": "إضافة أشخاص",
-  "Add your offices in any country — leave types, holidays and payroll rules come with them.":
+  "Add offices in any country. Leave types, holidays and payroll rules come with them.":
     "أضف مكاتبك في أي بلد — أنواع الإجازات والعطلات وقواعد الرواتب تأتي معها.",
   Adding: "جارٍ الإضافة",
   Admin: "مسؤول",
@@ -137,9 +137,9 @@ const dict: Dict = {
   "I couldn't find that in your company's policies or your HR+ records. Try rephrasing, or press “Talk to a person” and the People team will help.":
     "لم أجد ذلك في سياسات شركتك أو سجلاتك في HR+. جرّب صياغة أخرى، أو اضغط «التحدث إلى شخص» وسيساعدك فريق الموظفين.",
   "I forgot to clock out yesterday. What do I do?": "نسيت تسجيل الخروج أمس. ماذا أفعل؟",
-  "I know your leave, shifts, pay, documents and your company's policies — and how everything in HR+ works.":
+  "I know your leave, shifts, pay, documents and your company's policies, and how everything in HR+ works.":
     "أعرف إجازاتك ومناوباتك وراتبك ومستنداتك وسياسات شركتك — وكيف يعمل كل شيء في HR+.",
-  "I'm really sorry you're going through this, and I'm glad you said something. Please reach out to someone now — a local crisis line, emergency services, or someone you trust. If you'd like your HR team to know and help, press “Talk to a person privately” below. I haven't saved what you wrote.":
+  "I'm really sorry you're going through this, and I'm glad you said something. Please reach out to someone now: a local crisis line, emergency services, or someone you trust. If you'd like your HR team to know and help, press “Talk to a person privately” below. I haven't saved what you wrote.":
     "يؤسفني جدًا ما تمر به، ويسعدني أنك تحدثت. يرجى التواصل مع أحد الآن — خط أزمات محلي أو خدمات الطوارئ أو شخص تثق به. إن أردت أن يعرف فريق الموارد البشرية ويساعد، اضغط «التحدث إلى شخص بشكل خاص» أدناه. لم أحفظ ما كتبته.",
   "I've passed this to your People team as ticket #{number}. They'll reply in the helpdesk.":
     "أرسلت هذا إلى فريق الموظفين كتذكرة رقم {number}. سيردّون في مكتب المساعدة.",
@@ -280,7 +280,7 @@ const dict: Dict = {
   Team: "الفريق",
   Text: "النص",
   "Thank someone in public": "اشكر أحدًا أمام الجميع",
-  "Thank you for telling me. This deserves a real person, not an automated answer. Press “Talk to a person privately” to send this to your People team as a confidential, high-priority ticket — only they will see it. If you're in danger right now, contact local emergency services. I haven't saved what you wrote.":
+  "Thank you for telling me. This deserves a real person, not an automated answer. Press “Talk to a person privately” to send this to your People team as a confidential, high-priority ticket. Only they will see it. If you're in danger right now, contact local emergency services. I haven't saved what you wrote.":
     "شكرًا لإخباري. هذا يستحق شخصًا حقيقيًا، لا إجابة آلية. اضغط «التحدث إلى شخص بشكل خاص» لإرسال هذا إلى فريق الموظفين كتذكرة سرية عالية الأولوية — لن يراها غيرهم. إن كنت في خطر الآن، فاتصل بخدمات الطوارئ المحلية. لم أحفظ ما كتبته.",
   Thinking: "يفكّر",
   "Thinking…": "يفكّر…",

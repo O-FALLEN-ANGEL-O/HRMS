@@ -83,13 +83,27 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const [user, everyone, sp] = await Promise.all([getCurrentUser().catch(() => null), loadDemo(), searchParams]);
   const byCode = new Map(everyone.map((e) => [e.code, e]));
   const personas = PERSONAS.map((p) => ({ ...p, hue: byCode.get(p.code)?.hue ?? 210, place: byCode.get(p.code)?.place ?? "" }));
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "HR+",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    url: "https://hr.praxel.space",
+    description: "HR software for companies in any country: people, shifts, time off, local payroll, documents with e-signatures, hiring and reviews.",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free while in preview" },
+    author: { "@type": "Person", name: "Prajwal DL", url: "https://praxel.space/" },
+  };
   return (
-    <Landing
-      personas={personas}
-      everyone={everyone.map((e) => ({ ...e, place: e.place ?? "" }))}
-      error={sp.error}
-      reset={sp.reset === "1"}
-      continueAs={user ? { name: user.name, href: "/home" } : null}
-    />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <Landing
+        personas={personas}
+        everyone={everyone.map((e) => ({ ...e, place: e.place ?? "" }))}
+        error={sp.error}
+        reset={sp.reset === "1"}
+        continueAs={user ? { name: user.name, href: "/home" } : null}
+      />
+    </>
   );
 }

@@ -1,0 +1,209 @@
+/**
+ * Legal pages. Plain language, kept in one place so they stay consistent.
+ * Update OPERATOR and the effective date when anything changes.
+ */
+
+export const OPERATOR = {
+  product: "HR+",
+  name: "Prajwal DL",
+  place: "Mangaluru, Karnataka, India",
+  site: "https://praxel.space/",
+  contactUrl: "https://praxel.space/",
+  appUrl: "https://hr.praxel.space",
+};
+
+export const EFFECTIVE = "2026-12-12";
+
+export type LegalSection = { heading: string; body: string[] };
+export type LegalDoc = { slug: string; title: string; summary: string; sections: LegalSection[] };
+
+const contact = `Contact us through ${OPERATOR.contactUrl}.`;
+
+export const TERMS: LegalDoc = {
+  slug: "terms",
+  title: "Terms of service",
+  summary:
+    "The rules for using HR+. Short version: use it lawfully, keep your account safe, check payroll figures before paying anyone, and you own your data.",
+  sections: [
+    {
+      heading: "Who we are",
+      body: [
+        `${OPERATOR.product} is run by ${OPERATOR.name}, ${OPERATOR.place} ("we", "us"). By creating a company or signing in you agree to these terms. If you sign up on behalf of a company, you confirm you may accept them for it.`,
+      ],
+    },
+    {
+      heading: "Preview and price",
+      body: [
+        "HR+ is free while it is in preview. We don't take payment details and nothing renews automatically.",
+        "If we introduce paid plans, we'll tell company admins at least 30 days ahead, show the price, billing period, renewal and cancellation terms before anyone is charged, and you can export your data and leave at any time.",
+      ],
+    },
+    {
+      heading: "Your account",
+      body: [
+        "Keep passwords private and tell your admin straight away if you think someone else has access. Admins decide who can use their company's HR+ and what role each person has.",
+        "Don't try to access another company's data, probe or overload the service, upload malware, or use HR+ to break the law, including employment, privacy and anti-discrimination law.",
+      ],
+    },
+    {
+      heading: "Your data",
+      body: [
+        "Your company owns everything it puts into HR+. We process it only to run the service for you, as described in the privacy policy. Admins can export all of it, or delete the company, from Settings at any time.",
+      ],
+    },
+    {
+      heading: "Payroll, tax and legal figures",
+      body: [
+        "Payroll rules, tax brackets, leave entitlements and holidays are starting presets based on public information. Laws change and every company's situation differs. You are responsible for checking calculations and policies with a qualified adviser before paying people or relying on them. HR+ does not give legal, tax or financial advice.",
+      ],
+    },
+    {
+      heading: "The assistant",
+      body: [
+        "Pip, the HR+ assistant, answers from your company's own records and policies using an AI model. It can be wrong. Treat answers as guidance and check anything important with your HR team.",
+      ],
+    },
+    {
+      heading: "Availability and liability",
+      body: [
+        "We work to keep HR+ available and secure but provide it as-is during the preview, without guarantees of uptime or fitness for a particular purpose. To the extent the law allows, we aren't liable for indirect or consequential losses, and our total liability is limited to the amount you paid us in the 12 months before a claim (currently nothing).",
+      ],
+    },
+    {
+      heading: "Changes and ending",
+      body: [
+        "We may update these terms; we'll show the new date here and tell admins about material changes in advance. You can stop using HR+ and delete your company at any time. We may suspend accounts that break these terms.",
+        `These terms are governed by the laws of India, and the courts of Karnataka have jurisdiction. ${contact}`,
+      ],
+    },
+  ],
+};
+
+export const PRIVACY: LegalDoc = {
+  slug: "privacy",
+  title: "Privacy policy",
+  summary: "What we collect, why, who else touches it, how long we keep it, and how to get a copy or have it deleted.",
+  sections: [
+    {
+      heading: "Roles",
+      body: [
+        `Each company using HR+ decides what employee data to store and why, so the company is the data controller (data fiduciary under India's Digital Personal Data Protection Act 2023). ${OPERATOR.name} processes that data on the company's behalf as a processor. For the details of people who sign up or visit our public pages, we are the controller.`,
+        "If you work for a company that uses HR+, questions about your records should go to your employer first; they control them.",
+      ],
+    },
+    {
+      heading: "What we hold",
+      body: [
+        "Account details: name, work email, role, office, a password hash (never the password itself).",
+        "HR records your company adds: job, manager, salary and payslips, leave, attendance and optional clock-in location, expenses, documents and signatures, shifts, goals and reviews, helpdesk tickets.",
+        "Questions asked to the assistant, kept for 30 days to improve answers; sensitive ones (harassment, health, resignation) are counted but their words are not stored.",
+        "Security data: sign-in attempts and an IP address, kept for 24 hours to stop password guessing; an audit log of important actions inside your company.",
+        "We don't use advertising or analytics trackers and we don't sell or share data for marketing.",
+      ],
+    },
+    {
+      heading: "Why (lawful basis)",
+      body: [
+        "To provide the service under our contract with your company; for security and fraud prevention under legitimate interests; and to meet legal obligations. Your employer's own basis for processing employee data is set out in their HR privacy notice.",
+      ],
+    },
+    {
+      heading: "Who else processes it",
+      body: [
+        "Cloudflare, Inc. hosts HR+ (Workers, Durable Objects, D1) and runs the assistant's AI model (Workers AI). Data is encrypted in transit and at rest. Cloudflare may process data in data centres outside your country under its data processing addendum and standard contractual clauses.",
+        "No other company receives your data. We'll update this list and tell admins before adding a new processor.",
+      ],
+    },
+    {
+      heading: "How long we keep it",
+      body: [
+        "Company data: until an admin deletes a record or the whole company. Deleting a company removes its data immediately from the live database; encrypted platform backups expire within 30 days.",
+        'Sessions: 14 days, or until the browser closes if "Remember me" is off. Sign-in attempts: 24 hours. Assistant questions: 30 days.',
+      ],
+    },
+    {
+      heading: "Your rights",
+      body: [
+        "Anyone can download the data HR+ holds about them from the account menu (Download my data). Admins can export the whole company from Settings. To correct or delete your records, ask your company's admin; to delete a whole company, its admin can do it from Settings.",
+        "Depending on where you live (for example under GDPR, UK GDPR or the DPDP Act) you may also object to processing, ask for restriction, withdraw consent and complain to your data protection authority or the Data Protection Board of India.",
+      ],
+    },
+    {
+      heading: "Security and breaches",
+      body: [
+        "Each company's data lives in its own isolated database. See our security page for the measures we use. If a breach affects personal data, we'll tell affected company admins without undue delay and within 72 hours of becoming aware, and notify authorities where the law requires (including CERT-In in India).",
+      ],
+    },
+    {
+      heading: "Children",
+      body: ["HR+ is a workplace tool for adults and isn't meant for anyone under 18."],
+    },
+    {
+      heading: "Contact",
+      body: [`${contact} We'll answer privacy requests within 30 days.`],
+    },
+  ],
+};
+
+export const COOKIES: LegalDoc = {
+  slug: "cookies",
+  title: "Cookie policy",
+  summary: "HR+ only uses what it needs to work. No tracking, no advertising cookies, so there's nothing to opt out of.",
+  sections: [
+    {
+      heading: "Cookies we set",
+      body: [
+        'hrp_session: keeps you signed in. Essential, HTTP-only, secure, 14 days (or until you close the browser if "Remember me" is off).',
+        "hrp_lang: remembers your language. Functional, 1 year.",
+      ],
+    },
+    {
+      heading: "Stored in your browser",
+      body: [
+        "Your colour scheme and light or dark mode (hrp-scheme, hrp-theme), whether you've hidden Pip, and your current chat with Pip (cleared when the tab closes). This never leaves your device.",
+      ],
+    },
+    {
+      heading: "What we don't use",
+      body: [
+        "No analytics, advertising, social media or other third-party cookies. Because we only use strictly necessary and preference storage, we don't show a consent banner. If that ever changes, we'll ask for consent first.",
+      ],
+    },
+  ],
+};
+
+export const SECURITY: LegalDoc = {
+  slug: "security",
+  title: "Security",
+  summary: "How we protect your company's data, and how to report a vulnerability.",
+  sections: [
+    {
+      heading: "Isolation",
+      body: [
+        "Every company gets its own database inside a Cloudflare Durable Object. There is no shared table holding several companies' records, so one company can't query another's data. Inside a company, every request checks the person's role before reading or changing anything.",
+      ],
+    },
+    {
+      heading: "Accounts",
+      body: [
+        "Passwords are hashed with PBKDF2-SHA256. Sign-in is throttled per email and per network and locks for 15 minutes after repeated failures, with the same message whether or not an email exists. Setting a new password signs out every other session. Access links expire and work once.",
+      ],
+    },
+    {
+      heading: "In the app",
+      body: [
+        "HTTPS everywhere with HSTS, a strict content security policy, secure HTTP-only same-site cookies, CSRF protection on every form, validated input on every action, uploads limited to known file types and checked by content, and files served in a sandbox. Payroll is calculated on the server only.",
+        "The assistant only sees data the asker's role is allowed to see, treats documents as data rather than instructions, is rate limited, and never acts on your behalf.",
+        "Important actions (approvals, payroll, signatures, exports, settings) are recorded in an audit log admins can read.",
+      ],
+    },
+    {
+      heading: "Reporting a vulnerability",
+      body: [
+        `Please report security issues privately through ${OPERATOR.contactUrl} rather than publicly. Give us reasonable time to fix them before disclosure; we won't take action against good-faith research that avoids other people's data and service disruption.`,
+      ],
+    },
+  ],
+};
+
+export const LEGAL_DOCS = [TERMS, PRIVACY, COOKIES, SECURITY];

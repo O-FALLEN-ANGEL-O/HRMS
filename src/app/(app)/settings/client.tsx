@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Download, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import {
   deleteOffice,
   resetDemo,
@@ -13,6 +13,7 @@ import {
   updateCompany,
   updateFxRates,
   updatePolicy,
+  deleteCompany,
 } from "@/app/actions/settings";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Field, SubmitButton } from "@/components/ui";
@@ -462,5 +463,48 @@ export function ResetDemo() {
         <RotateCcw aria-hidden /> {t("Reset demo data")}
       </SubmitButton>
     </form>
+  );
+}
+
+/** Export everything, or delete the company for good. */
+export function CompanyData({ name, isDemo }: { name: string; isDemo: boolean }) {
+  const t = useT();
+  const [state, action] = useActionState(deleteCompany, null);
+  const [typed, setTyped] = useState("");
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-ink-2 text-sm">
+          {t(
+            "Download everything your company has stored in HR+ as a JSON file: people, leave, attendance, payroll, documents (details, not files), tickets and settings. Passwords are never included.",
+          )}
+        </p>
+        <Button asChild variant="outline" className="mt-3">
+          <a href="/api/export" download>
+            <Download aria-hidden /> {t("Export company data")}
+          </a>
+        </Button>
+      </div>
+      {isDemo ? null : (
+        <form action={action} className="border-rose/30 rounded-[10px] border p-4">
+          <p className="text-rose text-sm font-semibold">{t("Delete company")}</p>
+          <p className="text-ink-2 mt-1 text-sm">
+            {t("Deletes every person, record and document in {name}, and signs everyone out. This can't be undone; export first if you need a copy.", { name })}
+          </p>
+          <label className="label mt-3" htmlFor="confirm-delete">
+            {t("Type {name} to confirm", { name })}
+          </label>
+          <input id="confirm-delete" name="confirm" className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+          {state && !state.ok ? (
+            <p role="alert" className="text-rose mt-2 text-sm">
+              {t(state.error)}
+            </p>
+          ) : null}
+          <SubmitButton variant="danger" className="mt-3" disabled={typed.trim() !== name} pendingLabel={t("Deleting")}>
+            <Trash2 aria-hidden /> {t("Delete company permanently")}
+          </SubmitButton>
+        </form>
+      )}
+    </div>
   );
 }

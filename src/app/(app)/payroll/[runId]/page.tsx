@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { AlertCircle, AlertTriangle, Info, Sparkles } from "lucide-react";
+import { AlertCircle, AlertTriangle, Info, ClipboardCheck } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import type { PayLine } from "@/db/schema";
 import { requireRole, canRunPayroll } from "@/lib/auth";
@@ -80,7 +80,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
       {review ? (
         <section className="panel p-5" aria-labelledby="audit">
           <div className="flex items-center gap-2">
-            <Sparkles className="text-marigold size-4" aria-hidden />
+            <ClipboardCheck className="text-marigold size-4" aria-hidden />
             <h2 id="audit" className="font-display font-semibold">
               {t("Payroll check")}
             </h2>

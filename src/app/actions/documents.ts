@@ -17,6 +17,33 @@ import { newId } from "@/lib/utils";
 const { documents, documentChunks, documentTemplates, signatureRequests, acknowledgements, employees, departments, salaryStructures } = schema;
 
 const MAX_BYTES = 8 * 1024 * 1024;
+
+/** File types people may upload, by extension. The stored type comes from this list, never from the browser. */
+const ALLOWED: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  txt: "text/plain",
+  csv: "text/csv",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  odt: "application/vnd.oasis.opendocument.text",
+};
+
+/** Checks the first bytes match the claimed type for the formats that have a signature. */
+function signatureOk(ext: string, b: Uint8Array) {
+  const starts = (...sig: number[]) => sig.every((x, i) => b[i] === x);
+  if (ext === "pdf") return starts(0x25, 0x50, 0x44, 0x46);
+  if (ext === "png") return starts(0x89, 0x50, 0x4e, 0x47);
+  if (ext === "jpg" || ext === "jpeg") return starts(0xff, 0xd8, 0xff);
+  if (ext === "webp") return starts(0x52, 0x49, 0x46, 0x46);
+  if (ext === "docx" || ext === "xlsx" || ext === "odt") return starts(0x50, 0x4b);
+  return true;
+}
 const CHUNK = 768 * 1024; // raw bytes per chunk; ~1 MB as base64, under the 2 MB row limit
 
 function refresh(id?: string) {
@@ -52,7 +79,11 @@ export async function uploadDocument(_: unknown, fd: FormData) {
     const personal = v.employeeId || !isPeopleTeam(user);
     const owner = personal ? v.employeeId || user.id : null;
     assert(isPeopleTeam(user) || owner === user.id, t("You can only upload your own documents."));
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const mime = ALLOWED[ext];
+    if (!mime) throw new UserError(t("Upload a PDF, image (PNG, JPG, WebP), Word, Excel, CSV or text file."));
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!signatureOk(ext, bytes)) throw new UserError(t("That file doesn't look like a real {type} file.", { type: ext.toUpperCase() }));
     const sha = await sha256Hex(bytes);
     const id = newId("doc");
     const db = await getDb();
@@ -66,7 +97,7 @@ export async function uploadDocument(_: unknown, fd: FormData) {
         employeeId: owner,
         uploadedBy: user.id,
         fileName: file.name.slice(0, 120),
-        mime: file.type || "application/octet-stream",
+        mime,
         size: bytes.length,
         chunks: chunks.length,
         sha256: sha,
@@ -340,7 +371,7 @@ export async function acknowledge(documentId: string) {
     if (!doc || !doc.requiresAck) throw new UserError(t("This document doesn't need acknowledging."));
     await db.insert(acknowledgements).values({ documentId, employeeId: user.id, documentHash: doc.sha256 }).onConflictDoNothing();
     refresh(documentId);
-    return { message: t("Thanks — acknowledged.") };
+    return { message: t("Thanks, acknowledged.") };
   });
 }
 

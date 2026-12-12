@@ -19,7 +19,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bg-ink text-paper hover:bg-ink/90",
-        accent: "bg-marigold text-[#2a1b00] hover:brightness-105 shadow-[0_1px_0_rgb(0_0_0/0.08)]",
+        accent: "bg-marigold text-on-marigold hover:brightness-105 shadow-[0_1px_0_rgb(0_0_0/0.08)]",
         outline: "border border-line-strong bg-surface text-ink hover:bg-surface-2",
         ghost: "text-ink-2 hover:bg-surface-2 hover:text-ink",
         approve: "bg-teal text-on-teal hover:brightness-110",

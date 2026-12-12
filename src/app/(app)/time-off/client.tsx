@@ -321,7 +321,7 @@ export function TeamCalendar({
                 <span
                   className={cn(
                     "tabular grid size-6 place-items-center rounded-full",
-                    d === today ? "bg-marigold font-semibold text-[#2a1b00]" : d.slice(0, 7) === month ? "text-ink" : "text-ink-3",
+                    d === today ? "bg-marigold text-on-marigold font-semibold" : d.slice(0, 7) === month ? "text-ink" : "text-ink-3",
                   )}
                 >
                   {Number(d.slice(8))}

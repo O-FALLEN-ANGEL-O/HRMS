@@ -332,7 +332,7 @@ export function ChatPanel({
           <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
             <p className="font-display text-xl">{t("Hi {name}! What can I help with?", { name: firstName })}</p>
             <p className="text-ink-2 mt-1 text-sm">
-              {t("I know your leave, shifts, pay, documents and your company's policies — and how everything in HR+ works.")}
+              {t("I know your leave, shifts, pay, documents and your company's policies, and how everything in HR+ works.")}
             </p>
             {intro?.nudges.length ? (
               <div className="mt-4 space-y-1.5">
