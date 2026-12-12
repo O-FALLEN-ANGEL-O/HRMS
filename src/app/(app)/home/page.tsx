@@ -1,3 +1,4 @@
+import { clockPolicy } from "@/lib/attendance";
 import Link from "next/link";
 import { and, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import {
@@ -622,6 +623,7 @@ export default async function HomePage() {
           holiday={holidayToday && !shiftToday?.shiftId ? t("Holiday: {name}", { name: t(holidayToday.name) }) : null}
           onLeave={onLeaveToday ? "You're on leave today" : null}
           shift={shiftToday?.name ? { name: shiftToday.name, start: shiftToday.start!, end: shiftToday.end! } : null}
+          policy={clockPolicy(user.officeId ? (await getOrg()).officeById.get(user.officeId) : undefined)}
         />
       </Tile>
 

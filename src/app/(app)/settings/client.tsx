@@ -143,7 +143,20 @@ export function OfficeForm({
   timezones,
   currencies,
 }: {
-  office?: { id: string; name: string; city: string; country: string; timezone: string; currency: string; weekend: number[]; isHq: boolean };
+  office?: {
+    id: string;
+    name: string;
+    city: string;
+    country: string;
+    timezone: string;
+    currency: string;
+    weekend: number[];
+    isHq: boolean;
+    lat?: number | null;
+    lng?: number | null;
+    radiusM?: number | null;
+    requireSelfie?: boolean;
+  };
   countries: Country[];
   timezones: string[];
   currencies: string[];
@@ -235,6 +248,7 @@ export function OfficeForm({
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="isHq" defaultChecked={office?.isHq} className="size-4 accent-[var(--ink)]" /> {t("Headquarters")}
           </label>
+          {office ? <ClockInRules office={office} /> : null}
           <div className="flex justify-end">
             <SubmitButton pendingLabel={t("Saving")}>{office ? t("Save office") : t("Add office")}</SubmitButton>
           </div>
@@ -576,5 +590,47 @@ export function CompanyData({ name, isDemo }: { name: string; isDemo: boolean })
         </form>
       )}
     </div>
+  );
+}
+
+/** Geofence and selfie settings for one office. */
+function ClockInRules({ office }: { office: { lat?: number | null; lng?: number | null; radiusM?: number | null; requireSelfie?: boolean } }) {
+  const t = useT();
+  const [lat, setLat] = useState(office.lat?.toString() ?? "");
+  const [lng, setLng] = useState(office.lng?.toString() ?? "");
+  const here = () =>
+    navigator.geolocation?.getCurrentPosition(
+      (p) => {
+        setLat(p.coords.latitude.toFixed(6));
+        setLng(p.coords.longitude.toFixed(6));
+      },
+      () => toast.error(t("Location wasn't shared.")),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  return (
+    <details className="border-line rounded-[10px] border px-3 py-2" open={!!office.radiusM || office.requireSelfie}>
+      <summary className="cursor-pointer text-sm font-medium">{t("Clock-in rules")}</summary>
+      <p className="text-ink-3 mt-2 text-xs">
+        {t("Set the office location and a radius to only allow office clock-ins on site. Remote and field clock-ins aren't affected.")}
+      </p>
+      <div className="mt-3 grid grid-cols-3 gap-3">
+        <Field label={t("Latitude")} htmlFor="olat">
+          <input id="olat" name="lat" className="field tabular" inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} />
+        </Field>
+        <Field label={t("Longitude")} htmlFor="olng">
+          <input id="olng" name="lng" className="field tabular" inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} />
+        </Field>
+        <Field label={t("Radius (m)")} htmlFor="orad">
+          <input id="orad" name="radiusM" type="number" min={25} max={20000} className="field tabular" defaultValue={office.radiusM ?? ""} placeholder="200" />
+        </Field>
+      </div>
+      <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={here}>
+        {t("Use my current location")}
+      </Button>
+      <label className="mt-2 flex items-center gap-2 text-sm">
+        <input type="checkbox" name="requireSelfie" defaultChecked={office.requireSelfie} className="size-4 accent-[var(--ink)]" />{" "}
+        {t("Ask for a selfie at clock-in")}
+      </label>
+    </details>
   );
 }

@@ -217,3 +217,42 @@ export async function decideProfileChange(id: string, decision: "approved" | "re
     return { message: decision === "approved" ? t("Details updated.") : t("Change declined.") };
   });
 }
+
+/* ---------------- Push notifications ---------------- */
+
+export async function pushPublicKey() {
+  const { vapidKeys } = await import("@/lib/push");
+  return (await vapidKeys()).publicKey;
+}
+
+const subSchema = z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) });
+
+export async function savePushSubscription(sub: unknown, userAgent: string) {
+  return run(async (t) => {
+    const user = await requireUser();
+    const v = subSchema.parse(sub);
+    if (!/^https:\/\//.test(v.endpoint)) throw new UserError(t("That push address isn't valid."));
+    const db = await getDb();
+    await db.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.endpoint, v.endpoint));
+    await db.insert(schema.pushSubscriptions).values({
+      id: newId("push"),
+      employeeId: user.id,
+      endpoint: v.endpoint,
+      p256dh: v.keys.p256dh,
+      auth: v.keys.auth,
+      userAgent: userAgent.slice(0, 200),
+    });
+    const { pushTo } = await import("@/lib/push");
+    await pushTo(db, user.id, { title: "HR+", body: t("Notifications are on for this device."), url: "/account" });
+    return { message: t("Notifications are on for this device.") };
+  });
+}
+
+export async function removePushSubscription(endpoint: string) {
+  return run(async (t) => {
+    const user = await requireUser();
+    const db = await getDb();
+    await db.delete(schema.pushSubscriptions).where(and(eq(schema.pushSubscriptions.endpoint, endpoint), eq(schema.pushSubscriptions.employeeId, user.id)));
+    return { message: t("Notifications are off for this device.") };
+  });
+}

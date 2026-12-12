@@ -136,6 +136,10 @@ const officeSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   weekend: z.array(z.coerce.number().int().min(0).max(6)).max(3),
   isHq: z.enum(["on"]).optional(),
+  lat: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().min(-90).max(90).nullable()).optional(),
+  lng: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().min(-180).max(180).nullable()).optional(),
+  radiusM: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().int().min(25).max(20_000).nullable()).optional(),
+  requireSelfie: z.enum(["on"]).optional(),
 });
 
 export async function saveOffice(_: unknown, fd: FormData) {
@@ -164,6 +168,10 @@ export async function saveOffice(_: unknown, fd: FormData) {
             currency: v.currency,
             weekend: v.weekend.join(","),
             isHq: !!v.isHq || existing.isHq,
+            lat: v.lat ?? null,
+            lng: v.lng ?? null,
+            radiusM: v.lat != null && v.lng != null ? (v.radiusM ?? null) : null,
+            requireSelfie: !!v.requireSelfie,
           })
           .where(eq(offices.id, v.id)),
         db.update(employees).set({ location: v.city }).where(eq(employees.officeId, v.id)),

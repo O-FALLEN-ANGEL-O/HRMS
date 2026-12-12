@@ -5,7 +5,7 @@ import { and, eq, inArray, lte, gte, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
-import { approvalRules, canDecide, needsSecondStep } from "@/lib/approvals";
+import { approvalRules, approverAt, approverLabel, canDecide, nextStep, type ApproverKind } from "@/lib/approvals";
 import { toBase } from "@/lib/format";
 import { dateStr, formObject, run, timeStr, UserError } from "@/lib/action";
 import { audit, leaveBalances, notify, officeCalendar } from "@/lib/queries";
@@ -23,11 +23,36 @@ const first = (name: string) => name.split(" ")[0]!;
 
 /* ---------------- Attendance ---------------- */
 
-export async function clockIn(input: { mode: "office" | "remote" | "field"; lat?: number; lng?: number }) {
+/** Metres between two points (haversine). */
+function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+}
+
+export async function clockIn(input: { mode: "office" | "remote" | "field"; lat?: number; lng?: number; selfie?: string }) {
   return run(async (t) => {
     const user = await requireUser();
     const mode = z.enum(["office", "remote", "field"]).parse(input.mode);
     const db = await getDb();
+    const office = user.officeId ? await db.query.offices.findFirst({ where: eq(schema.offices.id, user.officeId) }) : undefined;
+    // Geofence: office clock-ins must be within the office's radius (plus 50 m for GPS error).
+    if (mode === "office" && office?.lat != null && office.lng != null && office.radiusM) {
+      if (typeof input.lat !== "number" || typeof input.lng !== "number")
+        throw new UserError(t("Allow location to clock in at the office, or pick Remote or Field."));
+      const d = distanceM({ lat: input.lat, lng: input.lng }, { lat: office.lat, lng: office.lng });
+      if (d > office.radiusM + 50)
+        throw new UserError(
+          t("You're about {n} m from {office}. Clock in when you're there, or pick Remote or Field.", { n: Math.round(d), office: office.name }),
+        );
+    }
+    let selfie: string | null = null;
+    if (office?.requireSelfie) {
+      if (!input.selfie) throw new UserError(t("Your office asks for a photo at clock-in."));
+      if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(input.selfie) || input.selfie.length > 80_000)
+        throw new UserError(t("That photo didn't work. Try again."));
+      selfie = input.selfie;
+    }
     const today = await todayFor(user);
     const existing = await db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, user.id), eq(attendance.date, today)) });
     if (existing?.checkIn && !existing.checkOut) throw new UserError(t("You're already clocked in."));
@@ -45,6 +70,7 @@ export async function clockIn(input: { mode: "office" | "remote" | "field"; lat?
       mode,
       lat: typeof input.lat === "number" ? Math.round(input.lat * 1000) / 1000 : null,
       lng: typeof input.lng === "number" ? Math.round(input.lng * 1000) / 1000 : null,
+      selfie,
     });
     refresh("/attendance", "/shifts");
     return {
@@ -288,6 +314,33 @@ async function peopleTeamNotify(title: string, vars: Record<string, string | num
   for (const p of team) if (p.id !== except) await notify(p.id, title, vars, "/approvals");
 }
 
+/** Tells whoever decides the next step that a request is waiting for them. */
+async function notifyStep(
+  emp: { id: string; managerId: string | null },
+  who: ApproverKind,
+  title: string,
+  vars: Record<string, string | number>,
+  link: string,
+) {
+  const db = await getDb();
+  if (who === "skip" && emp.managerId) {
+    const m = await db.query.employees.findFirst({ where: eq(employees.id, emp.managerId), columns: { managerId: true } });
+    if (m?.managerId) {
+      await notify(m.managerId, title, vars, link);
+      return;
+    }
+  }
+  const team = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(and(inArray(employees.role, who === "admin" ? ["admin"] : ["hr", "admin"]), ne(employees.status, "exited")));
+  for (const p of team) if (p.id !== emp.id) await notify(p.id, title, vars, link);
+}
+
+function stepError(t: (s: string, v?: Record<string, string>) => string, who: "manager" | ApproverKind, fallback: string) {
+  return who === "manager" ? fallback : t("This step needs approval from {who}.", { who: t(approverLabel(who)) });
+}
+
 const decisionSchema = z.object({ id: z.string(), decision: z.enum(["approved", "rejected"]), note: z.string().max(300).optional() });
 
 async function loadSubject(employeeId: string) {
@@ -313,19 +366,22 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
       const r = await db.query.leaveRequests.findFirst({ where: eq(leaveRequests.id, v.id) });
       if (!r || r.status !== "pending") throw new UserError(t("This request was already handled."));
       const emp = await loadSubject(r.employeeId);
-      assert(await canDecide(user, emp, r.step, r.firstApproverId), r.step >= 2 ? t("This needs final approval from the People team.") : notAllowed);
-      if (v.decision === "approved" && r.step === 1 && !isPeopleTeam(user) && needsSecondStep("leave", await approvalRules(), r.days)) {
-        await db.update(leaveRequests).set({ step: 2, firstApproverId: user.id }).where(eq(leaveRequests.id, v.id));
-        await peopleTeamNotify("{name}'s {n} day(s) of leave need final approval", { name: first(emp.name), n: r.days });
+      const rules = await approvalRules();
+      assert(await canDecide(user, emp, r.step, r.firstApproverId, "leave", rules), stepError(t, approverAt("leave", rules, r.step), notAllowed));
+      const next = v.decision === "approved" ? await nextStep(user, emp, "leave", r.step, r.days, rules) : null;
+      if (next) {
+        const who = approverAt("leave", rules, next);
+        await db.update(leaveRequests).set({ step: next, firstApproverId: user.id }).where(eq(leaveRequests.id, v.id));
+        await notifyStep(emp, who as ApproverKind, "{name}'s {n} day(s) of leave need your approval", { name: first(emp.name), n: r.days }, "/approvals");
         await notify(
           emp.id,
-          "{name} approved your leave from {date}; the People team gives final approval",
-          { name: first(user.name), date: fmt.date(r.startDate) },
+          "{name} approved your leave from {date}; it now goes to {who}",
+          { name: first(user.name), date: fmt.date(r.startDate), who: t(approverLabel(who)) },
           "/time-off",
         );
-        await audit(user.id, "leave.approved_step1", "leave_request", v.id);
+        await audit(user.id, `leave.approved_step${r.step}`, "leave_request", v.id);
         refresh("/time-off");
-        return { message: t("Approved. It now goes to the People team for final approval.") };
+        return { message: t("Approved. It now goes to {who}.", { who: t(approverLabel(who)) }) };
       }
       await db
         .update(leaveRequests)
@@ -415,23 +471,26 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
     const r = await db.query.expenses.findFirst({ where: eq(expenses.id, v.id) });
     if (!r || r.status !== "pending") throw new UserError(t("This claim was already handled."));
     const emp = await loadSubject(r.employeeId);
-    assert(await canDecide(user, emp, r.step, r.firstApproverId), r.step >= 2 ? t("This needs final approval from the People team.") : notAllowed);
+    const rules = await approvalRules();
+    assert(await canDecide(user, emp, r.step, r.firstApproverId, "expense", rules), stepError(t, approverAt("expense", rules, r.step), notAllowed));
     const money = fmt.moneyExact(r.amount, r.currency);
-    if (v.decision === "approved" && r.step === 1 && !isPeopleTeam(user)) {
+    if (v.decision === "approved") {
       const org = await getOrg();
       const inBase = toBase(r.amount, r.currency, org.currency, org.fx);
-      if (needsSecondStep("expense", await approvalRules(), Number.isFinite(inBase) ? inBase : Infinity)) {
-        await db.update(expenses).set({ step: 2, firstApproverId: user.id }).where(eq(expenses.id, v.id));
-        await peopleTeamNotify("{name}'s {amount} expense needs final approval", { name: first(emp.name), amount: money });
+      const next = await nextStep(user, emp, "expense", r.step, Number.isFinite(inBase) ? inBase : Infinity, rules);
+      if (next) {
+        const who = approverAt("expense", rules, next);
+        await db.update(expenses).set({ step: next, firstApproverId: user.id }).where(eq(expenses.id, v.id));
+        await notifyStep(emp, who as ApproverKind, "{name}'s {amount} expense needs your approval", { name: first(emp.name), amount: money }, "/approvals");
         await notify(
           emp.id,
-          "{name} approved your {amount} expense; the People team gives final approval",
-          { name: first(user.name), amount: money },
+          "{name} approved your {amount} expense; it now goes to {who}",
+          { name: first(user.name), amount: money, who: t(approverLabel(who)) },
           "/expenses",
         );
-        await audit(user.id, "expense.approved_step1", "expense", v.id);
+        await audit(user.id, `expense.approved_step${r.step}`, "expense", v.id);
         refresh("/expenses");
-        return { message: t("Approved. It now goes to the People team for final approval.") };
+        return { message: t("Approved. It now goes to {who}.", { who: t(approverLabel(who)) }) };
       }
     }
     await db.update(expenses).set({ status: v.decision, approverId: user.id, decidedAt }).where(eq(expenses.id, v.id));
@@ -450,4 +509,87 @@ export async function approveAll(kind: ApprovalKind, ids: string[]) {
   return ok === ids.length
     ? { ok: true as const, message: `Approved ${ok}.` }
     : { ok: false as const, error: `Approved ${ok} of ${ids.length}; the rest were already handled.` };
+}
+
+/* ---------------- Biometric / device punches ---------------- */
+
+/**
+ * Imports punches exported from a biometric or door device: one line per punch,
+ * `employee_code,timestamp` (ISO, or "YYYY-MM-DD HH:MM" in the person's office
+ * time). The first punch of a day is the clock-in and the last the clock-out.
+ */
+export async function importPunches(_: unknown, fd: FormData) {
+  return run(async (t) => {
+    const user = await requireUser();
+    assert(isPeopleTeam(user), t("Only the People team can import attendance."));
+    const file = fd.get("file");
+    const text = file instanceof File && file.size ? await file.text() : String(fd.get("text") ?? "");
+    if (!text.trim()) throw new UserError(t("Choose a file or paste the punches."));
+    if (text.length > 2_000_000) throw new UserError(t("That file is too large. Split it by month."));
+    const db = await getDb();
+    const people = await db.select({ id: employees.id, code: employees.code, officeId: employees.officeId }).from(employees);
+    const byCode = new Map(people.map((p) => [p.code.toUpperCase(), p]));
+    const org = await getOrg();
+    const tzOf = (officeId: string | null) => (officeId ? org.officeById.get(officeId)?.timezone : undefined) ?? org.timezone;
+
+    const days = new Map<string, { employeeId: string; date: string; punches: string[] }>();
+    let skipped = 0;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || /^(employee|code|emp)/i.test(line)) continue;
+      const [codeRaw, ts] = line.split(/[,;\t]/).map((x) => x?.trim().replace(/^"|"$/g, ""));
+      const p = byCode.get((codeRaw ?? "").toUpperCase());
+      if (!p || !ts) {
+        skipped++;
+        continue;
+      }
+      const tz = tzOf(p.officeId);
+      let iso: string;
+      const local = ts.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?$/);
+      if (local) iso = zonedIso(local[1]!, local[2]!, tz);
+      else if (!Number.isNaN(Date.parse(ts))) iso = new Date(ts).toISOString();
+      else {
+        skipped++;
+        continue;
+      }
+      const date = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+      const key = `${p.id}|${date}`;
+      const d = days.get(key) ?? { employeeId: p.id, date, punches: [] };
+      d.punches.push(iso);
+      days.set(key, d);
+    }
+    if (!days.size) throw new UserError(t("No punches matched an employee code. Use employee_code,timestamp per line."));
+
+    let written = 0;
+    for (const d of days.values()) {
+      d.punches.sort();
+      const first = d.punches[0]!;
+      const last = d.punches.length > 1 ? d.punches.at(-1)! : null;
+      const existing = await db.query.attendance.findFirst({ where: and(eq(attendance.employeeId, d.employeeId), eq(attendance.date, d.date)) });
+      if (existing) {
+        const checkIn = existing.checkIn && existing.checkIn < first ? existing.checkIn : first;
+        const checkOut = [existing.checkOut, last].filter(Boolean).sort().at(-1) ?? null;
+        await db.update(attendance).set({ checkIn, checkOut, source: "device" }).where(eq(attendance.id, existing.id));
+      } else {
+        await db.insert(attendance).values({
+          id: newId("att"),
+          employeeId: d.employeeId,
+          date: d.date,
+          checkIn: first,
+          checkOut: last,
+          mode: "office",
+          source: "device",
+          note: "Device",
+        });
+      }
+      written++;
+    }
+    await audit(user.id, "attendance.import", "attendance", String(written), { skipped });
+    refresh("/attendance");
+    return {
+      message: skipped
+        ? t("Imported {n} day(s) of attendance. {skipped} line(s) were skipped (unknown code or time).", { n: written, skipped })
+        : t("Imported {n} day(s) of attendance.", { n: written }),
+    };
+  });
 }

@@ -11,6 +11,7 @@ import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { country as countryInfo } from "@/lib/countries";
 import { safeJson } from "@/lib/utils";
+import { taxYearMonths, taxYearOf } from "@/lib/payroll/statement";
 import { RunActions } from "../client";
 import type { PayrollFinding } from "@/lib/ai";
 
@@ -62,6 +63,12 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           <ExportButton href={`/api/csv/register?run=${run.id}`} label={t("Payroll register")} />
           <ExportButton href={`/api/csv/bank?run=${run.id}`} label={t("Bank transfer file")} />
           {run.country === "IN" ? <ExportButton href={`/api/csv/ecr?run=${run.id}`} label={t("PF ECR file")} /> : null}
+          {run.country === "IN" && run.status === "finalized" ? (
+            <ExportButton
+              href={`/api/csv/24q?fy=${taxYearOf("IN", run.month)}&q=${Math.floor(taxYearMonths("IN", taxYearOf("IN", run.month)).indexOf(run.month) / 3) + 1}`}
+              label={t("Form 24Q quarter")}
+            />
+          ) : null}
         </div>
         <RunActions runId={run.id} month={run.month} country={run.country} status={run.status} hasErrors={errors.length > 0} />
       </div>

@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { emailConfigured } from "@/lib/email";
-import { approvalRules } from "@/lib/approvals";
+import { approvalRules, stepsFor } from "@/lib/approvals";
 import { Panel, Pill } from "@/components/ui";
 import { ApiKeys, ApprovalRulesForm, Webhooks } from "./client";
 
@@ -26,8 +26,8 @@ export default async function IntegrationsPage() {
   const admin = user.role === "admin";
   return (
     <div className="grid gap-6 xl:grid-cols-2">
-      <Panel title={t("Approval rules")}>
-        <ApprovalRulesForm rules={rules} currency={org.currency} />
+      <Panel title={t("Approval workflows")}>
+        <ApprovalRulesForm flows={{ leave: stepsFor("leave", rules), expense: stepsFor("expense", rules) }} currency={org.currency} />
       </Panel>
       <Panel title={t("Email")}>
         <p className="text-sm">

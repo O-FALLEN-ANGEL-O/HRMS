@@ -14,6 +14,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS signup_log_ip ON signup_log (ip, at)`,
   `CREATE TABLE IF NOT EXISTS login_failures (key TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures (key, at)`,
+  `CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 ];
 
 let ready: Promise<D1Database> | null = null;
@@ -128,4 +129,15 @@ export async function clearSignInFailures(email: string) {
 export async function unregisterOrg(id: string) {
   const db = await control();
   await db.batch([db.prepare("DELETE FROM directory WHERE org_id = ?").bind(id), db.prepare("DELETE FROM orgs WHERE id = ?").bind(id)]);
+}
+
+/** App-wide generated secrets (e.g. the Web Push VAPID key pair), created on first use. */
+export async function appSecret(key: string, create: () => Promise<string>): Promise<string> {
+  const db = await control();
+  const row = await db.prepare("SELECT value FROM app_secrets WHERE key = ?").bind(key).first<{ value: string }>();
+  if (row) return row.value;
+  const value = await create();
+  await db.prepare("INSERT OR IGNORE INTO app_secrets (key, value) VALUES (?, ?)").bind(key, value).run();
+  // Another request may have won the race; use whatever was stored.
+  return (await db.prepare("SELECT value FROM app_secrets WHERE key = ?").bind(key).first<{ value: string }>())!.value;
 }

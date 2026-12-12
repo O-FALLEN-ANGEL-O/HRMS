@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Copy, KeyRound, Plug, Send, Trash2 } from "lucide-react";
+import { ArrowUp, Copy, KeyRound, Plug, Plus, Send, Trash2 } from "lucide-react";
 import { addWebhook, createApiKey, deleteWebhook, revokeApiKey, saveApprovalRules, testWebhook } from "@/app/actions/integrations";
 import { Button, Field, SubmitButton } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
@@ -16,24 +16,109 @@ function useResult(state: R) {
   }, [state]);
 }
 
-export function ApprovalRulesForm({ rules, currency }: { rules: { leaveDaysOver?: number | null; expenseOver?: number | null }; currency: string }) {
+type Step = { who: "skip" | "people" | "admin"; over?: number | null };
+type Flow = "leave" | "expense";
+
+export function ApprovalRulesForm({ flows, currency }: { flows: Record<Flow, Step[]>; currency: string }) {
   const t = useT();
   const [state, action] = useActionState(saveApprovalRules, null);
+  const [f, setF] = useState(flows);
   useResult(state);
+  const set = (k: Flow, steps: Step[]) => setF((x) => ({ ...x, [k]: steps }));
+  const whoLabel = { skip: t("Their manager's manager"), people: t("People team"), admin: t("An admin") };
   return (
-    <form action={action} className="space-y-3">
-      <p className="text-ink-2 text-sm">
-        {t("Requests go to the person's manager. Above these limits they also need the People team's approval. Leave blank for one step.")}
+    <form action={action} className="space-y-5">
+      <input type="hidden" name="flows" value={JSON.stringify(f)} />
+      <p className="text-ink-2 text-sm">{t("Every request goes to the person's manager first. Add steps that follow, each always or only above a limit.")}</p>
+      {(["leave", "expense"] as const).map((k) => (
+        <fieldset key={k} className="space-y-2">
+          <legend className="font-display mb-1 font-semibold">{k === "leave" ? t("Time off") : t("Expenses")}</legend>
+          <ol className="space-y-2 text-sm">
+            <li className="bg-surface-2 flex items-center gap-2 rounded-lg px-3 py-2">
+              <span className="text-ink-3 tabular w-5">1</span> {t("Their manager, or a stand-in")}
+            </li>
+            {f[k].map((s, i) => (
+              <li key={i} className="border-line flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
+                <span className="text-ink-3 tabular w-5">{i + 2}</span>
+                <label className="sr-only" htmlFor={`${k}-who-${i}`}>
+                  {t("Approver")}
+                </label>
+                <select
+                  id={`${k}-who-${i}`}
+                  className="field h-8 w-auto py-0"
+                  value={s.who}
+                  onChange={(e) =>
+                    set(
+                      k,
+                      f[k].map((x, j) => (j === i ? { ...x, who: e.target.value as Step["who"] } : x)),
+                    )
+                  }
+                >
+                  {(["skip", "people", "admin"] as const).map((w) => (
+                    <option key={w} value={w}>
+                      {whoLabel[w]}
+                    </option>
+                  ))}
+                </select>
+                <label className="text-ink-2 flex items-center gap-1.5" htmlFor={`${k}-over-${i}`}>
+                  {k === "leave" ? t("when over (days)") : t("when over ({currency})", { currency })}
+                </label>
+                <input
+                  id={`${k}-over-${i}`}
+                  type="number"
+                  min={0}
+                  step={k === "leave" ? 0.5 : 1}
+                  placeholder={t("always")}
+                  className="field tabular h-8 w-24 py-0"
+                  value={s.over ?? ""}
+                  onChange={(e) =>
+                    set(
+                      k,
+                      f[k].map((x, j) => (j === i ? { ...x, over: e.target.value === "" ? null : Number(e.target.value) } : x)),
+                    )
+                  }
+                />
+                <span className="ms-auto flex gap-1">
+                  <button
+                    type="button"
+                    className="text-ink-3 hover:text-ink rounded p-1 disabled:opacity-30"
+                    aria-label={t("Move up")}
+                    disabled={i === 0}
+                    onClick={() => {
+                      const n = [...f[k]];
+                      [n[i - 1], n[i]] = [n[i]!, n[i - 1]!];
+                      set(k, n);
+                    }}
+                  >
+                    <ArrowUp className="size-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="text-ink-3 hover:text-ink rounded p-1"
+                    aria-label={t("Remove step")}
+                    onClick={() =>
+                      set(
+                        k,
+                        f[k].filter((_, j) => j !== i),
+                      )
+                    }
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+          {f[k].length < 4 ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => set(k, [...f[k], { who: "people", over: null }])}>
+              <Plus aria-hidden /> {t("Add step")}
+            </Button>
+          ) : null}
+        </fieldset>
+      ))}
+      <p className="text-ink-3 text-xs">
+        {t("Someone who could decide a later step approves it in one go. Managers can name a stand-in while they're away, from My account.")}
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t("Leave longer than (days)")} htmlFor="leaveDaysOver">
-          <input id="leaveDaysOver" name="leaveDaysOver" type="number" min={0} step="0.5" className="field tabular" defaultValue={rules.leaveDaysOver ?? ""} />
-        </Field>
-        <Field label={t("Expenses above ({currency})", { currency })} htmlFor="expenseOver">
-          <input id="expenseOver" name="expenseOver" type="number" min={0} className="field tabular" defaultValue={rules.expenseOver ?? ""} />
-        </Field>
-      </div>
-      <p className="text-ink-3 text-xs">{t("Managers can also name a stand-in while they're away, from My account.")}</p>
       <div className="flex justify-end">
         <SubmitButton size="sm" pendingLabel={t("Saving")}>
           {t("Save")}

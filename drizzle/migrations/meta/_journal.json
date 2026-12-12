@@ -15,6 +15,13 @@
       "when": 1797092506029,
       "tag": "0001_must_haves",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797109224020,
+      "tag": "0002_complete",
+      "breakpoints": true
     }
   ]
 }

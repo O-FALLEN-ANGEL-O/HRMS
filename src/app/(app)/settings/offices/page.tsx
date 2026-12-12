@@ -56,6 +56,10 @@ export default async function OfficesSettings() {
                   currency: o.currency,
                   weekend: o.weekendDays,
                   isHq: o.isHq,
+                  lat: o.lat,
+                  lng: o.lng,
+                  radiusM: o.radiusM,
+                  requireSelfie: o.requireSelfie,
                 }}
               />
               {!o.isHq && Number(n) === 0 ? <DeleteOffice id={o.id} /> : null}

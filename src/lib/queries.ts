@@ -1,11 +1,13 @@
 import "server-only";
 import { appUrl, sendEmail } from "./email";
 import { emitEvent, EVENTS } from "./webhooks";
+import { pushTo } from "./push";
 import { isLang, loadDict, makeT } from "./i18n/core";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
 import { isPeopleTeam, type CurrentUser } from "./auth";
+import { approvalRules, approverAt, delegatorsOf } from "./approvals";
 import { parseWeekend } from "./countries";
 
 const { employees, leaveRequests, regularizations, expenses, leaveTypes, departments, shiftSwaps, offices } = schema;
@@ -35,7 +37,22 @@ export async function pendingApprovals(user: CurrentUser) {
 
   const emp = alias(employees, "emp");
   const other = alias(employees, "other");
-  const [leave, regs, exps, swaps] = await Promise.all([
+  const mgr = alias(employees, "mgr");
+  const [rules, away] = await Promise.all([approvalRules(), ids ? delegatorsOf(user.id) : ([] as string[])]);
+  // Managers see step-1 items for their reports, plus later steps they're the approver for (skip-level).
+  const flowScope = (col: typeof leaveRequests.employeeId | typeof expenses.employeeId, step: typeof leaveRequests.step | typeof expenses.step) =>
+    ids
+      ? and(ne(col, user.id), or(and(inArray(col as typeof leaveRequests.employeeId, ids.length ? ids : [""]), eq(step, 1)), sql`${step} >= 2`))
+      : ne(col, user.id);
+  const mine = (kind: "leave" | "expense", r: { step: number; firstApproverId: string | null; employeeId: string }, skipId: string | null) => {
+    if (r.step < 2) return true;
+    if (r.firstApproverId === user.id) return false;
+    const who = approverAt(kind, rules, r.step);
+    if (who === "admin") return user.role === "admin";
+    if (!ids) return true;
+    return who === "skip" && !!skipId && (skipId === user.id || away.includes(skipId));
+  };
+  const [leave0, regs, exps0, swaps] = await Promise.all([
     db
       .select({
         r: leaveRequests,
@@ -46,11 +63,13 @@ export async function pendingApprovals(user: CurrentUser) {
         title: emp.title,
         managerId: emp.managerId,
         officeId: emp.officeId,
+        skipId: mgr.managerId,
       })
       .from(leaveRequests)
       .innerJoin(emp, eq(leaveRequests.employeeId, emp.id))
+      .leftJoin(mgr, eq(emp.managerId, mgr.id))
       .innerJoin(leaveTypes, eq(leaveRequests.leaveTypeId, leaveTypes.id))
-      .where(and(eq(leaveRequests.status, "pending"), scope(leaveRequests.employeeId), ids ? eq(leaveRequests.step, 1) : undefined))
+      .where(and(eq(leaveRequests.status, "pending"), flowScope(leaveRequests.employeeId, leaveRequests.step)))
       .orderBy(leaveRequests.startDate),
     db
       .select({ r: regularizations, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId })
@@ -59,10 +78,11 @@ export async function pendingApprovals(user: CurrentUser) {
       .where(and(eq(regularizations.status, "pending"), scope(regularizations.employeeId)))
       .orderBy(regularizations.date),
     db
-      .select({ r: expenses, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId })
+      .select({ r: expenses, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId, skipId: mgr.managerId })
       .from(expenses)
       .innerJoin(emp, eq(expenses.employeeId, emp.id))
-      .where(and(eq(expenses.status, "pending"), scope(expenses.employeeId), ids ? eq(expenses.step, 1) : undefined))
+      .leftJoin(mgr, eq(emp.managerId, mgr.id))
+      .where(and(eq(expenses.status, "pending"), flowScope(expenses.employeeId, expenses.step)))
       .orderBy(desc(expenses.createdAt)),
     db
       .select({ r: shiftSwaps, name: emp.name, hue: emp.hue, title: emp.title, managerId: emp.managerId, officeId: emp.officeId, withName: other.name })
@@ -72,6 +92,8 @@ export async function pendingApprovals(user: CurrentUser) {
       .where(and(eq(shiftSwaps.status, "pending"), eq(shiftSwaps.colleagueAccepted, true), scope(shiftSwaps.requesterId)))
       .orderBy(shiftSwaps.date),
   ]);
+  const leave = leave0.filter((a) => mine("leave", a.r, a.skipId));
+  const exps = exps0.filter((a) => mine("expense", a.r, a.skipId));
   return { leave, regularizations: regs, expenses: exps, swaps };
 }
 
@@ -196,14 +218,15 @@ export async function notify(employeeId: string, title: string, vars: Record<str
     vars: vars ? JSON.stringify(vars) : null,
     href: href ?? null,
   });
-  // Also email it, in the person's own language, unless they've turned email alerts off.
+  // Also push it to their phone and email it, in their own language.
   const person = await db.query.employees.findFirst({ where: eq(schema.employees.id, employeeId) });
-  if (!person || !person.emailAlerts || person.status === "exited" || !person.passwordHash) return;
+  if (!person || person.status === "exited") return;
   const settings = await db.query.orgSettings.findFirst();
-  if (settings?.isDemo) return;
   const lang = isLang(person.language) ? person.language : isLang(settings?.language) ? settings.language : "en";
   const t = makeT(await loadDict(lang));
   const line = t(title, vars ?? undefined);
+  await pushTo(db, employeeId, { title: "HR+", body: line, url: href ?? "/home", tag: href ?? undefined });
+  if (!person.emailAlerts || !person.passwordHash || settings?.isDemo) return;
   await sendEmail(db, {
     to: person.email,
     subject: line,

@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { Loader2, Play, CheckCheck, Trash2, Printer } from "lucide-react";
-import { discardDraft, finalizePayroll, runPayroll } from "@/app/actions/payroll";
+import { Loader2, Play, CheckCheck, Trash2, Printer, HandCoins } from "lucide-react";
+import { addSettlementToPayroll, discardDraft, finalizePayroll, runPayroll } from "@/app/actions/payroll";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 
@@ -97,6 +97,30 @@ export function PrintButton() {
   return (
     <Button variant="outline" onClick={() => window.print()} className="no-print">
       <Printer aria-hidden /> {t("Print or save as PDF")}
+    </Button>
+  );
+}
+
+export function SettleButton({ employeeId, done }: { employeeId: string; done: boolean }) {
+  const t = useT();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      disabled={pending || done}
+      onClick={() =>
+        start(async () => {
+          const r = await addSettlementToPayroll(employeeId);
+          if (!r.ok) toast.error(r.error);
+          else {
+            toast.success(r.message);
+            router.refresh();
+          }
+        })
+      }
+      className="no-print"
+    >
+      {pending ? <Loader2 className="animate-spin" aria-hidden /> : <HandCoins aria-hidden />} {done ? t("Added to final payroll") : t("Add to final payroll")}
     </Button>
   );
 }

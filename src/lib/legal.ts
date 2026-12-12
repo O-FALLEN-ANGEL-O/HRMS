@@ -96,6 +96,8 @@ export const PRIVACY: LegalDoc = {
       body: [
         "Account details: name, work email, role, office, a password hash (never the password itself).",
         "HR records your company adds: job, manager, salary and payslips, leave, attendance and optional clock-in location, expenses, documents and signatures, shifts, goals and reviews, helpdesk tickets.",
+        "Clock-in checks your company may switch on: your location at clock-in, compared with your office's area, and a small selfie photo. Your location is read only when you press Clock in. Selfies are visible only to you, your manager and the People team, and are not used for face recognition.",
+        "Push notifications, if you turn them on: your browser's push address and keys, so we can deliver alerts. Turning them off on My account deletes them.",
         "Questions asked to the assistant, kept for 30 days to improve answers; sensitive ones (harassment, health, resignation) are counted but their words are not stored.",
         "Security data: sign-in attempts and an IP address, kept for 24 hours to stop password guessing; an audit log of important actions inside your company.",
         "Anonymous page-load statistics from Cloudflare Web Analytics, which sets no cookies and builds no profile of you. We don't use advertising trackers and we don't sell or share data for marketing.",
@@ -111,6 +113,7 @@ export const PRIVACY: LegalDoc = {
       heading: "Who else processes it",
       body: [
         "Cloudflare, Inc. hosts HR+ (Workers, Durable Objects, D1) and runs the assistant's AI model (Workers AI). Data is encrypted in transit and at rest. Cloudflare may process data in data centres outside your country under its data processing addendum and standard contractual clauses.",
+        "Your browser's push service (for example Google, Mozilla or Apple) carries push notifications you turn on. Messages are end-to-end encrypted, so the push service can't read them.",
         "Resend, Inc. delivers HR+ emails (invites, password resets and alerts) once a company's email is switched on; it receives the recipient's address and the message.",
         "Slack, Microsoft Teams or other endpoints receive event summaries only if a company admin connects them in Settings; that company is responsible for those destinations.",
         "No other company receives your data. We'll update this list and tell admins before adding a new processor.",

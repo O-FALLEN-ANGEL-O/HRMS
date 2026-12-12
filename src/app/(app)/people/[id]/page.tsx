@@ -14,7 +14,7 @@ import type { T } from "@/lib/i18n/core";
 import { country as countryInfo } from "@/lib/countries";
 import { Avatar, Panel, Pill, Progress, StatusPill } from "@/components/ui";
 import { daysBetween, safeJson } from "@/lib/utils";
-import { AccessLink, EditProfile, LocalTime, Offboard, SalaryEditor, SendDocument } from "./client";
+import { AccessLink, AddLoan, AddPayItem, EditProfile, LocalTime, Offboard, RemovePayItem, SalaryEditor, SendDocument } from "./client";
 
 const fromEmp = alias(schema.employees, "from_emp");
 
@@ -91,6 +91,19 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
       : [],
     isPeopleTeam(user) ? db.select({ id: schema.documentTemplates.id, name: schema.documentTemplates.name }).from(schema.documentTemplates) : [],
   ]);
+  const hr = isPeopleTeam(user);
+  const [adjustments, loans, revisions] = canSeePrivate
+    ? await Promise.all([
+        db
+          .select()
+          .from(schema.payrollAdjustments)
+          .where(eq(schema.payrollAdjustments.employeeId, emp.id))
+          .orderBy(desc(schema.payrollAdjustments.month))
+          .limit(12),
+        db.select().from(schema.loans).where(eq(schema.loans.employeeId, emp.id)).orderBy(desc(schema.loans.createdAt)),
+        db.select().from(schema.salaryRevisions).where(eq(schema.salaryRevisions.employeeId, emp.id)).orderBy(desc(schema.salaryRevisions.createdAt)).limit(10),
+      ])
+    : [[], [], []];
   const balances = canSeePrivate ? await leaveBalances(emp.id, today.slice(0, 4), office?.country) : [];
   const rules = canSeePrivate ? await rulesFor(office?.country ?? org.country, office?.currency ?? org.currency) : null;
   const slip = salary && rules ? computePayslip(rules, { annualPay: salary.annualPay, daysInPeriod: 30, options: safeJson(salary.options, {}) }) : null;
@@ -302,6 +315,77 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                 <p className="text-ink-2 text-sm">{t("No salary set yet, so they're left out of payroll.")}</p>
               )}
               <p className="text-ink-3 mt-3 text-xs">{rules.name}</p>
+              {revisions.length ? (
+                <details className="mt-4 text-sm">
+                  <summary className="text-ink-2 cursor-pointer">{t("Salary history")}</summary>
+                  <ol className="mt-2 space-y-1.5">
+                    {revisions.map((r) => (
+                      <li key={r.id} className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="tabular text-ink-3 w-24 shrink-0">{fmt.date(r.effectiveFrom)}</span>
+                        <span className="tabular font-medium">{fmt.money(r.annualPay, r.currency)}</span>
+                        {r.previousPay ? (
+                          <span className={`tabular text-xs ${r.annualPay >= r.previousPay ? "text-good" : "text-bad"}`}>
+                            {r.annualPay >= r.previousPay ? "+" : ""}
+                            {Math.round(((r.annualPay - r.previousPay) / r.previousPay) * 1000) / 10}%
+                          </span>
+                        ) : null}
+                        {r.reason ? <span className="text-ink-3 text-xs">· {r.reason}</span> : null}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              ) : null}
+            </Panel>
+          ) : null}
+
+          {canSeePrivate && (hr || adjustments.length || loans.length) ? (
+            <Panel
+              title={t("Pay extras")}
+              action={
+                <div className="flex flex-wrap items-center gap-1">
+                  {hr ? <AddPayItem employeeId={emp.id} currency={office?.currency ?? org.currency} month={today.slice(0, 7)} /> : null}
+                  {hr ? <AddLoan employeeId={emp.id} currency={office?.currency ?? org.currency} month={today.slice(0, 7)} /> : null}
+                  <Link className="link text-sm" href={`/payroll/statement/${emp.id}`}>
+                    {t("Tax statement")}
+                  </Link>
+                  {hr && (emp.status === "offboarding" || emp.status === "exited") ? (
+                    <Link className="link ml-2 text-sm" href={`/payroll/settlement/${emp.id}`}>
+                      {t("Final settlement")}
+                    </Link>
+                  ) : null}
+                </div>
+              }
+            >
+              {adjustments.length || loans.length ? (
+                <ul className="divide-line divide-y text-sm">
+                  {adjustments.map((a) => (
+                    <li key={a.id} className="flex items-center gap-3 py-2">
+                      <span className="tabular text-ink-3 w-16 shrink-0">{a.month}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {a.label} <span className="text-ink-3 text-xs">· {t(a.kind)}</span>
+                      </span>
+                      <span className={`tabular ${a.kind === "deduction" ? "text-bad" : ""}`}>
+                        {a.kind === "deduction" ? "−" : ""}
+                        {fmt.money(a.amount, a.currency)}
+                      </span>
+                      {hr ? <RemovePayItem id={a.id} /> : null}
+                    </li>
+                  ))}
+                  {loans.map((l) => (
+                    <li key={l.id} className="flex items-center gap-3 py-2">
+                      <span className="tabular text-ink-3 w-16 shrink-0">{l.startMonth}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {l.kind === "advance" ? t("Salary advance") : t("Loan")} {fmt.money(l.principal, l.currency)}
+                        <span className="text-ink-3 text-xs"> · {t("{amount} a month", { amount: fmt.money(l.instalment, l.currency) })}</span>
+                      </span>
+                      <Pill t={l.status === "active" ? "info" : "neutral"}>{t(l.status)}</Pill>
+                      {hr && l.status === "active" ? <RemovePayItem id={l.id} loan /> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-ink-2 text-sm">{t("Bonuses, arrears, deductions and loans show here and on the payslip.")}</p>
+              )}
             </Panel>
           ) : null}
 

@@ -123,3 +123,22 @@ it("knows month lengths", () => {
   expect(daysInMonth("2026-02")).toBe(28);
   expect(daysInMonth("2028-02")).toBe(29);
 });
+
+describe("one-off pay", () => {
+  it("adds a taxable bonus with its marginal tax, and a post-tax loan instalment", async () => {
+    const { PAYROLL_PRESETS } = await import("./presets");
+    const rules = PAYROLL_PRESETS.GB!;
+    const base = computePayslip(rules, { annualPay: 60_000, daysInPeriod: 30 });
+    const withBonus = computePayslip(rules, {
+      annualPay: 60_000,
+      daysInPeriod: 30,
+      extraEarnings: [{ code: "bonus", label: "Bonus", amount: 5_000, taxable: true }],
+      extraDeductions: [{ code: "loan:1", label: "Loan instalment", amount: 200 }],
+    });
+    expect(withBonus.gross).toBeCloseTo(base.gross + 5_000, 2);
+    const tax = (s: typeof base) => s.deductions.find((l) => l.code === "paye")!.amount;
+    // £5,000 at 40% higher rate on top of a £60k salary.
+    expect(tax(withBonus) - tax(base)).toBeCloseTo(2_000, 0);
+    expect(withBonus.deductions.find((l) => l.code === "loan:1")!.amount).toBe(200);
+  });
+});

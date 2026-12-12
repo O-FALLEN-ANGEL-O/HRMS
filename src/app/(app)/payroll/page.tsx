@@ -221,7 +221,15 @@ export default async function PayrollPage() {
             </p>
           </Panel>
         ) : null}
-        <Panel title={t("Your payslips")} bodyClassName="p-0">
+        <Panel
+          title={t("Your payslips")}
+          bodyClassName="p-0"
+          action={
+            <Link className="link text-sm" href={`/payroll/statement/${user.id}`}>
+              {t("Year-end tax statement")}
+            </Link>
+          }
+        >
           {mySlips.length ? (
             <>
               <div className="bg-line grid grid-cols-2 gap-px">

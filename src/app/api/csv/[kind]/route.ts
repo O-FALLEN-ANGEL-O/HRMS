@@ -4,6 +4,7 @@ import { getCurrentUser, isPeopleTeam } from "@/lib/auth";
 import { approvableEmployeeIds, audit } from "@/lib/queries";
 import { fileResponse, toCsv } from "@/lib/csv";
 import { safeJson } from "@/lib/utils";
+import { taxYearMonths, taxYearOf } from "@/lib/payroll/statement";
 import type { PayLine } from "@/db/schema";
 
 const month = (v: string | null) => (v && /^\d{4}-\d{2}$/.test(v) ? v : new Date().toISOString().slice(0, 7));
@@ -113,6 +114,37 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
 
   /* ---- Payroll files ---- */
   if (!people) return new Response("Not allowed", { status: 403 });
+  if (kind === "24q") {
+    // Form 24Q Annexure I (salary TDS) worksheet for one quarter of an Indian financial year.
+    const fy = Number(q.get("fy")) || taxYearOf("IN", new Date().toISOString().slice(0, 7));
+    const qtr = Math.min(4, Math.max(1, Number(q.get("q")) || 1));
+    const months = taxYearMonths("IN", fy).slice((qtr - 1) * 3, qtr * 3);
+    const rows = await db
+      .select({ p: s.payslips, e: s.employees, month: s.payrollRuns.month })
+      .from(s.payslips)
+      .innerJoin(s.payrollRuns, eq(s.payslips.runId, s.payrollRuns.id))
+      .innerJoin(s.employees, eq(s.payslips.employeeId, s.employees.id))
+      .where(and(eq(s.payrollRuns.country, "IN"), eq(s.payrollRuns.status, "finalized"), inArray(s.payrollRuns.month, months)));
+    const out = rows.map(({ p, e, month: mm }) => {
+      const ids = safeJson<Record<string, string>>(e.statutoryIds, {});
+      const tds = (JSON.parse(p.deductions) as PayLine[]).find((l) => l.code === "tds")?.amount ?? 0;
+      return {
+        employee_code: e.code,
+        pan: ids.pan ?? "PANNOTAVBL",
+        name: e.name,
+        section: "192A",
+        month: mm,
+        date_of_payment: `${mm}-28`,
+        amount_paid: p.gross.toFixed(2),
+        tds: tds.toFixed(2),
+        surcharge: "0.00",
+        cess: (tds - tds / 1.04).toFixed(2),
+        total_tax_deposited: tds.toFixed(2),
+      };
+    });
+    await audit(user.id, "export.form_24q", "payroll", `${fy}-Q${qtr}`);
+    return fileResponse(toCsv(out), `form-24q-FY${fy}-${String(fy + 1).slice(2)}-Q${qtr}.csv`);
+  }
   const runId = q.get("run") ?? "";
   const run = await db.query.payrollRuns.findFirst({ where: eq(s.payrollRuns.id, runId) });
   if (!run) return new Response("Payroll run not found", { status: 404 });
