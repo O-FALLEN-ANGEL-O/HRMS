@@ -1,8 +1,8 @@
 /* HR+ service worker: makes the app installable and shows an offline page.
    Pages are always fetched fresh (HR data must never be stale), so nothing
    personal is cached; only static build files and the offline page are. */
-const CACHE = "hrplus-v1";
-const OFFLINE = "/offline.html";
+const CACHE = "hrplus-v2";
+const OFFLINE = "/offline"; // Cloudflare serves offline.html here
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
