@@ -56,7 +56,7 @@ export default async function StatementPage({ params, searchParams }: { params: 
         <Link href={`/people/${emp.id}`} className="text-ink-3 hover:text-ink text-sm">
           {t("Back to {name}", { name: emp.name })}
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <nav aria-label={t("Tax year")} className="flex gap-1 text-sm">
             {[current - 2, current - 1, current].map((y) => (
               <Link
@@ -72,7 +72,7 @@ export default async function StatementPage({ params, searchParams }: { params: 
           <PrintButton />
         </div>
       </div>
-      <article className="panel p-8 print:border-0 print:p-0">
+      <article className="panel p-5 sm:p-8 print:border-0 print:p-0">
         <header className="border-line flex items-start justify-between gap-4 border-b pb-5">
           <div>
             <Logo href="/home" />

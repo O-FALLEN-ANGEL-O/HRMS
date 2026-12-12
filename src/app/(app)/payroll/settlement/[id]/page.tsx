@@ -34,7 +34,7 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
           {t("No last working day is set, so this uses today. Start offboarding to set one.")}
         </p>
       ) : null}
-      <article className="panel p-8 print:border-0 print:p-0">
+      <article className="panel p-5 sm:p-8 print:border-0 print:p-0">
         <header className="border-line flex items-start justify-between gap-4 border-b pb-5">
           <div>
             <Logo href="/home" />
