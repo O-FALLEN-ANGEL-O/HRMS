@@ -197,8 +197,7 @@ export async function triageTicket(subject: string, description: string) {
     [
       {
         role: "system",
-        content:
-          "You triage internal helpdesk tickets for an Indian company. Harassment, safety, pay not received, or someone unable to work is high priority.",
+        content: "You triage internal helpdesk tickets for a company. Harassment, safety, pay not received, or someone unable to work is high priority.",
       },
       {
         role: "user",
@@ -246,6 +245,9 @@ export async function askAssistant(input: {
   history: { role: "user" | "assistant"; content: string }[];
   policies: Policy[];
   context: string;
+  company: string;
+  /** Language name to answer in, e.g. "Hindi". */
+  language: string;
 }): Promise<{ answer: string; sources: string[]; source: AiSource }> {
   const relevant = retrievePolicies(
     input.question +
@@ -260,7 +262,7 @@ export async function askAssistant(input: {
   const answer = await runText([
     {
       role: "system",
-      content: `You are the HR+ assistant for Northwind Labs, an Indian company. Answer employee questions using ONLY the policies and the employee context below. If the answer isn't there, say you don't know and suggest raising a helpdesk ticket. Keep answers under 120 words, plain sentences, rupees as ₹. Never invent numbers.\n\nEmployee context:\n${input.context}\n\nPolicies:\n${docs}`,
+      content: `You are the HR+ assistant for ${input.company}. Answer employee questions using ONLY the policies and the employee context below. Policies may differ by country; use the rules for the employee's country. If the answer isn't there, say you don't know and suggest raising a helpdesk ticket. Keep answers under 120 words, plain sentences, money in the employee's currency. Never invent numbers. Answer in ${input.language}.\n\nEmployee context:\n${input.context}\n\nPolicies:\n${docs}`,
     },
     ...input.history.slice(-6),
     { role: "user", content: input.question },
@@ -270,7 +272,7 @@ export async function askAssistant(input: {
   // Questions about the asker's own balance are answered from their context, not policy text.
   const balanceLine = input.context.match(/Leave left this year: ([^.]+)\./)?.[1];
   if (balanceLine && /\b(left|remaining|balance|how many)\b/i.test(input.question) && /leave|days|off/i.test(input.question)) {
-    const policyBit = relevant[0]?.title === "Leave policy" ? " Casual and sick leave lapse at year end; up to 10 days of earned leave carry forward." : "";
+    const policyBit = "";
     return {
       answer: `You have ${balanceLine.replace(/ of /g, " left of ")} this year.${policyBit}`,
       sources: relevant.slice(0, 1).map((p) => p.title),
@@ -370,6 +372,7 @@ export function payrollChecks(
 
 export async function summarizePayroll(
   month: string,
+  currency: string,
   totals: { headcount: number; gross: number; net: number; prevNet: number | null },
   findings: PayrollFinding[],
 ) {
@@ -381,7 +384,7 @@ export async function summarizePayroll(
     },
     {
       role: "user",
-      content: `Month ${month}. Headcount ${totals.headcount}. Gross ₹${totals.gross}. Net ₹${totals.net}. Previous net ₹${totals.prevNet ?? "n/a"}.\nFindings:\n${findings.map((f) => `- [${f.severity}] ${f.employee}: ${f.message}`).join("\n") || "none"}`,
+      content: `Month ${month}. Currency ${currency}. Headcount ${totals.headcount}. Gross ${totals.gross}. Net ${totals.net}. Previous net ${totals.prevNet ?? "n/a"}.\nFindings:\n${findings.map((f) => `- [${f.severity}] ${f.employee}: ${f.message}`).join("\n") || "none"}`,
     },
   ]);
   if (text) return { summary: text, source: "ai" as const };

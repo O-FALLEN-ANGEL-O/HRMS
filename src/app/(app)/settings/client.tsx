@@ -1,34 +1,452 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
-import { resetDemo, updatePolicy } from "@/app/actions/settings";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import {
+  deleteOffice,
+  resetDemo,
+  saveDepartment,
+  saveLeaveType,
+  saveOffice,
+  addHoliday,
+  updateCompany,
+  updateFxRates,
+  updatePolicy,
+} from "@/app/actions/settings";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Field, SubmitButton } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
+import { weekendLabel } from "@/lib/countries";
 
-export function PolicyEditor({ policy }: { policy: { id: string; title: string; body: string } }) {
+type Result = { ok: true; message?: string } | { ok: false; error: string } | null;
+
+function useToastResult(state: Result) {
+  const t = useT();
+  useEffect(() => {
+    if (!state) return;
+    state.ok ? toast.success(t(state.message ?? "Saved.")) : toast.error(t(state.error));
+  }, [state, t]);
+}
+
+export function CompanyForm({
+  org,
+  currencies,
+  timezones,
+  locales,
+  languages,
+}: {
+  org: { name: string; currency: string; timezone: string; locale: string; language: string; weekStart: number; shifts: boolean; documents: boolean };
+  currencies: string[];
+  timezones: string[];
+  locales: string[];
+  languages: { code: string; name: string }[];
+}) {
+  const t = useT();
+  const [state, action] = useActionState(updateCompany, null);
+  useToastResult(state);
+  const days = [0, 1, 6];
+  return (
+    <form action={action} className="space-y-4">
+      <Field label={t("Company name")} htmlFor="name">
+        <input id="name" name="name" className="field" defaultValue={org.name} required />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t("Reporting currency")} htmlFor="currency" hint={t("Company-wide totals are shown in this currency.")}>
+          <select id="currency" name="currency" className="field" defaultValue={org.currency}>
+            {currencies.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("Head office time zone")} htmlFor="timezone">
+          <select id="timezone" name="timezone" className="field" defaultValue={org.timezone}>
+            {timezones.map((z) => (
+              <option key={z}>{z}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("Number and date format")} htmlFor="locale">
+          <select id="locale" name="locale" className="field" defaultValue={org.locale}>
+            {locales.map((l) => (
+              <option key={l} value={l}>
+                {l} — {new Intl.NumberFormat(l).format(1234567.89)} ·{" "}
+                {new Intl.DateTimeFormat(l, { dateStyle: "medium" }).format(new Date(Date.UTC(2026, 11, 31)))}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("Default language")} htmlFor="language" hint={t("People can still pick their own.")}>
+          <select id="language" name="language" className="field" defaultValue={org.language}>
+            {languages.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("Weeks start on")} htmlFor="weekStart">
+          <select id="weekStart" name="weekStart" className="field" defaultValue={org.weekStart}>
+            {days.map((d) => (
+              <option key={d} value={d}>
+                {weekendLabel([d])}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <fieldset className="space-y-2">
+        <legend className="label">{t("Features")}</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="shifts" defaultChecked={org.shifts} className="size-4 accent-[var(--ink)]" /> {t("Shifts and rosters")}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="documents" defaultChecked={org.documents} className="size-4 accent-[var(--ink)]" /> {t("Documents and e-signatures")}
+        </label>
+      </fieldset>
+      <div className="flex justify-end">
+        <SubmitButton pendingLabel={t("Saving")}>{t("Save")}</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+export function FxForm({ base, currencies, rates }: { base: string; currencies: string[]; rates: Record<string, number> }) {
+  const t = useT();
+  const [state, action] = useActionState(updateFxRates, null);
+  useToastResult(state);
+  return (
+    <form action={action} className="space-y-3">
+      <p className="text-ink-2 text-sm">{t("Used to add up payroll costs and expenses from other countries in {base}.", { base })}</p>
+      {currencies.map((c) => (
+        <div key={c} className="flex items-center gap-3">
+          <label htmlFor={`fx_${c}`} className="tabular w-28 text-sm">
+            1 {c} =
+          </label>
+          <input id={`fx_${c}`} name={`fx_${c}`} type="number" step="any" min={0} className="field tabular" defaultValue={rates[c] ?? ""} required />
+          <span className="text-ink-3 text-sm">{base}</span>
+        </div>
+      ))}
+      <div className="flex justify-end">
+        <SubmitButton pendingLabel={t("Saving")}>{t("Save rates")}</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+type Country = { code: string; name: string; flag: string; currency: string; timezone: string; weekend: number[] };
+
+export function OfficeForm({
+  office,
+  countries,
+  timezones,
+  currencies,
+}: {
+  office?: { id: string; name: string; city: string; country: string; timezone: string; currency: string; weekend: number[]; isHq: boolean };
+  countries: Country[];
+  timezones: string[];
+  currencies: string[];
+}) {
+  const t = useT();
+  const [country, setCountry] = useState(office?.country ?? "IN");
+  const c = countries.find((x) => x.code === country);
+  const [tz, setTz] = useState(office?.timezone ?? c?.timezone ?? "UTC");
+  const [cur, setCur] = useState(office?.currency ?? c?.currency ?? "USD");
+  const [weekend, setWeekend] = useState<number[]>(office?.weekend ?? c?.weekend ?? [0, 6]);
+  const pick = (code: string) => {
+    setCountry(code);
+    const x = countries.find((y) => y.code === code);
+    if (x) {
+      setTz(x.timezone);
+      setCur(x.currency);
+      setWeekend(x.weekend);
+    }
+  };
   return (
     <FormDialog
-      side="right"
-      title="Edit policy"
-      description="The HR assistant answers from this text, so keep numbers exact."
-      action={updatePolicy}
+      title={office ? t("Edit office") : t("Add an office")}
+      description={office ? undefined : t("Pick the country first: its currency, time zone, weekend and holidays fill in for you.")}
+      action={saveOffice}
       trigger={
-        <Button variant="ghost" size="sm">
-          Edit
+        office ? (
+          <Button variant="ghost" size="sm" aria-label={t("Edit")}>
+            <Pencil aria-hidden />
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline">
+            <Plus aria-hidden /> {t("Add office")}
+          </Button>
+        )
+      }
+    >
+      {() => (
+        <>
+          {office ? <input type="hidden" name="id" value={office.id} /> : null}
+          <Field label={t("Country")} htmlFor="country">
+            <select id="country" name="country" className="field" value={country} onChange={(e) => pick(e.target.value)}>
+              {countries.map((x) => (
+                <option key={x.code} value={x.code}>
+                  {x.flag} {t(x.name)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("Office name")} htmlFor="oname">
+              <input id="oname" name="name" className="field" defaultValue={office?.name} required placeholder={t("e.g. London")} />
+            </Field>
+            <Field label={t("City")} htmlFor="city">
+              <input id="city" name="city" className="field" defaultValue={office?.city} required />
+            </Field>
+            <Field label={t("Time zone")} htmlFor="tz">
+              <select id="tz" name="timezone" className="field" value={tz} onChange={(e) => setTz(e.target.value)}>
+                {[...new Set([tz, ...timezones])].map((z) => (
+                  <option key={z}>{z}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t("Pay currency")} htmlFor="cur">
+              <select id="cur" name="currency" className="field" value={cur} onChange={(e) => setCur(e.target.value)}>
+                {[...new Set([cur, ...currencies])].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <fieldset>
+            <legend className="label">{t("Weekend")}</legend>
+            <div className="flex flex-wrap gap-2">
+              {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                <label key={d} className="border-line flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    name="weekend"
+                    value={d}
+                    checked={weekend.includes(d)}
+                    onChange={(e) => setWeekend((w) => (e.target.checked ? [...w, d] : w.filter((x) => x !== d)))}
+                    className="size-4 accent-[var(--ink)]"
+                  />
+                  {weekendLabel([d])}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="isHq" defaultChecked={office?.isHq} className="size-4 accent-[var(--ink)]" /> {t("Headquarters")}
+          </label>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Saving")}>{office ? t("Save office") : t("Add office")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+export function DeleteOffice({ id }: { id: string }) {
+  return <DeleteButton id={id} action={deleteOffice} confirm="Remove this office?" />;
+}
+
+export function DeleteButton({ id, action, confirm: question }: { id: string; action: (id: string) => Promise<Result>; confirm: string }) {
+  const t = useT();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={t("Delete")}
+      disabled={pending}
+      onClick={() =>
+        confirm(t(question)) &&
+        start(async () => {
+          const r = await action(id);
+          if (r) r.ok ? toast.success(t(r.message ?? "Done.")) : toast.error(t(r.error));
+        })
+      }
+    >
+      <Trash2 className="text-rose" aria-hidden />
+    </Button>
+  );
+}
+
+export function LeaveTypeForm({
+  countries,
+  type,
+}: {
+  countries: string[];
+  type?: { id: string; name: string; code: string; annualQuota: number; paid: boolean; country: string | null };
+}) {
+  const t = useT();
+  return (
+    <FormDialog
+      title={type ? t("Edit leave type") : t("Add a leave type")}
+      action={saveLeaveType}
+      trigger={
+        type ? (
+          <Button variant="ghost" size="sm" aria-label={t("Edit")}>
+            <Pencil aria-hidden />
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline">
+            <Plus aria-hidden /> {t("Add")}
+          </Button>
+        )
+      }
+    >
+      {() => (
+        <>
+          {type ? <input type="hidden" name="id" value={type.id} /> : null}
+          <div className="grid grid-cols-[1fr_6rem] gap-3">
+            <Field label={t("Name")} htmlFor="ltname">
+              <input id="ltname" name="name" className="field" defaultValue={type?.name} required placeholder={t("e.g. Parental leave")} />
+            </Field>
+            <Field label={t("Code")} htmlFor="ltcode">
+              <input id="ltcode" name="code" className="field uppercase" defaultValue={type?.code} required maxLength={6} />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("Days a year")} htmlFor="quota" hint={t("0 means no fixed limit.")}>
+              <input
+                id="quota"
+                name="annualQuota"
+                type="number"
+                step="0.5"
+                min={0}
+                max={365}
+                className="field tabular"
+                defaultValue={type?.annualQuota ?? 0}
+                required
+              />
+            </Field>
+            <Field label={t("Country")} htmlFor="ltcountry">
+              <select id="ltcountry" name="country" className="field" defaultValue={type?.country ?? ""}>
+                <option value="">{t("All countries")}</option>
+                {countries.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="paid" defaultChecked={type?.paid ?? true} className="size-4 accent-[var(--ink)]" /> {t("Paid leave")}
+          </label>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Saving")}>{t("Save")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+export function HolidayForm({ scopes, today }: { scopes: { value: string; label: string }[]; today: string }) {
+  const t = useT();
+  return (
+    <FormDialog
+      title={t("Add a holiday")}
+      action={addHoliday}
+      trigger={
+        <Button size="sm" variant="outline">
+          <Plus aria-hidden /> {t("Add")}
         </Button>
       }
     >
       {() => (
         <>
-          <input type="hidden" name="id" value={policy.id} />
-          <Field label="Title" htmlFor={`pt-${policy.id}`}>
-            <input id={`pt-${policy.id}`} name="title" className="field" defaultValue={policy.title} required />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("Date")} htmlFor="hdate">
+              <input id="hdate" name="date" type="date" className="field" defaultValue={today} required />
+            </Field>
+            <Field label={t("Applies to")} htmlFor="scope">
+              <select id="scope" name="scope" className="field">
+                {scopes.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label={t("Name")} htmlFor="hname">
+            <input id="hname" name="name" className="field" required />
           </Field>
-          <Field label="Policy text" htmlFor={`pb-${policy.id}`}>
-            <textarea id={`pb-${policy.id}`} name="body" className="field min-h-72" defaultValue={policy.body} required />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="optional" className="size-4 accent-[var(--ink)]" /> {t("Optional (people choose whether to take it)")}
+          </label>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Saving")}>{t("Add holiday")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+export function TeamForm({ team }: { team?: { id: string; name: string } }) {
+  const t = useT();
+  return (
+    <FormDialog
+      title={team ? t("Rename team") : t("Add a team")}
+      action={saveDepartment}
+      trigger={
+        team ? (
+          <Button variant="ghost" size="sm" aria-label={t("Edit")}>
+            <Pencil aria-hidden />
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline">
+            <Plus aria-hidden /> {t("Add team")}
+          </Button>
+        )
+      }
+    >
+      {() => (
+        <>
+          {team ? <input type="hidden" name="id" value={team.id} /> : null}
+          <Field label={t("Name")} htmlFor="tname">
+            <input id="tname" name="name" className="field" defaultValue={team?.name} required />
           </Field>
           <div className="flex justify-end">
-            <SubmitButton pendingLabel="Saving">Save policy</SubmitButton>
+            <SubmitButton pendingLabel={t("Saving")}>{t("Save")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+export function PolicyEditor({ policy }: { policy?: { id: string; title: string; body: string } }) {
+  const t = useT();
+  const key = policy?.id ?? "new";
+  return (
+    <FormDialog
+      side="right"
+      title={policy ? t("Edit policy") : t("Add a policy")}
+      description={t("The HR assistant answers from this text, so keep numbers exact.")}
+      action={updatePolicy}
+      trigger={
+        policy ? (
+          <Button variant="ghost" size="sm">
+            {t("Edit")}
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline">
+            <Plus aria-hidden /> {t("Add policy")}
+          </Button>
+        )
+      }
+    >
+      {() => (
+        <>
+          {policy ? <input type="hidden" name="id" value={policy.id} /> : null}
+          <Field label={t("Title")} htmlFor={`pt-${key}`}>
+            <input id={`pt-${key}`} name="title" className="field" defaultValue={policy?.title} required />
+          </Field>
+          <Field label={t("Policy text")} htmlFor={`pb-${key}`}>
+            <textarea id={`pb-${key}`} name="body" className="field min-h-72" defaultValue={policy?.body} required />
+          </Field>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Saving")}>{t("Save policy")}</SubmitButton>
           </div>
         </>
       )}
@@ -37,10 +455,11 @@ export function PolicyEditor({ policy }: { policy: { id: string; title: string; 
 }
 
 export function ResetDemo() {
+  const t = useT();
   return (
-    <form action={resetDemo} onSubmit={(e) => !confirm("Reset all demo data now? Everyone will be signed out.") && e.preventDefault()} className="mt-3">
-      <SubmitButton variant="danger" pendingLabel="Resetting">
-        <RotateCcw aria-hidden /> Reset demo data
+    <form action={resetDemo} onSubmit={(e) => !confirm(t("Reset all demo data now? Everyone will be signed out.")) && e.preventDefault()} className="mt-3">
+      <SubmitButton variant="danger" pendingLabel={t("Resetting")}>
+        <RotateCcw aria-hidden /> {t("Reset demo data")}
       </SubmitButton>
     </form>
   );

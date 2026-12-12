@@ -1,12 +1,14 @@
-import { getDb, schema } from "@/db/client";
 import { requireUser } from "@/lib/auth";
-import { Chat } from "./chat";
+import { personaFor } from "@/lib/assistant/intents";
+import { ChatPanel } from "@/components/assistant/chat-panel";
 
-export const metadata = { title: "HR assistant" };
+export const metadata = { title: "Pip, HR assistant" };
 
 export default async function AssistantPage() {
   const user = await requireUser();
-  const db = await getDb();
-  const policies = await db.select({ title: schema.policies.title }).from(schema.policies);
-  return <Chat firstName={user.name.split(" ")[0]!} policies={policies.map((p) => p.title)} />;
+  return (
+    <div className="panel mx-auto max-w-3xl overflow-hidden p-0">
+      <ChatPanel userId={user.id} firstName={user.name.split(" ")[0]!} persona={personaFor(user.role, user.reportCount)} variant="page" />
+    </div>
+  );
 }

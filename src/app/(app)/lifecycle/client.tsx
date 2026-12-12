@@ -1,12 +1,13 @@
 "use client";
 
+import { useFmt, useT } from "@/lib/i18n/client";
 import { useOptimistic, useTransition } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { Check } from "lucide-react";
 import { toggleTask } from "@/app/actions/people";
 import { Progress } from "@/components/ui";
-import { cn, formatDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const OWNER: Record<string, string> = { hr: "HR", admin: "IT & admin", manager: "Manager", employee: "New joiner", recruiter: "Recruiter" };
 
@@ -23,6 +24,8 @@ export function Checklist({
   isManager: boolean;
   isPeople: boolean;
 }) {
+  const t = useT();
+  const fmt = useFmt();
   const [state, flip] = useOptimistic(tasks, (s, id: string) => s.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
   const [, start] = useTransition();
   const doneNow = state.filter((t) => t.done).length;
@@ -31,7 +34,7 @@ export function Checklist({
     <div className="px-5 py-4">
       <div className="mb-3 flex items-center gap-3">
         <div className="flex-1">
-          <Progress value={state.length ? doneNow / state.length : 0} tone="teal" label="Checklist progress" />
+          <Progress value={state.length ? doneNow / state.length : 0} tone="teal" label={t("Checklist progress")} />
         </div>
         <span className="text-ink-2 tabular text-sm">
           {doneNow}/{state.length}
@@ -70,7 +73,7 @@ export function Checklist({
                 <span className="min-w-0 flex-1">
                   <span className={cn("block text-sm", t.done && "text-ink-3 decoration-ink-3/50 line-through")}>{t.title}</span>
                   <span className="text-ink-3 text-xs">
-                    {OWNER[t.owner]}, due {formatDate(t.dueOn)}
+                    {OWNER[t.owner]}, due {fmt.date(t.dueOn)}
                     {overdue ? <span className="text-rose ml-1">overdue</span> : null}
                   </span>
                 </span>

@@ -1,20 +1,23 @@
 import type { Role } from "@/db/schema";
 
-export type NavItem = { href: string; label: string; icon: string; group: string; show?: (u: NavUser) => boolean; badge?: "approvals" };
-export type NavUser = { role: Role; reportCount: number };
+export type NavItem = { href: string; label: string; icon: string; group: string; show?: (u: NavUser) => boolean; badge?: "approvals" | "documents" };
+export type NavUser = { role: Role; reportCount: number; flags: { shifts?: boolean; documents?: boolean }; setupDone: boolean };
 
 const people = (u: NavUser) => u.role === "admin" || u.role === "hr";
 
 export const NAV: NavItem[] = [
+  { href: "/setup", label: "Finish setup", icon: "rocket", group: "Workday", show: (u) => u.role === "admin" && !u.setupDone },
   { href: "/home", label: "Home", icon: "home", group: "Workday" },
   { href: "/approvals", label: "Approvals", icon: "inbox", group: "Workday", show: (u) => people(u) || u.reportCount > 0, badge: "approvals" },
   { href: "/attendance", label: "Attendance", icon: "clock", group: "Workday" },
+  { href: "/shifts", label: "Shifts", icon: "calendarClock", group: "Workday", show: (u) => !!u.flags.shifts },
   { href: "/time-off", label: "Time off", icon: "palm", group: "Workday" },
   { href: "/expenses", label: "Expenses", icon: "receipt", group: "Workday" },
 
   { href: "/people", label: "People", icon: "users", group: "Company" },
   { href: "/people/org", label: "Org chart", icon: "network", group: "Company" },
   { href: "/feed", label: "Feed", icon: "megaphone", group: "Company" },
+  { href: "/documents", label: "Documents", icon: "fileSignature", group: "Company", show: (u) => u.flags.documents !== false, badge: "documents" },
   { href: "/lifecycle", label: "Joiners & leavers", icon: "door", group: "Company", show: (u) => people(u) || u.role === "manager" },
 
   { href: "/recruitment", label: "Recruitment", icon: "briefcase", group: "Talent", show: (u) => people(u) || u.role === "recruiter" || u.role === "manager" },

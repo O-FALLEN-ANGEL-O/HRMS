@@ -1,21 +1,24 @@
 import "server-only";
 import { z } from "zod";
 import { ForbiddenError } from "./auth";
+import { getT } from "./i18n/server";
+import type { T } from "./i18n/core";
 
-export type ActionResult<T = undefined> = { ok: true; message?: string; data?: T } | { ok: false; error: string; fieldErrors?: Record<string, string> };
+export type ActionResult<D = undefined> = { ok: true; message?: string; data?: D } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export class UserError extends Error {}
 
 /** Runs a server action body and turns expected failures into a result object. */
-export async function run<T>(fn: () => Promise<{ message?: string; data?: T } | void>): Promise<ActionResult<T>> {
+export async function run<D>(fn: (t: T) => Promise<{ message?: string; data?: D } | void>): Promise<ActionResult<D>> {
+  const t = await getT();
   try {
-    const r = (await fn()) ?? {};
+    const r = (await fn(t)) ?? {};
     return { ok: true, ...r };
   } catch (err) {
     if (err instanceof z.ZodError) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of err.issues) fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
-      return { ok: false, error: Object.values(fieldErrors)[0] ?? "Check the highlighted fields.", fieldErrors };
+      return { ok: false, error: t(Object.values(fieldErrors)[0] ?? "Check the highlighted fields."), fieldErrors };
     }
     if (err instanceof UserError || err instanceof ForbiddenError) return { ok: false, error: err.message };
     // Let Next.js redirects and notFound propagate.
@@ -28,7 +31,7 @@ export async function run<T>(fn: () => Promise<{ message?: string; data?: T } | 
     )
       throw err;
     console.error("action failed", err);
-    return { ok: false, error: "Something went wrong saving that. Try again in a moment." };
+    return { ok: false, error: t("Something went wrong saving that. Try again in a moment.") };
   }
 }
 

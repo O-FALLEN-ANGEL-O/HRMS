@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/server";
 import { Suspense } from "react";
 import { desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
@@ -9,6 +10,7 @@ export const metadata = { title: "Surveys" };
 
 export default async function SurveysPage() {
   const user = await requireUser();
+  const t = await getT();
   const db = await getDb();
   const [surveys, responses, headcount] = await Promise.all([
     db.select().from(schema.surveys).orderBy(desc(schema.surveys.createdAt)),
@@ -18,8 +20,8 @@ export default async function SurveysPage() {
   return (
     <>
       <PageHeader
-        title="Surveys"
-        description="Short, anonymous check-ins. Results show only totals, never who answered what."
+        title={t("Surveys")}
+        description={t("Short, anonymous check-ins. Results show only totals, never who answered what.")}
         actions={
           isPeopleTeam(user) ? (
             <Suspense>

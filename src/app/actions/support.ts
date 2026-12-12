@@ -6,70 +6,89 @@ import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { assert, canManageAssets, isPeopleTeam, requireUser } from "@/lib/auth";
 import { formObject, run, UserError } from "@/lib/action";
-import { askAssistant, triageTicket } from "@/lib/ai";
-import { audit, leaveBalances, notify } from "@/lib/queries";
-import { formatDate, newId, todayIST } from "@/lib/utils";
+import { triageTicket } from "@/lib/ai";
+import { audit, notify } from "@/lib/queries";
+import { newId } from "@/lib/utils";
+import { currencyOf, getOrg, todayFor } from "@/lib/org";
 
-const { assets, tickets, ticketComments, employees, surveyResponses, surveys, policies } = schema;
+const { assets, tickets, ticketComments, employees, surveyResponses, surveys } = schema;
 
 /* ---------------- Assets ---------------- */
 
 const assetSchema = z.object({
   name: z.string().min(2, "Name the item.").max(80),
-  category: z.enum(["laptop", "monitor", "phone", "accessory", "furniture"]),
+  category: z.enum(["laptop", "monitor", "phone", "accessory", "furniture", "vehicle", "tool", "uniform"]),
   serial: z.string().max(60).optional(),
-  cost: z.coerce.number().int().min(0).max(50_00_000),
+  officeId: z.string().optional(),
+  cost: z.coerce.number().min(0).max(100_000_000),
 });
 
 export async function addAsset(_: unknown, fd: FormData) {
-  return run(async () => {
+  return run(async (t) => {
     const user = await requireUser();
-    assert(canManageAssets(user), "Only HR and admins manage assets.");
+    assert(canManageAssets(user), t("Only HR and admins manage assets."));
     const v = assetSchema.parse(formObject(fd));
     const db = await getDb();
+    const org = await getOrg();
+    const office = (v.officeId && org.officeById.get(v.officeId)) || user.office;
     const count = await db.$count(assets);
-    const tag = `NW-${1001 + count}`;
-    await db.insert(assets).values({ id: newId("ast"), tag, ...v, serial: v.serial || null });
+    const prefix =
+      org.name
+        .replace(/[^A-Za-z]/g, "")
+        .slice(0, 2)
+        .toUpperCase() || "AS";
+    const tag = `${prefix}-${1001 + count}`;
+    await db.insert(assets).values({
+      id: newId("ast"),
+      tag,
+      ...v,
+      officeId: office?.id ?? null,
+      currency: office && "currency" in office ? office.currency : await currencyOf(user),
+      serial: v.serial || null,
+    });
     revalidatePath("/assets");
-    return { message: `Added ${v.name} as ${tag}.` };
+    return { message: t("Added {name} as {tag}.", { name: v.name, tag }) };
   });
 }
 
 export async function assignAsset(id: string, employeeId: string | null) {
-  return run(async () => {
+  return run(async (t) => {
     const user = await requireUser();
-    assert(canManageAssets(user), "Only HR and admins manage assets.");
+    assert(canManageAssets(user), t("Only HR and admins manage assets."));
     const db = await getDb();
     const a = await db.query.assets.findFirst({ where: eq(assets.id, id) });
-    if (!a) throw new UserError("Asset not found.");
+    if (!a) throw new UserError(t("Asset not found."));
     if (employeeId) {
-      if (a.status === "retired") throw new UserError("Retired assets can't be assigned.");
+      if (a.status === "retired") throw new UserError(t("Retired assets can't be assigned."));
       const emp = await db.query.employees.findFirst({ where: eq(employees.id, employeeId) });
-      if (!emp) throw new UserError("Choose someone to assign it to.");
-      await db.update(assets).set({ status: "assigned", assignedTo: employeeId, assignedOn: todayIST() }).where(eq(assets.id, id));
-      await notify(employeeId, `${a.name} (${a.tag}) is assigned to you`, "/assets");
+      if (!emp) throw new UserError(t("Choose someone to assign it to."));
+      await db
+        .update(assets)
+        .set({ status: "assigned", assignedTo: employeeId, assignedOn: await todayFor(user) })
+        .where(eq(assets.id, id));
+      await notify(employeeId, "{name} ({tag}) is assigned to you", { name: a.name, tag: a.tag }, "/assets");
       await audit(user.id, "asset.assign", "asset", id, { to: employeeId });
       revalidatePath("/assets");
-      return { message: `${a.tag} assigned to ${emp.name.split(" ")[0]}.` };
+      return { message: t("{tag} assigned to {name}.", { tag: a.tag, name: emp.name.split(" ")[0]! }) };
     }
     await db.update(assets).set({ status: "available", assignedTo: null, assignedOn: null }).where(eq(assets.id, id));
     await audit(user.id, "asset.return", "asset", id);
     revalidatePath("/assets");
-    return { message: `${a.tag} returned to inventory.` };
+    return { message: t("{tag} returned to inventory.", { tag: a.tag }) };
   });
 }
 
 export async function setAssetStatus(id: string, status: "available" | "repair" | "retired") {
-  return run(async () => {
+  return run(async (t) => {
     const user = await requireUser();
-    assert(canManageAssets(user), "Only HR and admins manage assets.");
+    assert(canManageAssets(user), t("Only HR and admins manage assets."));
     const db = await getDb();
     await db
       .update(assets)
       .set({ status: z.enum(["available", "repair", "retired"]).parse(status), assignedTo: null, assignedOn: null })
       .where(eq(assets.id, id));
     revalidatePath("/assets");
-    return { message: status === "repair" ? "Sent for repair." : status === "retired" ? "Retired." : "Back in inventory." };
+    return { message: status === "repair" ? t("Sent for repair.") : status === "retired" ? t("Retired.") : t("Back in inventory.") };
   });
 }
 
@@ -81,7 +100,7 @@ const ticketSchema = z.object({
 });
 
 export async function createTicket(_: unknown, fd: FormData) {
-  return run(async () => {
+  return run(async (tr) => {
     const user = await requireUser();
     const v = ticketSchema.parse(formObject(fd));
     const db = await getDb();
@@ -93,10 +112,18 @@ export async function createTicket(_: unknown, fd: FormData) {
     // Route to whoever handles that category.
     const handlerRole = triage.category === "IT" || triage.category === "Facilities" ? "admin" : "hr";
     const handlers = await db.select({ id: employees.id }).from(employees).where(eq(employees.role, handlerRole));
-    for (const h of handlers) await notify(h.id, `New ${triage.priority}-priority ${triage.category} ticket #${number}: ${v.subject}`, `/helpdesk/${id}`);
+    for (const h of handlers)
+      await notify(
+        h.id,
+        "New {priority}-priority {category} ticket #{number}: {subject}",
+        { priority: triage.priority, category: triage.category, number, subject: v.subject },
+        `/helpdesk/${id}`,
+      );
     revalidatePath("/helpdesk");
     return {
-      message: `Ticket #${number} raised as ${triage.category}, ${triage.priority} priority${triage.source === "ai" ? " (sorted by AI)" : ""}.`,
+      message:
+        tr("Ticket #{number} raised as {category}, {priority} priority.", { number, category: tr(triage.category), priority: tr(triage.priority) }) +
+        (triage.source === "ai" ? ` ${tr("(sorted by AI)")}` : ""),
       data: { id },
     };
   });
@@ -116,7 +143,7 @@ export async function commentOnTicket(_: unknown, fd: FormData) {
       .set({ updatedAt: new Date().toISOString(), status: t.status === "open" && user.id !== t.requesterId ? "in_progress" : t.status })
       .where(eq(tickets.id, t.id));
     const to = user.id === t.requesterId ? t.assigneeId : t.requesterId;
-    if (to) await notify(to, `New reply on #${t.number}: ${t.subject}`, `/helpdesk/${t.id}`);
+    if (to) await notify(to, "New reply on #{number}: {subject}", { number: t.number, subject: t.subject }, `/helpdesk/${t.id}`);
     revalidatePath(`/helpdesk/${t.id}`);
     return { message: "Reply sent." };
   });
@@ -150,41 +177,11 @@ export async function updateTicket(
       .update(tickets)
       .set({ ...v, ...(v.category || v.priority ? { triagedBy: "person" as const } : {}), updatedAt: new Date().toISOString() })
       .where(eq(tickets.id, id));
-    if (v.status === "resolved" && t.requesterId !== user.id) await notify(t.requesterId, `#${t.number} was resolved`, `/helpdesk/${id}`);
-    if (v.assigneeId) await notify(v.assigneeId, `#${t.number} was assigned to you`, `/helpdesk/${id}`);
+    if (v.status === "resolved" && t.requesterId !== user.id) await notify(t.requesterId, "#{number} was resolved", { number: t.number }, `/helpdesk/${id}`);
+    if (v.assigneeId) await notify(v.assigneeId, "#{number} was assigned to you", { number: t.number }, `/helpdesk/${id}`);
     revalidatePath(`/helpdesk/${id}`);
     revalidatePath("/helpdesk");
     return { message: v.status === "resolved" ? "Marked resolved." : "Ticket updated." };
-  });
-}
-
-/* ---------------- HR assistant ---------------- */
-
-export async function ask(question: string, history: { role: "user" | "assistant"; content: string }[]) {
-  return run(async () => {
-    const user = await requireUser();
-    const q = z.string().min(2).max(500).parse(question.trim());
-    const h = z
-      .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(2000) }))
-      .max(12)
-      .parse(history);
-    const db = await getDb();
-    const [pols, balances, manager] = await Promise.all([
-      db.select().from(policies),
-      leaveBalances(user.id, todayIST().slice(0, 4)),
-      user.managerId ? db.query.employees.findFirst({ where: eq(employees.id, user.managerId) }) : null,
-    ]);
-    const context = [
-      `Name: ${user.name}. Role: ${user.title}, ${user.departmentName ?? ""}. Location: ${user.location}. Joined ${formatDate(user.joinedOn, { day: "numeric", month: "long", year: "numeric" })}. Employment: ${user.employmentType.replace("_", "-")}.`,
-      manager ? `Manager: ${manager.name}.` : "",
-      `Leave left this year: ${balances
-        .filter((b) => b.code !== "LOP")
-        .map((b) => `${b.name} ${b.remaining} of ${b.annualQuota}`)
-        .join(", ")}.`,
-      `Today is ${formatDate(todayIST(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`,
-    ].join(" ");
-    const res = await askAssistant({ question: q, history: h, policies: pols, context });
-    return { data: res };
   });
 }
 

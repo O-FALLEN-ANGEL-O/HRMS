@@ -2,12 +2,14 @@
  * Demo data for HR+. Everything is generated relative to `today`, so the demo
  * always looks current. All people and companies here are fictional.
  *
- * `buildSeedStatements(today)` returns plain SQL, used both by
- * scripts/build-seed.ts (for `wrangler d1 execute`) and by the in-app
- * "Reset demo data" action.
+ * `buildSeedStatements(orgId, today)` returns plain SQL, run inside the demo
+ * company's database (org-do.ts) on first use and by the nightly reset.
  */
-import { computePayslip, daysInMonth } from "../lib/payroll";
-import { addDays, isWeekend, quarterLabel, workingDays } from "../lib/utils";
+import { computePayslip, daysInMonth } from "../lib/payroll/engine";
+import { PAYROLL_PRESETS } from "../lib/payroll/presets";
+import { DEFAULT_POLICIES, HOLIDAY_PRESETS, LEAVE_PRESETS, SHIFT_PRESETS } from "../lib/company-presets";
+import { sha256HexSync } from "../lib/sha256";
+import { addDays, dayOfWeek, isWeekend, prevMonth, quarterLabel, startOfWeek, workingDays, zonedIso } from "../lib/utils";
 
 type Row = Record<string, string | number | boolean | null | undefined>;
 
@@ -32,6 +34,21 @@ const DEPARTMENTS = [
   { id: "dep_fin", name: "Finance & Operations", hue: 140 },
 ];
 
+const OFFICES = {
+  blr: { id: "off_blr", name: "Bengaluru HQ", city: "Bengaluru", country: "IN", timezone: "Asia/Kolkata", currency: "INR", hq: true, hue: 222 },
+  bom: { id: "off_bom", name: "Mumbai", city: "Mumbai", country: "IN", timezone: "Asia/Kolkata", currency: "INR", hq: false, hue: 32 },
+  ixe: { id: "off_ixe", name: "Mangaluru support centre", city: "Mangaluru", country: "IN", timezone: "Asia/Kolkata", currency: "INR", hq: false, hue: 170 },
+  ccu: { id: "off_ccu", name: "Kolkata", city: "Kolkata", country: "IN", timezone: "Asia/Kolkata", currency: "INR", hq: false, hue: 140 },
+  lon: { id: "off_lon", name: "London", city: "London", country: "GB", timezone: "Europe/London", currency: "GBP", hq: false, hue: 260 },
+  dxb: { id: "off_dxb", name: "Dubai", city: "Dubai", country: "AE", timezone: "Asia/Dubai", currency: "AED", hq: false, hue: 18 },
+  sin: { id: "off_sin", name: "Singapore", city: "Singapore", country: "SG", timezone: "Asia/Singapore", currency: "SGD", hq: false, hue: 350 },
+  nyc: { id: "off_nyc", name: "New York", city: "New York", country: "US", timezone: "America/New_York", currency: "USD", hq: false, hue: 200 },
+} as const;
+type OfficeKey = keyof typeof OFFICES;
+
+/** Exchange rates into rupees, used for company-wide totals. */
+const FX = { USD: 88.5, GBP: 117.2, AED: 24.1, SGD: 68.4 };
+
 type Person = {
   code: string;
   name: string;
@@ -39,10 +56,12 @@ type Person = {
   title: string;
   dept: string;
   mgr: string | null;
+  /** Annual pay in the office's currency (CTC in India). */
   ctc: number;
   joinedDaysAgo: number;
   birthday: string; // MM-DD
-  location?: string;
+  office?: OfficeKey;
+  options?: Record<string, boolean | number>;
   type?: "full_time" | "contract" | "intern";
   status?: "active" | "onboarding" | "offboarding" | "exited";
   exitedDaysAgo?: number;
@@ -192,7 +211,7 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 28_00_000,
     joinedDaysAgo: 1600,
     birthday: "06-11",
-    location: "Mumbai",
+    office: "bom",
     skills: "Enterprise sales, Negotiation",
   },
   {
@@ -205,7 +224,7 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 10_00_000,
     joinedDaysAgo: 450,
     birthday: "09-09",
-    location: "Mumbai",
+    office: "bom",
     skills: "Pipeline management, Demos",
   },
   {
@@ -218,7 +237,7 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 6_00_000,
     joinedDaysAgo: 210,
     birthday: "11-23",
-    location: "Mumbai",
+    office: "bom",
     skills: "Outbound, CRM hygiene",
   },
   {
@@ -243,7 +262,7 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 2_60_000,
     joinedDaysAgo: 160,
     birthday: "10-29",
-    location: "Mangaluru",
+    office: "ixe",
     skills: "Ticketing, Kannada, Hindi",
   },
   {
@@ -342,7 +361,7 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 9_50_000,
     joinedDaysAgo: 1020,
     birthday: "04-02",
-    location: "Mumbai",
+    office: "bom",
     status: "offboarding",
     skills: "Mid-market sales",
   },
@@ -381,7 +400,7 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 6_50_000,
     joinedDaysAgo: 260,
     birthday: "10-15",
-    location: "Kolkata",
+    office: "ccu",
     skills: "AP/AR, GST",
   },
   {
@@ -394,7 +413,7 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 5_50_000,
     joinedDaysAgo: 520,
     birthday: "08-19",
-    location: "Mumbai",
+    office: "bom",
     status: "exited",
     exitedDaysAgo: 70,
     skills: "Outbound",
@@ -409,8 +428,143 @@ export const DEMO_PEOPLE: Person[] = [
     ctc: 17_00_000,
     joinedDaysAgo: 700,
     birthday: "03-28",
-    location: "Mumbai",
+    office: "bom",
     skills: "Solutioning, APIs",
+  },
+  {
+    code: "E030",
+    name: "Oliver Bennett",
+    role: "manager",
+    title: "Sales Director, Europe",
+    dept: "dep_sal",
+    mgr: "E001",
+    ctc: 95_000,
+    joinedDaysAgo: 900,
+    birthday: "02-03",
+    office: "lon",
+    skills: "Enterprise sales, Team building",
+  },
+  {
+    code: "E031",
+    name: "Amelia Clarke",
+    role: "employee",
+    title: "Account Executive",
+    dept: "dep_sal",
+    mgr: "E030",
+    ctc: 48_000,
+    joinedDaysAgo: 380,
+    birthday: "12-09",
+    office: "lon",
+    skills: "Mid-market sales, Discovery",
+  },
+  {
+    code: "E032",
+    name: "Thomas Wright",
+    role: "employee",
+    title: "Solutions Engineer",
+    dept: "dep_sal",
+    mgr: "E030",
+    ctc: 62_000,
+    joinedDaysAgo: 640,
+    birthday: "07-01",
+    office: "lon",
+    options: { pension: true },
+    skills: "Integrations, Demos, SQL",
+  },
+  {
+    code: "E033",
+    name: "Omar Al-Mansoori",
+    role: "manager",
+    title: "Customer Success Lead, MENA",
+    dept: "dep_cs",
+    mgr: "E015",
+    ctc: 360_000,
+    joinedDaysAgo: 820,
+    birthday: "04-27",
+    office: "dxb",
+    options: { national: true },
+    skills: "Arabic, Key accounts, Renewals",
+  },
+  {
+    code: "E034",
+    name: "Layla Haddad",
+    role: "employee",
+    title: "Support Specialist",
+    dept: "dep_cs",
+    mgr: "E033",
+    ctc: 156_000,
+    joinedDaysAgo: 430,
+    birthday: "09-03",
+    office: "dxb",
+    skills: "Arabic, English, French, Ticketing",
+  },
+  {
+    code: "E035",
+    name: "Rami Saleh",
+    role: "employee",
+    title: "Support Specialist",
+    dept: "dep_cs",
+    mgr: "E033",
+    ctc: 144_000,
+    joinedDaysAgo: 250,
+    birthday: "01-17",
+    office: "dxb",
+    skills: "Arabic, English, Troubleshooting",
+  },
+  {
+    code: "E036",
+    name: "Wei Ling Tan",
+    role: "employee",
+    title: "Backend Engineer",
+    dept: "dep_eng",
+    mgr: "E003",
+    ctc: 132_000,
+    joinedDaysAgo: 560,
+    birthday: "06-08",
+    office: "sin",
+    skills: "Go, Kubernetes, Mandarin",
+  },
+  {
+    code: "E037",
+    name: "Marcus Lim",
+    role: "employee",
+    title: "Support Specialist",
+    dept: "dep_cs",
+    mgr: "E033",
+    ctc: 60_000,
+    joinedDaysAgo: 300,
+    birthday: "11-30",
+    office: "sin",
+    options: { cpf: true },
+    skills: "Customer support, Malay, Mandarin",
+  },
+  {
+    code: "E038",
+    name: "Jordan Miller",
+    role: "employee",
+    title: "Account Executive, North America",
+    dept: "dep_sal",
+    mgr: "E030",
+    ctc: 110_000,
+    joinedDaysAgo: 470,
+    birthday: "03-21",
+    office: "nyc",
+    options: { stateTax: true, retirement: true },
+    skills: "SaaS sales, Negotiation",
+  },
+  {
+    code: "E039",
+    name: "Emily Carter",
+    role: "employee",
+    title: "Customer Success Manager",
+    dept: "dep_cs",
+    mgr: "E015",
+    ctc: 92_000,
+    joinedDaysAgo: 200,
+    birthday: "08-12",
+    office: "nyc",
+    options: { stateTax: true },
+    skills: "Onboarding, Account health",
   },
 ];
 
@@ -423,67 +577,12 @@ export const DEMO_LOGINS = {
 } as const;
 
 const empId = (code: string) => `emp_${code.toLowerCase()}`;
+const officeOf = (p: Person) => OFFICES[p.office ?? "blr"];
 
-const HOLIDAYS: [string, string, boolean?][] = [
-  ["2026-01-01", "New Year's Day", true],
-  ["2026-01-14", "Makara Sankranti"],
-  ["2026-01-26", "Republic Day"],
-  ["2026-03-19", "Ugadi"],
-  ["2026-05-01", "May Day"],
-  ["2026-08-15", "Independence Day"],
-  ["2026-09-14", "Ganesha Chaturthi"],
-  ["2026-10-02", "Gandhi Jayanti"],
-  ["2026-10-20", "Vijayadashami"],
-  ["2026-11-01", "Kannada Rajyotsava"],
-  ["2026-11-09", "Deepavali"],
-  ["2026-12-25", "Christmas"],
-  ["2027-01-01", "New Year's Day", true],
-  ["2027-01-15", "Makara Sankranti"],
-  ["2027-01-26", "Republic Day"],
-  ["2027-03-08", "Ugadi"],
-];
+/** Karnataka-only holidays apply to the Bengaluru and Mangaluru offices. */
+const KARNATAKA_ONLY = ["Kannada Rajyotsava", "Ugadi", "Makara Sankranti"];
 
-const LEAVE_TYPES = [
-  { id: "lt_cl", name: "Casual leave", code: "CL", annual_quota: 12, hue: 205 },
-  { id: "lt_sl", name: "Sick leave", code: "SL", annual_quota: 10, hue: 160 },
-  { id: "lt_el", name: "Earned leave", code: "EL", annual_quota: 18, hue: 38 },
-  { id: "lt_lop", name: "Unpaid leave", code: "LOP", annual_quota: 0, hue: 0 },
-];
-
-const POLICIES = [
-  {
-    title: "Leave policy",
-    body: "Everyone gets 12 days of casual leave, 10 days of sick leave and 18 days of earned leave per calendar year, credited on 1 January. Casual and sick leave lapse at year end; up to 10 days of earned leave carry forward. Apply at least 3 working days ahead for planned leave; sick leave can be applied on the day. Leave longer than 3 consecutive sick days needs a doctor's note. Your manager approves leave; HR can approve if your manager is away. Unpaid leave (LOP) is deducted from salary for each day taken.",
-  },
-  {
-    title: "Work from home and hybrid",
-    body: "Teams work hybrid: at least 2 office days a week at the Bengaluru or Mumbai office, agreed with your manager. Mark attendance as Remote when working from home. Customer-facing roles follow their team's roster. Internet reimbursement of up to ₹1,000 a month is available for hybrid staff via Expenses.",
-  },
-  {
-    title: "Expenses and reimbursements",
-    body: "Submit expenses within 30 days of spending with a short description. Categories: travel, meals while travelling or with customers, internet (up to ₹1,000/month), equipment (pre-approved by your manager), learning (up to ₹25,000/year for courses, books and conferences). Your manager approves; Finance reimburses approved claims with the next payroll run.",
-  },
-  {
-    title: "Payroll calendar",
-    body: "Salaries are paid on the last working day of each month. Payroll locks on the 25th: leave, attendance corrections and expenses approved after that are processed next month. Payslips appear under Payroll once a run is finalized. PF is 12% of basic (capped at ₹15,000 basic), ESI applies when monthly gross is ₹21,000 or less, and Karnataka professional tax is ₹200/month when gross is ₹25,000 or more. TDS is estimated under the new tax regime unless you opt for the old regime.",
-  },
-  {
-    title: "Attendance and regularization",
-    body: "Clock in and out from HR+ each working day. Core hours are 11:00 to 16:00 IST. If you forget to clock in or out, raise a regularization request within 7 days; your manager approves it. Three unregularized missed days in a month may be treated as unpaid leave.",
-  },
-  {
-    title: "Health insurance and benefits",
-    body: "Group health insurance covers you, your spouse, up to two children and parents for ₹5,00,000 a year, with cashless treatment at network hospitals. Add dependants within 30 days of joining or of a life event. Benefits also include an annual health check-up, a ₹25,000 learning budget, and a wellness day off each quarter.",
-  },
-  {
-    title: "Notice period and exits",
-    body: "The notice period is 60 days for full-time employees after confirmation and 15 days during probation and for interns. Unused earned leave is encashed at full and final settlement, which is paid within 45 days of the last working day. Return company assets to Facilities before your last day.",
-  },
-  {
-    title: "Probation and confirmation",
-    body: "New full-time employees have a 6-month probation. Your manager completes a confirmation review in the final month. During probation, leave accrues normally and the notice period is 15 days.",
-  },
-];
+const LEAVE_ID = (country: string, code: string) => `lt_${country.toLowerCase()}_${code.toLowerCase()}`;
 
 function q(v: Row[keyof Row]): string {
   if (v === null || v === undefined) return "NULL";
@@ -499,7 +598,13 @@ function insert(table: string, rows: Row[]): string[] {
   });
 }
 
-const TABLES_IN_DELETE_ORDER = [
+export const TABLES_IN_DELETE_ORDER = [
+  "assistant_log",
+  "acknowledgements",
+  "signature_requests",
+  "document_chunks",
+  "documents",
+  "document_templates",
   "audit_log",
   "notifications",
   "policies",
@@ -518,8 +623,12 @@ const TABLES_IN_DELETE_ORDER = [
   "assets",
   "payslips",
   "payroll_runs",
+  "payroll_rules",
   "salary_structures",
   "expenses",
+  "shift_swaps",
+  "roster_entries",
+  "shifts",
   "regularizations",
   "attendance",
   "holidays",
@@ -528,41 +637,182 @@ const TABLES_IN_DELETE_ORDER = [
   "sessions",
   "employees",
   "departments",
+  "offices",
+  "org_settings",
 ];
 
-function isoAt(date: string, hourIST: number, minute: number) {
-  // IST is UTC+05:30
-  const totalMin = hourIST * 60 + minute - 330;
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCMinutes(totalMin);
-  return d.toISOString();
-}
+const POLICIES = [
+  {
+    title: "Leave policy",
+    body: "Leave follows your country. India: 12 days casual, 10 days sick and 18 days earned leave. UK: 25 days annual leave plus bank holidays. UAE: 22 working days annual leave and 15 days fully paid sick leave. Singapore: 14 days annual, 14 days medical and 6 days childcare leave. US: 15 days PTO and 5 sick days. Leave is credited on 1 January. Apply at least 3 working days ahead for planned leave; sick leave can be applied on the day. Your manager approves leave; HR can approve if your manager is away. Unpaid leave is deducted from salary for each day taken.",
+  },
+  {
+    title: "Work from home and hybrid",
+    body: "Teams work hybrid: at least 2 office days a week, agreed with your manager. Mark attendance as Remote when working from home. Support teams follow the published shift roster instead. Internet reimbursement of up to ₹1,000 (or £25, AED 100, S$40, $30) a month is available for hybrid staff via Expenses.",
+  },
+  {
+    title: "Expenses and reimbursements",
+    body: "Submit expenses within 30 days of spending, in the currency you paid. Categories: travel, meals while travelling or with customers, internet, equipment (pre-approved by your manager), learning (up to ₹25,000 or local equivalent a year). Your manager approves; Finance reimburses approved claims with the next payroll run in your local currency.",
+  },
+  {
+    title: "Payroll calendar",
+    body: "Salaries are paid in local currency on the last working day of each month. Payroll locks on the 25th: leave, attendance corrections and expenses approved after that are processed next month. Payslips appear under Payroll once your country's run is finalized. India: PF 12% of basic up to ₹15,000, ESI when gross is ₹21,000 or less, Karnataka professional tax, TDS under the new regime. UK: PAYE, National Insurance and workplace pension. Singapore: CPF for citizens and PRs. UAE: no income tax; GPSSA pension for UAE nationals. US: federal and state withholding, Social Security and Medicare.",
+  },
+  {
+    title: "Attendance, shifts and overtime",
+    body: "Clock in and out from HR+ each working day. Core hours are 11:00 to 16:00 local time. Support staff work the published roster: Morning 06:00–14:00, General 09:00–18:00, Evening 14:00–22:00. Swap a shift with a colleague from Shifts; your manager approves. Time worked beyond your shift is overtime and should be agreed in advance. If you forget to clock in or out, raise a correction within 7 days.",
+  },
+  {
+    title: "Health insurance and benefits",
+    body: "India: group health insurance covers you, your spouse, up to two children and parents for ₹5,00,000 a year. UK: private medical insurance and a 3% employer pension. UAE: comprehensive medical insurance as required by law. Singapore: outpatient and hospitalisation cover. US: medical, dental and vision plans with 401(k). Everyone gets a learning budget and a wellness day off each quarter.",
+  },
+  {
+    title: "Notice period and exits",
+    body: "The notice period is 60 days in India (15 during probation), one month in the UK, UAE and Singapore, and two weeks in the US. Unused leave is paid out where local law requires it. Final settlement is paid within 45 days of the last working day. Return company assets before your last day.",
+  },
+];
 
-export function buildSeedStatements(today: string, opts: { includeDeletes?: boolean; now?: Date } = {}): string[] {
+const CODE_OF_CONDUCT = `Northwind Labs code of conduct
+
+1. Respect. Treat colleagues, customers and partners with courtesy in every country we work in. Harassment, bullying and discrimination of any kind are not tolerated.
+
+2. Honesty. Record time, expenses and results accurately. Never misrepresent our products or your work.
+
+3. Confidentiality. Protect customer data and company information. Share it only with people who need it for their work, using approved tools.
+
+4. Conflicts of interest. Tell your manager or the People team about outside work, investments or relationships that could affect your decisions here.
+
+5. Gifts. Don't give or accept gifts worth more than a modest meal. Never offer anything to influence a decision.
+
+6. Safety. Follow workplace safety rules at offices, customer sites and while travelling.
+
+7. Speaking up. Report concerns to your manager, the People team or the anonymous helpline. We never retaliate against anyone who raises a concern in good faith.
+
+By acknowledging this document you confirm you have read it and will follow it.`;
+
+const HANDBOOK = `Northwind Labs employee handbook (2026 edition)
+
+Welcome! This handbook explains how we work across our offices in Bengaluru, Mumbai, Mangaluru, Kolkata, London, Dubai, Singapore and New York.
+
+Working hours. Most teams work hybrid with core hours of 11:00 to 16:00 local time. Support teams work published shifts; see Shifts in HR+.
+
+Time off. Entitlements follow the law and custom in your country and are shown under Time off. Public holidays follow your office's calendar.
+
+Pay. Salaries are paid monthly in your local currency on the last working day. Payslips appear in HR+ once payroll is finalized.
+
+Equipment. You'll receive a laptop and anything else your role needs. Return it when you leave.
+
+Help. Raise a ticket in the Helpdesk or ask the HR assistant.`;
+
+const OFFER_TEMPLATE = `Offer of employment
+
+Dear {{employee.name}},
+
+We are delighted to offer you the position of {{employee.title}} at {{company.name}}, based at our {{office.name}} office, starting on {{employee.joinedOn}}.
+
+Your annual salary will be {{salary.annual}}, paid monthly in {{salary.currency}}, and reviewed every year. You will report to {{manager.name}}.
+
+This offer is subject to satisfactory references and proof of your right to work in {{office.country}}. Please sign below to accept.
+
+{{company.name}}`;
+
+const NDA_TEMPLATE = `Confidentiality agreement
+
+This agreement is between {{company.name}} and {{employee.name}} ({{employee.title}}).
+
+1. You will keep confidential all non-public information about the company, its customers and its people that you learn through your work.
+2. You will use it only to do your job and return or delete it when you leave.
+3. These obligations continue for three years after your employment ends.
+
+Signed electronically on {{today}}.`;
+
+const REMOTE_TEMPLATE = `Remote and hybrid work agreement
+
+{{employee.name}} may work remotely up to {{custom.days}} days a week, agreed with {{manager.name}}.
+
+You'll keep a safe and private workspace, protect company equipment and data, and stay reachable during core hours in {{office.timezone}}.`;
+
+export function buildSeedStatements(orgId: string, today: string, opts: { includeDeletes?: boolean; now?: Date } = {}): string[] {
   const nowIso = (opts.now ?? new Date()).toISOString();
   const r = rng(Number(today.replace(/-/g, "")));
   const pick = <T>(arr: readonly T[]) => arr[Math.floor(r() * arr.length)]!;
   const out: string[] = [];
   if (opts.includeDeletes) out.push(...TABLES_IN_DELETE_ORDER.map((t) => `DELETE FROM ${t};`));
 
-  const created = (daysAgo: number, h = 10) => isoAt(addDays(today, -daysAgo), h, Math.floor(r() * 60));
+  /** An instant at a local time in a person's office. */
+  const at = (date: string, hour: number, minute: number, tz = "Asia/Kolkata") =>
+    zonedIso(date, `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`, tz);
+  const created = (daysAgo: number, h = 10) => at(addDays(today, -daysAgo), h, Math.floor(r() * 60));
 
+  /* Company */
+  out.push(
+    ...insert("org_settings", [
+      {
+        id: "org",
+        org_id: orgId,
+        name: "Northwind Labs",
+        industry: "technology",
+        size: "51-200",
+        country: "IN",
+        currency: "INR",
+        timezone: "Asia/Kolkata",
+        locale: "en-IN",
+        language: "en",
+        week_start: 1,
+        fx_rates: JSON.stringify(FX),
+        setup_step: 99,
+        setup_done: true,
+        features: JSON.stringify({ shifts: true, documents: true }),
+        is_demo: true,
+        created_at: created(2400),
+      },
+    ]),
+  );
+  out.push(
+    ...insert(
+      "offices",
+      Object.values(OFFICES).map((o) => ({
+        id: o.id,
+        name: o.name,
+        city: o.city,
+        country: o.country,
+        timezone: o.timezone,
+        currency: o.currency,
+        weekend: "0,6",
+        is_hq: o.hq,
+        hue: o.hue,
+        created_at: created(2400),
+      })),
+    ),
+  );
   out.push(...insert("departments", DEPARTMENTS));
+  out.push(
+    ...insert(
+      "payroll_rules",
+      Object.values(PAYROLL_PRESETS).map((rules) => ({ country: rules.country, rules: JSON.stringify(rules), updated_by: null, updated_at: created(300) })),
+    ),
+  );
 
   const people = DEMO_PEOPLE.map((p, i) => {
     const joinedOn = addDays(today, -p.joinedDaysAgo);
-    const first = p.name.split(" ")[0]!.toLowerCase();
+    const [first, last] = p.name
+      .toLowerCase()
+      .replace(/[^a-z ]/g, "")
+      .split(" ");
+    const o = officeOf(p);
+    const dial = { IN: "+91 98", GB: "+44 7700 9", AE: "+971 50 ", SG: "+65 9", US: "+1 212 555 " }[o.country];
     return {
       id: empId(p.code),
       code: p.code,
       name: p.name,
-      email: `${first}@northwind-labs.example`,
-      phone: `+91 98${String(4500_0000 + i * 137_911).slice(0, 8)}`,
+      email: `${first}${o.country === "IN" ? "" : `.${last}`}@northwind-labs.example`,
+      phone: `${dial}${String(4500_0000 + i * 137_911).slice(0, o.country === "IN" ? 8 : 4)}`,
       role: p.role,
       title: p.title,
       department_id: p.dept,
       manager_id: p.mgr ? empId(p.mgr) : null,
-      location: p.location ?? "Bengaluru",
+      office_id: o.id,
+      location: o.city,
       employment_type: p.type ?? "full_time",
       status: p.status ?? "active",
       joined_on: joinedOn,
@@ -576,53 +826,85 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
   });
   out.push(...insert("employees", people));
 
-  out.push(...insert("leave_types", LEAVE_TYPES));
+  /* Leave types per country */
+  const countries = [...new Set(Object.values(OFFICES).map((o) => o.country))];
   out.push(
     ...insert(
-      "holidays",
-      HOLIDAYS.map(([date, name, optional], i) => ({ id: `hol_${i}`, date, name, optional: !!optional })),
+      "leave_types",
+      countries.flatMap((c) =>
+        (LEAVE_PRESETS[c] ?? []).map((t) => ({
+          id: LEAVE_ID(c, t.code),
+          name: t.name,
+          code: t.code,
+          annual_quota: t.annualQuota,
+          paid: t.paid,
+          country: c,
+          hue: t.hue,
+        })),
+      ),
     ),
   );
-  const holidayDates = HOLIDAYS.map((h) => h[0]);
+
+  /* Holidays per country; Karnataka festivals only for the Karnataka offices */
+  const holidayRows: Row[] = [];
+  for (const c of countries) {
+    (HOLIDAY_PRESETS[c] ?? []).forEach(([date, name, optional], i) => {
+      if (c === "IN" && KARNATAKA_ONLY.includes(name)) {
+        for (const o of [OFFICES.blr, OFFICES.ixe])
+          holidayRows.push({ id: `hol_${c}_${i}_${o.id}`, date, name, optional: !!optional, country: c, office_id: o.id });
+      } else holidayRows.push({ id: `hol_${c}_${i}`, date, name, optional: !!optional, country: c, office_id: null });
+    });
+  }
+  out.push(...insert("holidays", holidayRows));
+  const holidaysFor = (p: Person) => {
+    const o = officeOf(p);
+    return holidayRows.filter((h) => !h.optional && h.country === o.country && (!h.office_id || h.office_id === o.id)).map((h) => String(h.date));
+  };
 
   /* Leave requests */
   type LR = { emp: string; type: string; start: number; len: number; status: "pending" | "approved" | "rejected"; reason: string; createdDaysAgo: number };
   const lrs: LR[] = [
-    { emp: "E004", type: "lt_el", start: 9, len: 3, status: "pending", reason: "Family function in Udupi", createdDaysAgo: 1 },
-    { emp: "E004", type: "lt_sl", start: -21, len: 1, status: "approved", reason: "Fever", createdDaysAgo: 21 },
-    { emp: "E006", type: "lt_cl", start: 3, len: 2, status: "pending", reason: "Moving to a new flat", createdDaysAgo: 2 },
-    { emp: "E007", type: "lt_el", start: 14, len: 5, status: "pending", reason: "Trip to Coorg with family", createdDaysAgo: 0 },
-    { emp: "E008", type: "lt_cl", start: 0, len: 1, status: "approved", reason: "Personal errand", createdDaysAgo: 6 },
-    { emp: "E010", type: "lt_el", start: -1, len: 4, status: "approved", reason: "Wedding in Kochi", createdDaysAgo: 18 },
-    { emp: "E013", type: "lt_sl", start: 0, len: 2, status: "approved", reason: "Viral fever", createdDaysAgo: 0 },
-    { emp: "E017", type: "lt_cl", start: 6, len: 1, status: "pending", reason: "Bank work", createdDaysAgo: 1 },
-    { emp: "E021", type: "lt_el", start: 20, len: 3, status: "pending", reason: "Diwali at home in Jaipur", createdDaysAgo: 3 },
-    { emp: "E014", type: "lt_lop", start: -12, len: 2, status: "approved", reason: "Exam leave", createdDaysAgo: 25 },
-    { emp: "E026", type: "lt_cl", start: -8, len: 1, status: "rejected", reason: "Personal", createdDaysAgo: 12 },
-    { emp: "E011", type: "lt_el", start: -40, len: 5, status: "approved", reason: "Vacation", createdDaysAgo: 60 },
-    { emp: "E006", type: "lt_sl", start: -33, len: 2, status: "approved", reason: "Dental surgery", createdDaysAgo: 34 },
+    { emp: "E004", type: "EL", start: 9, len: 3, status: "pending", reason: "Family function in Udupi", createdDaysAgo: 1 },
+    { emp: "E004", type: "SL", start: -21, len: 1, status: "approved", reason: "Fever", createdDaysAgo: 21 },
+    { emp: "E006", type: "CL", start: 3, len: 2, status: "pending", reason: "Moving to a new flat", createdDaysAgo: 2 },
+    { emp: "E007", type: "EL", start: 14, len: 5, status: "pending", reason: "Trip to Coorg with family", createdDaysAgo: 0 },
+    { emp: "E008", type: "CL", start: 0, len: 1, status: "approved", reason: "Personal errand", createdDaysAgo: 6 },
+    { emp: "E010", type: "EL", start: -1, len: 4, status: "approved", reason: "Wedding in Kochi", createdDaysAgo: 18 },
+    { emp: "E013", type: "SL", start: 0, len: 2, status: "approved", reason: "Viral fever", createdDaysAgo: 0 },
+    { emp: "E017", type: "CL", start: 6, len: 1, status: "pending", reason: "Bank work", createdDaysAgo: 1 },
+    { emp: "E021", type: "EL", start: 20, len: 3, status: "pending", reason: "Family visit in Jaipur", createdDaysAgo: 3 },
+    { emp: "E014", type: "LOP", start: -12, len: 2, status: "approved", reason: "Exam leave", createdDaysAgo: 25 },
+    { emp: "E026", type: "CL", start: -8, len: 1, status: "rejected", reason: "Personal", createdDaysAgo: 12 },
+    { emp: "E011", type: "EL", start: -40, len: 5, status: "approved", reason: "Vacation", createdDaysAgo: 60 },
+    { emp: "E006", type: "SL", start: -33, len: 2, status: "approved", reason: "Dental surgery", createdDaysAgo: 34 },
+    { emp: "E031", type: "AL", start: 11, len: 5, status: "pending", reason: "Christmas with family in Edinburgh", createdDaysAgo: 2 },
+    { emp: "E034", type: "AL", start: 16, len: 3, status: "pending", reason: "Visiting family in Beirut", createdDaysAgo: 1 },
+    { emp: "E038", type: "PTO", start: -15, len: 2, status: "approved", reason: "Long weekend", createdDaysAgo: 30 },
+    { emp: "E036", type: "MC", start: -5, len: 1, status: "approved", reason: "Flu", createdDaysAgo: 5 },
   ];
+  const personBy = new Map(DEMO_PEOPLE.map((p) => [p.code, p]));
   const leaveRows = lrs.map((l, i) => {
+    const p = personBy.get(l.emp)!;
+    const hol = holidaysFor(p);
     let start = addDays(today, l.start);
-    while (isWeekend(start)) start = addDays(start, 1);
+    while (isWeekend(start) || hol.includes(start)) start = addDays(start, 1);
     let end = start;
     let added = 1;
     while (added < l.len) {
       end = addDays(end, 1);
-      if (!isWeekend(end) && !holidayDates.includes(end)) added++;
+      if (!isWeekend(end) && !hol.includes(end)) added++;
     }
-    const mgr = DEMO_PEOPLE.find((p) => p.code === l.emp)!.mgr!;
     return {
       id: `lr_${i}`,
       employee_id: empId(l.emp),
-      leave_type_id: l.type,
+      leave_type_id: LEAVE_ID(officeOf(p).country, l.type),
       start_date: start,
       end_date: end,
-      days: workingDays(start, end, holidayDates),
+      days: workingDays(start, end, hol),
       half_day: false,
       reason: l.reason,
       status: l.status,
-      approver_id: l.status === "pending" ? null : empId(mgr),
+      approver_id: l.status === "pending" ? null : empId(p.mgr!),
       decision_note: l.status === "rejected" ? "Quarter-end renewals that day — can we move it to next week?" : null,
       decided_at: l.status === "pending" ? null : created(Math.max(l.createdDaysAgo - 1, 0), 15),
       created_at: created(l.createdDaysAgo),
@@ -633,37 +915,120 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
   const onLeave = (code: string, date: string) =>
     leaveRows.some((l) => l.employee_id === empId(code) && l.status === "approved" && l.start_date <= date && l.end_date >= date);
 
-  /* Attendance: last 30 days */
+  /* Shifts and rosters for the support team */
+  const SHIFT_WORKERS = ["E016", "E017", "E026", "E034", "E035", "E037"];
+  const shiftRows = SHIFT_PRESETS.map((s, i) => ({
+    id: `sh_${s.code.toLowerCase()}`,
+    name: s.name,
+    code: s.code,
+    start: s.start,
+    end: s.end,
+    break_minutes: s.breakMinutes,
+    office_id: null,
+    hue: s.hue,
+    archived: false,
+    _i: i,
+  }));
+  out.push(
+    ...insert(
+      "shifts",
+      shiftRows.map(({ _i, ...s }) => s),
+    ),
+  );
+  const shiftById = new Map(shiftRows.map((s) => [s.id, s]));
+  const weekStart = startOfWeek(today, 1);
+  const rosterRows: Row[] = [];
+  const rota = ["sh_m", "sh_m", "sh_e", "sh_e", "sh_g", null, null]; // rotating pattern, two days off
+  const shiftFor = (code: string, date: string): string | null => {
+    const idx = SHIFT_WORKERS.indexOf(code);
+    const day = (dayOfWeek(date) + 6) % 7; // Monday = 0
+    const week = Math.floor((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${weekStart}T00:00:00Z`)) / (7 * 86_400_000));
+    return rota[(day + idx * 2 + week * 3 + 70) % 7] ?? null;
+  };
+  for (let d = addDays(weekStart, -7); d < addDays(weekStart, 14); d = addDays(d, 1)) {
+    for (const code of SHIFT_WORKERS) {
+      if (onLeave(code, d)) continue;
+      rosterRows.push({
+        id: `ro_${code}_${d}`,
+        employee_id: empId(code),
+        date: d,
+        shift_id: shiftFor(code, d),
+        published: d < addDays(weekStart, 7),
+        note: null,
+        updated_by: empId("E015"),
+        updated_at: created(Math.max(0, -Math.floor((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)) + 3),
+      });
+    }
+  }
+  out.push(...insert("roster_entries", rosterRows));
+  const nextSwapDay = (() => {
+    let d = addDays(today, 2);
+    while (!shiftFor("E034", d) || !shiftFor("E035", d) || shiftFor("E034", d) === shiftFor("E035", d)) d = addDays(d, 1);
+    return d;
+  })();
+  out.push(
+    ...insert("shift_swaps", [
+      {
+        id: "sw_0",
+        requester_id: empId("E034"),
+        date: nextSwapDay,
+        with_id: empId("E035"),
+        reason: "Doctor's appointment in the morning",
+        colleague_accepted: true,
+        status: "pending",
+        approver_id: null,
+        decided_at: null,
+        created_at: created(1),
+      },
+    ]),
+  );
+
+  /* Attendance: last 30 days, at each person's local office time */
+  const e004 = personBy.get("E004")!;
   let missedDay = addDays(today, -3);
-  while (isWeekend(missedDay) || holidayDates.includes(missedDay)) missedDay = addDays(missedDay, -1);
+  while (isWeekend(missedDay) || holidaysFor(e004).includes(missedDay)) missedDay = addDays(missedDay, -1);
   const attRows: Row[] = [];
   for (const p of DEMO_PEOPLE) {
     const joined = addDays(today, -p.joinedDaysAgo);
+    const o = officeOf(p);
+    const hol = holidaysFor(p);
+    const shiftWorker = SHIFT_WORKERS.includes(p.code);
     for (let back = 30; back >= 0; back--) {
       const date = addDays(today, -back);
-      if (
-        (p.exitedDaysAgo && date > addDays(today, -p.exitedDaysAgo)) ||
-        date < joined ||
-        isWeekend(date) ||
-        holidayDates.includes(date) ||
-        onLeave(p.code, date)
-      )
-        continue;
+      const sid = shiftWorker ? shiftFor(p.code, date) : null;
+      if (shiftWorker ? !sid : isWeekend(date) || hol.includes(date)) continue;
+      if ((p.exitedDaysAgo && date > addDays(today, -p.exitedDaysAgo)) || date < joined || onLeave(p.code, date)) continue;
       const isToday = back === 0;
       if (isToday && (p.code === "E004" || r() < 0.3)) continue; // demo employee clocks in themselves
-      if (p.code === "E004" && date === missedDay) continue; // a missed day, regularization pending
+      if (p.code === "E004" && date === missedDay) continue; // a missed day, correction pending
       if (!isToday && p.code !== "E004" && r() < 0.05) continue; // the odd unexplained absence
-      const inH = 9 + Math.floor(r() * 2);
-      const inM = Math.floor(r() * 60);
-      if (isToday && isoAt(date, inH, inM) > nowIso) continue; // nobody has clocked in yet
-      const remote = r() < 0.3;
+      let inH = 9 + Math.floor(r() * 2);
+      let inM = Math.floor(r() * 60);
+      let outH = inH + 8 + Math.floor(r() * 2);
+      let outM = Math.floor(r() * 60);
+      if (sid) {
+        const s = shiftById.get(sid)!;
+        const [sh, sm] = s.start.split(":").map(Number) as [number, number];
+        const late = Math.floor(r() * 14) - 4; // a few minutes either side
+        inH = sh + Math.floor((sm + late) / 60);
+        inM = (((sm + late) % 60) + 60) % 60;
+        if (late < 0) inH = sh - 1;
+        const [eh, em] = s.end.split(":").map(Number) as [number, number];
+        const extra = r() < 0.25 ? 45 + Math.floor(r() * 60) : Math.floor(r() * 10); // occasional overtime
+        outH = eh + Math.floor((em + extra) / 60);
+        outM = (em + extra) % 60;
+      }
+      const checkIn = at(date, inH, inM, o.timezone);
+      if (isToday && checkIn > nowIso) continue; // not clocked in yet
+      const remote = !shiftWorker && r() < 0.3;
       const missingOut = !isToday && p.code === "E004" && back === 6;
+      const checkOut = at(date, outH, outM, o.timezone);
       attRows.push({
         id: `att_${p.code}_${back}`,
         employee_id: empId(p.code),
         date,
-        check_in: isoAt(date, inH, inM),
-        check_out: isToday || missingOut ? null : isoAt(date, inH + 8 + Math.floor(r() * 2), Math.floor(r() * 60)),
+        check_in: checkIn,
+        check_out: isToday || missingOut || checkOut > nowIso ? null : checkOut,
         mode: remote ? "remote" : "office",
         lat: null,
         lng: null,
@@ -679,8 +1044,8 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
         id: "reg_0",
         employee_id: empId("E004"),
         date: missedDay,
-        check_in: isoAt(missedDay, 9, 40),
-        check_out: isoAt(missedDay, 18, 30),
+        check_in: at(missedDay, 9, 40),
+        check_out: at(missedDay, 18, 30),
         reason: "Was at a client workshop in Whitefield all day and forgot to clock in.",
         status: "pending",
         approver_id: null,
@@ -691,8 +1056,8 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
         id: "reg_1",
         employee_id: empId("E021"),
         date: addDays(today, -9),
-        check_in: isoAt(addDays(today, -9), 10, 0),
-        check_out: isoAt(addDays(today, -9), 19, 0),
+        check_in: at(addDays(today, -9), 10, 0),
+        check_out: at(addDays(today, -9), 19, 0),
         reason: "App was down when I tried to clock in.",
         status: "approved",
         approver_id: empId("E003"),
@@ -702,9 +1067,9 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
     ]),
   );
 
-  /* Expenses */
+  /* Expenses, in the currency spent */
   const exp = [
-    { emp: "E004", cat: "internet", amt: 999, d: 5, desc: "Home broadband — September", status: "pending" },
+    { emp: "E004", cat: "internet", amt: 999, d: 5, desc: "Home broadband — this month", status: "pending" },
     { emp: "E004", cat: "learning", amt: 4_200, d: 18, desc: "Frontend Masters annual plan", status: "approved" },
     { emp: "E006", cat: "travel", amt: 2_340, d: 4, desc: "Cab to and from the client office in Hebbal", status: "pending" },
     { emp: "E008", cat: "equipment", amt: 7_850, d: 9, desc: "Mechanical keyboard (pre-approved)", status: "pending" },
@@ -713,22 +1078,26 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
     { emp: "E017", cat: "travel", amt: 1_250, d: 3, desc: "Auto and metro for on-site implementation", status: "pending" },
     { emp: "E021", cat: "learning", amt: 18_000, d: 15, desc: "dbt Coalesce virtual ticket", status: "rejected" },
     { emp: "E026", cat: "meals", amt: 2_100, d: 2, desc: "Customer QBR dinner", status: "pending" },
-    { emp: "E010", cat: "internet", amt: 799, d: 20, desc: "Home broadband — August", status: "reimbursed" },
+    { emp: "E010", cat: "internet", amt: 799, d: 20, desc: "Home broadband — last month", status: "reimbursed" },
+    { emp: "E031", cat: "travel", amt: 186.4, d: 3, desc: "Train to Manchester for a customer workshop", status: "pending" },
+    { emp: "E038", cat: "meals", amt: 142.75, d: 6, desc: "Dinner with Acme Health procurement", status: "approved" },
+    { emp: "E033", cat: "travel", amt: 1_250, d: 4, desc: "Taxi to Abu Dhabi for a renewal meeting", status: "pending" },
   ] as const;
   out.push(
     ...insert(
       "expenses",
       exp.map((e, i) => {
-        const mgr = DEMO_PEOPLE.find((p) => p.code === e.emp)!.mgr!;
+        const p = personBy.get(e.emp)!;
         return {
           id: `exp_${i}`,
           employee_id: empId(e.emp),
           category: e.cat,
           amount: e.amt,
+          currency: officeOf(p).currency,
           spent_on: addDays(today, -e.d),
           description: e.desc,
           status: e.status,
-          approver_id: e.status === "pending" ? null : empId(mgr),
+          approver_id: e.status === "pending" ? null : empId(p.mgr!),
           decided_at: e.status === "pending" ? null : created(e.d - 1),
           created_at: created(e.d),
         };
@@ -736,72 +1105,78 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
     ),
   );
 
-  /* Salary structures and past payroll */
+  /* Salary structures and past payroll, per country */
   out.push(
     ...insert(
       "salary_structures",
       DEMO_PEOPLE.map((p) => ({
         employee_id: empId(p.code),
-        annual_ctc: p.ctc,
-        tax_regime: "new",
+        annual_pay: p.ctc,
+        currency: officeOf(p).currency,
+        options: JSON.stringify(p.options ?? {}),
         effective_from: addDays(today, -Math.min(p.joinedDaysAgo, 200)),
       })),
     ),
   );
   const thisMonth = today.slice(0, 7);
-  const prevMonth = (m: string) => {
-    const [y, mo] = m.split("-").map(Number) as [number, number];
-    return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
-  };
   const runs = [prevMonth(prevMonth(thisMonth)), prevMonth(thisMonth)];
   runs.forEach((month, ri) => {
-    const runId = `run_${month}`;
     const finalizedOn = `${month}-${String(daysInMonth(month) - 1).padStart(2, "0")}`;
-    out.push(
-      ...insert("payroll_runs", [
-        {
-          id: runId,
-          month,
-          status: "finalized",
-          created_by: empId("E002"),
-          finalized_at: isoAt(finalizedOn, 17, 10),
-          ai_review: null,
-          created_at: isoAt(`${month}-25`, 11, 0),
-        },
-      ]),
-    );
-    out.push(
-      ...insert(
-        "payslips",
-        DEMO_PEOPLE.filter(
-          (p) => addDays(today, -p.joinedDaysAgo) <= `${month}-01` && (!p.exitedDaysAgo || addDays(today, -p.exitedDaysAgo) >= `${month}-01`),
-        ).map((p) => {
-          const unpaid = p.code === "E014" && ri === 1 ? 2 : 0;
-          const slip = computePayslip({
-            annualCtc: p.ctc,
-            daysInMonth: daysInMonth(month),
-            unpaidDays: unpaid,
-            reimbursements: p.code === "E013" && ri === 1 ? 11_480 : 0,
-          });
-          return {
-            id: `ps_${month}_${p.code}`,
-            run_id: runId,
-            employee_id: empId(p.code),
-            days_payable: slip.daysPayable,
-            basic: slip.basic,
-            hra: slip.hra,
-            special: slip.special,
-            reimbursements: slip.reimbursements,
-            gross: slip.gross,
-            pf: slip.pf,
-            esi: slip.esi,
-            pt: slip.pt,
-            tds: slip.tds,
-            net: slip.net,
-          };
-        }),
-      ),
-    );
+    for (const c of countries) {
+      const rules = PAYROLL_PRESETS[c]!;
+      const runId = `run_${month}_${c.toLowerCase()}`;
+      out.push(
+        ...insert("payroll_runs", [
+          {
+            id: runId,
+            month,
+            country: c,
+            currency: rules.currency,
+            status: "finalized",
+            created_by: empId("E002"),
+            finalized_at: at(finalizedOn, 17, 10),
+            ai_review: null,
+            created_at: at(`${month}-25`, 11, 0),
+          },
+        ]),
+      );
+      out.push(
+        ...insert(
+          "payslips",
+          DEMO_PEOPLE.filter(
+            (p) =>
+              officeOf(p).country === c &&
+              addDays(today, -p.joinedDaysAgo) <= `${month}-01` &&
+              (!p.exitedDaysAgo || addDays(today, -p.exitedDaysAgo) >= `${month}-01`),
+          ).map((p) => {
+            const unpaid = p.code === "E014" && ri === 1 ? 2 : 0;
+            const slip = computePayslip(rules, {
+              annualPay: p.ctc,
+              daysInPeriod: daysInMonth(month),
+              unpaidDays: unpaid,
+              reimbursements: p.code === "E013" && ri === 1 ? 11_480 : p.code === "E010" && ri === 1 ? 799 : 0,
+              options: p.options,
+            });
+            return {
+              id: `ps_${month}_${p.code}`,
+              run_id: runId,
+              employee_id: empId(p.code),
+              currency: rules.currency,
+              days_in_period: slip.daysInPeriod,
+              days_payable: slip.daysPayable,
+              earnings: JSON.stringify(slip.earnings),
+              deductions: JSON.stringify(slip.deductions),
+              employer: JSON.stringify(slip.employer),
+              reimbursements: slip.reimbursements,
+              gross: slip.gross,
+              total_deductions: slip.totalDeductions,
+              net: slip.net,
+              employer_cost: slip.employerCost,
+            };
+          }),
+        ),
+      );
+    }
   });
 
   /* Assets */
@@ -809,16 +1184,22 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
   let tagN = 1001;
   for (const p of DEMO_PEOPLE.filter((p) => p.joinedDaysAgo > 0 && p.status !== "exited")) {
     const mac = p.dept === "dep_eng" || p.dept === "dep_prd";
+    const o = officeOf(p);
+    const cost = { INR: mac ? 2_09_900 : 1_24_000, GBP: mac ? 2_199 : 1_349, AED: mac ? 8_999 : 5_499, SGD: mac ? 3_299 : 2_099, USD: mac ? 2_399 : 1_499 }[
+      o.currency
+    ]!;
     assetRows.push({
       id: `ast_${tagN}`,
       tag: `NW-${tagN}`,
       name: mac ? 'MacBook Pro 14" M4' : "ThinkPad T14 Gen 5",
       category: "laptop",
       serial: `SN${(tagN * 7919).toString(36).toUpperCase()}`,
-      status: p.status === "offboarding" ? "assigned" : "assigned",
+      status: "assigned",
       assigned_to: empId(p.code),
       assigned_on: addDays(today, -Math.min(p.joinedDaysAgo, 900)),
-      cost: mac ? 2_09_900 : 1_24_000,
+      office_id: o.id,
+      cost,
+      currency: o.currency,
     });
     tagN++;
   }
@@ -842,7 +1223,9 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
       status,
       assigned_to: status === "assigned" ? empId(pick(["E004", "E022", "E010", "E008"])) : null,
       assigned_on: status === "assigned" ? addDays(today, -60) : null,
+      office_id: OFFICES.blr.id,
       cost,
+      currency: "INR",
     });
     tagN++;
   }
@@ -894,7 +1277,19 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
       desc: "Run full-cycle sales for 200–1,000 employee companies across West India.",
       req: "2+ years closing B2B SaaS deals\nExperience running demos and negotiating with finance and HR buyers\nCRM discipline (HubSpot or Salesforce)\nHindi and English; Marathi a plus",
     },
+    {
+      id: "job_uk",
+      title: "Account Executive, UK & Ireland",
+      dept: "dep_sal",
+      loc: "London",
+      mode: "hybrid",
+      mgr: "E030",
+      openings: 1,
+      desc: "Open new mid-market accounts across the UK and Ireland with Oliver's growing European team.",
+      req: "3+ years closing B2B SaaS deals in the UK\nComfortable running demos for HR and finance leaders\nSalesforce and MEDDICC\nRight to work in the UK",
+    },
   ];
+  const jobOffice: Record<string, string> = { Bengaluru: OFFICES.blr.id, Mangaluru: OFFICES.ixe.id, Mumbai: OFFICES.bom.id, London: OFFICES.lon.id };
   out.push(
     ...insert(
       "jobs",
@@ -902,6 +1297,7 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
         id: j.id,
         title: j.title,
         department_id: j.dept,
+        office_id: jobOffice[j.loc] ?? null,
         location: j.loc,
         work_mode: j.mode,
         description: j.desc,
@@ -1466,7 +1862,11 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
   out.push(
     ...insert(
       "policies",
-      POLICIES.map((p, i) => ({ id: `pol_${i}`, title: p.title, body: p.body })),
+      [...POLICIES, ...DEFAULT_POLICIES("Northwind Labs").filter((d) => d.title === "Code of conduct")].map((p, i) => ({
+        id: `pol_${i}`,
+        title: p.title,
+        body: p.body,
+      })),
     ),
   );
 
@@ -1484,8 +1884,212 @@ export function buildSeedStatements(today: string, opts: { includeDeletes?: bool
         created_at: created(0),
       },
       { id: "nt_4", employee_id: empId("E005"), title: "Ritika Das applied for Product Designer", href: "/recruitment", read_at: null, created_at: created(1) },
-      { id: "nt_5", employee_id: empId("E001"), title: `Payroll for ${thisMonth} is ready to run`, href: "/payroll", read_at: null, created_at: created(0) },
+      {
+        id: "nt_5",
+        employee_id: empId("E001"),
+        title: `Payroll for ${thisMonth} is ready to run in 5 countries`,
+        href: "/payroll",
+        read_at: null,
+        created_at: created(0),
+      },
+      { id: "nt_6", employee_id: empId("E033"), title: "Layla asked to swap a shift with Rami", href: "/approvals", read_at: null, created_at: created(1) },
+      {
+        id: "nt_7",
+        employee_id: empId("E004"),
+        title: "Arjun asked you to sign a confidentiality agreement",
+        href: "/documents",
+        read_at: null,
+        created_at: created(2),
+      },
+      { id: "nt_8", employee_id: empId("E034"), title: "Next week's roster is drafted", href: "/shifts", read_at: null, created_at: created(0) },
     ]),
+  );
+
+  /* Documents, templates, signatures and acknowledgements */
+  out.push(
+    ...insert("document_templates", [
+      { id: "tpl_offer", name: "Offer letter", kind: "offer", body: OFFER_TEMPLATE, created_at: created(400) },
+      { id: "tpl_nda", name: "Confidentiality agreement", kind: "contract", body: NDA_TEMPLATE, created_at: created(400) },
+      { id: "tpl_remote", name: "Remote work agreement", kind: "contract", body: REMOTE_TEMPLATE, created_at: created(200) },
+    ]),
+  );
+  const fill = (tpl: string, code: string) => {
+    const p = personBy.get(code)!;
+    const o = officeOf(p);
+    const mgr = p.mgr ? personBy.get(p.mgr)! : null;
+    const money = new Intl.NumberFormat(o.country === "IN" ? "en-IN" : "en-GB", { style: "currency", currency: o.currency, maximumFractionDigits: 0 }).format(
+      p.ctc,
+    );
+    const vars: Record<string, string> = {
+      "employee.name": p.name,
+      "employee.title": p.title,
+      "employee.joinedOn": addDays(today, -p.joinedDaysAgo),
+      "company.name": "Northwind Labs",
+      "office.name": o.name,
+      "office.country": { IN: "India", GB: "the United Kingdom", AE: "the UAE", SG: "Singapore", US: "the United States" }[o.country]!,
+      "office.timezone": o.timezone,
+      "salary.annual": money,
+      "salary.currency": o.currency,
+      "manager.name": mgr?.name ?? "the leadership team",
+      today: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`)),
+      "custom.days": "3",
+    };
+    return tpl.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k: string) => vars[k] ?? `{{${k}}}`);
+  };
+  type DocRow = { id: string; title: string; kind: string; employee_id: string | null; body: string; audience: string; requires_ack: boolean; d: number };
+  const docRows: DocRow[] = [
+    { id: "doc_coc", title: "Code of conduct", kind: "policy", employee_id: null, body: CODE_OF_CONDUCT, audience: "everyone", requires_ack: true, d: 45 },
+    {
+      id: "doc_handbook",
+      title: "Employee handbook 2026",
+      kind: "policy",
+      employee_id: null,
+      body: HANDBOOK,
+      audience: "everyone",
+      requires_ack: false,
+      d: 300,
+    },
+    {
+      id: "doc_offer_e023",
+      title: "Offer letter — Zoya Khan",
+      kind: "offer",
+      employee_id: empId("E023"),
+      body: fill(OFFER_TEMPLATE, "E023"),
+      audience: "employee",
+      requires_ack: false,
+      d: 12,
+    },
+    {
+      id: "doc_offer_e022",
+      title: "Offer letter — Harsh Vardhan",
+      kind: "offer",
+      employee_id: empId("E022"),
+      body: fill(OFFER_TEMPLATE, "E022"),
+      audience: "employee",
+      requires_ack: false,
+      d: 25,
+    },
+    {
+      id: "doc_nda_e022",
+      title: "Confidentiality agreement — Harsh Vardhan",
+      kind: "contract",
+      employee_id: empId("E022"),
+      body: fill(NDA_TEMPLATE, "E022"),
+      audience: "employee",
+      requires_ack: false,
+      d: 4,
+    },
+    {
+      id: "doc_nda_e004",
+      title: "Confidentiality agreement — Rohan Desai",
+      kind: "contract",
+      employee_id: empId("E004"),
+      body: fill(NDA_TEMPLATE, "E004"),
+      audience: "employee",
+      requires_ack: false,
+      d: 2,
+    },
+    {
+      id: "doc_remote_e034",
+      title: "Remote work agreement — Layla Haddad",
+      kind: "contract",
+      employee_id: empId("E034"),
+      body: fill(REMOTE_TEMPLATE, "E034"),
+      audience: "employee",
+      requires_ack: false,
+      d: 30,
+    },
+  ];
+  out.push(
+    ...insert(
+      "documents",
+      docRows.map((d) => ({
+        id: d.id,
+        title: d.title,
+        kind: d.kind,
+        employee_id: d.employee_id,
+        uploaded_by: empId("E002"),
+        file_name: null,
+        mime: "text/plain",
+        size: new TextEncoder().encode(d.body).length,
+        chunks: 0,
+        body: d.body,
+        sha256: sha256HexSync(d.body),
+        audience: d.audience,
+        requires_ack: d.requires_ack,
+        created_at: created(d.d),
+      })),
+    ),
+  );
+  const docHash = (id: string) => sha256HexSync(docRows.find((d) => d.id === id)!.body);
+  const signature = "M10 40 C 30 10, 50 10, 60 35 S 90 60, 110 30 S 140 10, 160 38 M 60 45 L 150 45";
+  out.push(
+    ...insert("signature_requests", [
+      {
+        id: "sig_0",
+        document_id: "doc_offer_e023",
+        signer_id: empId("E023"),
+        requested_by: empId("E002"),
+        status: "pending",
+        message: "Welcome aboard! Please sign your offer letter before your first day.",
+        created_at: created(12),
+      },
+      {
+        id: "sig_1",
+        document_id: "doc_offer_e022",
+        signer_id: empId("E022"),
+        requested_by: empId("E002"),
+        status: "signed",
+        message: null,
+        signed_name: "Harsh Vardhan",
+        signature,
+        signed_at: created(23, 21),
+        ip: "203.0.113.24",
+        user_agent: "Mozilla/5.0 (Android 15; Mobile)",
+        document_hash: docHash("doc_offer_e022"),
+        created_at: created(25),
+      },
+      {
+        id: "sig_2",
+        document_id: "doc_nda_e022",
+        signer_id: empId("E022"),
+        requested_by: empId("E002"),
+        status: "pending",
+        message: "Standard NDA for all engineers.",
+        created_at: created(4),
+      },
+      {
+        id: "sig_3",
+        document_id: "doc_nda_e004",
+        signer_id: empId("E004"),
+        requested_by: empId("E002"),
+        status: "pending",
+        message: "We're refreshing NDAs for everyone with customer data access. Thanks!",
+        created_at: created(2),
+      },
+      {
+        id: "sig_4",
+        document_id: "doc_remote_e034",
+        signer_id: empId("E034"),
+        requested_by: empId("E033"),
+        status: "signed",
+        message: null,
+        signed_name: "Layla Haddad",
+        signature,
+        signed_at: created(29, 18),
+        ip: "198.51.100.7",
+        user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)",
+        document_hash: docHash("doc_remote_e034"),
+        created_at: created(30),
+      },
+    ]),
+  );
+  const ackers = DEMO_PEOPLE.filter((p) => p.status !== "exited" && !["E004", "E022", "E023", "E014", "E031", "E035", "E039"].includes(p.code));
+  out.push(
+    ...insert(
+      "acknowledgements",
+      ackers.map((p, i) => ({ document_id: "doc_coc", employee_id: empId(p.code), document_hash: docHash("doc_coc"), at: created(44 - (i % 40)) })),
+    ),
   );
 
   return out;

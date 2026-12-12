@@ -1,3 +1,13 @@
+CREATE TABLE `acknowledgements` (
+	`document_id` text NOT NULL,
+	`employee_id` text NOT NULL,
+	`document_hash` text NOT NULL,
+	`at` text NOT NULL,
+	FOREIGN KEY (`document_id`) REFERENCES `documents`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `ack_once_idx` ON `acknowledgements` (`document_id`,`employee_id`);--> statement-breakpoint
 CREATE TABLE `announcements` (
 	`id` text PRIMARY KEY NOT NULL,
 	`author_id` text NOT NULL,
@@ -17,9 +27,24 @@ CREATE TABLE `assets` (
 	`status` text DEFAULT 'available' NOT NULL,
 	`assigned_to` text,
 	`assigned_on` text,
-	`cost` integer DEFAULT 0 NOT NULL
+	`office_id` text,
+	`cost` real DEFAULT 0 NOT NULL,
+	`currency` text NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE `assistant_log` (
+	`id` text PRIMARY KEY NOT NULL,
+	`employee_id` text NOT NULL,
+	`role` text NOT NULL,
+	`page` text,
+	`question` text NOT NULL,
+	`source` text NOT NULL,
+	`answered` integer DEFAULT true NOT NULL,
+	`rating` integer,
+	`created_at` text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX `assistant_log_emp_idx` ON `assistant_log` (`employee_id`,`created_at`);--> statement-breakpoint
 CREATE TABLE `attendance` (
 	`id` text PRIMARY KEY NOT NULL,
 	`employee_id` text NOT NULL,
@@ -65,6 +90,41 @@ CREATE TABLE `departments` (
 	`hue` integer DEFAULT 220 NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE `document_chunks` (
+	`document_id` text NOT NULL,
+	`idx` integer NOT NULL,
+	`data` text NOT NULL,
+	FOREIGN KEY (`document_id`) REFERENCES `documents`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `document_chunks_idx` ON `document_chunks` (`document_id`,`idx`);--> statement-breakpoint
+CREATE TABLE `document_templates` (
+	`id` text PRIMARY KEY NOT NULL,
+	`name` text NOT NULL,
+	`kind` text DEFAULT 'contract' NOT NULL,
+	`body` text NOT NULL,
+	`created_at` text NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `documents` (
+	`id` text PRIMARY KEY NOT NULL,
+	`title` text NOT NULL,
+	`kind` text DEFAULT 'other' NOT NULL,
+	`employee_id` text,
+	`uploaded_by` text NOT NULL,
+	`file_name` text,
+	`mime` text,
+	`size` integer DEFAULT 0 NOT NULL,
+	`chunks` integer DEFAULT 0 NOT NULL,
+	`body` text,
+	`sha256` text NOT NULL,
+	`audience` text DEFAULT 'everyone' NOT NULL,
+	`requires_ack` integer DEFAULT false NOT NULL,
+	`created_at` text NOT NULL,
+	FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `documents_employee_idx` ON `documents` (`employee_id`);--> statement-breakpoint
 CREATE TABLE `employees` (
 	`id` text PRIMARY KEY NOT NULL,
 	`code` text NOT NULL,
@@ -75,7 +135,8 @@ CREATE TABLE `employees` (
 	`title` text NOT NULL,
 	`department_id` text,
 	`manager_id` text,
-	`location` text DEFAULT 'Bengaluru' NOT NULL,
+	`office_id` text,
+	`location` text DEFAULT '' NOT NULL,
 	`employment_type` text DEFAULT 'full_time' NOT NULL,
 	`status` text DEFAULT 'active' NOT NULL,
 	`joined_on` text NOT NULL,
@@ -84,17 +145,26 @@ CREATE TABLE `employees` (
 	`bio` text,
 	`skills` text,
 	`hue` integer DEFAULT 200 NOT NULL,
+	`language` text,
+	`password_hash` text,
+	`invite_token` text,
+	`invite_expires_at` text,
+	`last_seen_at` text,
 	`created_at` text NOT NULL,
-	FOREIGN KEY (`department_id`) REFERENCES `departments`(`id`) ON UPDATE no action ON DELETE no action
+	FOREIGN KEY (`department_id`) REFERENCES `departments`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`office_id`) REFERENCES `offices`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `employees_code_idx` ON `employees` (`code`);--> statement-breakpoint
+CREATE UNIQUE INDEX `employees_email_idx` ON `employees` (`email`);--> statement-breakpoint
 CREATE INDEX `employees_manager_idx` ON `employees` (`manager_id`);--> statement-breakpoint
+CREATE INDEX `employees_invite_idx` ON `employees` (`invite_token`);--> statement-breakpoint
 CREATE TABLE `expenses` (
 	`id` text PRIMARY KEY NOT NULL,
 	`employee_id` text NOT NULL,
 	`category` text NOT NULL,
-	`amount` integer NOT NULL,
+	`amount` real NOT NULL,
+	`currency` text NOT NULL,
 	`spent_on` text NOT NULL,
 	`description` text NOT NULL,
 	`status` text DEFAULT 'pending' NOT NULL,
@@ -108,13 +178,17 @@ CREATE TABLE `holidays` (
 	`id` text PRIMARY KEY NOT NULL,
 	`date` text NOT NULL,
 	`name` text NOT NULL,
-	`optional` integer DEFAULT false NOT NULL
+	`optional` integer DEFAULT false NOT NULL,
+	`country` text,
+	`office_id` text
 );
 --> statement-breakpoint
+CREATE INDEX `holidays_date_idx` ON `holidays` (`date`);--> statement-breakpoint
 CREATE TABLE `jobs` (
 	`id` text PRIMARY KEY NOT NULL,
 	`title` text NOT NULL,
 	`department_id` text,
+	`office_id` text,
 	`location` text NOT NULL,
 	`work_mode` text DEFAULT 'hybrid' NOT NULL,
 	`description` text NOT NULL,
@@ -173,6 +247,8 @@ CREATE TABLE `leave_types` (
 	`name` text NOT NULL,
 	`code` text NOT NULL,
 	`annual_quota` real NOT NULL,
+	`paid` integer DEFAULT true NOT NULL,
+	`country` text,
 	`hue` integer DEFAULT 160 NOT NULL
 );
 --> statement-breakpoint
@@ -192,6 +268,7 @@ CREATE TABLE `notifications` (
 	`id` text PRIMARY KEY NOT NULL,
 	`employee_id` text NOT NULL,
 	`title` text NOT NULL,
+	`vars` text,
 	`href` text,
 	`read_at` text,
 	`created_at` text NOT NULL,
@@ -208,9 +285,51 @@ CREATE TABLE `objectives` (
 	FOREIGN KEY (`owner_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
+CREATE TABLE `offices` (
+	`id` text PRIMARY KEY NOT NULL,
+	`name` text NOT NULL,
+	`city` text NOT NULL,
+	`country` text NOT NULL,
+	`timezone` text NOT NULL,
+	`currency` text NOT NULL,
+	`weekend` text DEFAULT '0,6' NOT NULL,
+	`is_hq` integer DEFAULT false NOT NULL,
+	`hue` integer DEFAULT 200 NOT NULL,
+	`created_at` text NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `org_settings` (
+	`id` text PRIMARY KEY NOT NULL,
+	`org_id` text NOT NULL,
+	`name` text NOT NULL,
+	`industry` text DEFAULT 'technology' NOT NULL,
+	`size` text DEFAULT '11-50' NOT NULL,
+	`country` text NOT NULL,
+	`currency` text NOT NULL,
+	`timezone` text NOT NULL,
+	`locale` text NOT NULL,
+	`language` text DEFAULT 'en' NOT NULL,
+	`week_start` integer DEFAULT 1 NOT NULL,
+	`fx_rates` text DEFAULT '{}' NOT NULL,
+	`setup_step` integer DEFAULT 0 NOT NULL,
+	`setup_done` integer DEFAULT false NOT NULL,
+	`features` text DEFAULT '{"shifts":true,"documents":true}' NOT NULL,
+	`is_demo` integer DEFAULT false NOT NULL,
+	`created_at` text NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `payroll_rules` (
+	`country` text PRIMARY KEY NOT NULL,
+	`rules` text NOT NULL,
+	`updated_by` text,
+	`updated_at` text NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE `payroll_runs` (
 	`id` text PRIMARY KEY NOT NULL,
 	`month` text NOT NULL,
+	`country` text NOT NULL,
+	`currency` text NOT NULL,
 	`status` text DEFAULT 'draft' NOT NULL,
 	`created_by` text NOT NULL,
 	`finalized_at` text,
@@ -218,21 +337,22 @@ CREATE TABLE `payroll_runs` (
 	`created_at` text NOT NULL
 );
 --> statement-breakpoint
+CREATE UNIQUE INDEX `payroll_run_month_country_idx` ON `payroll_runs` (`month`,`country`);--> statement-breakpoint
 CREATE TABLE `payslips` (
 	`id` text PRIMARY KEY NOT NULL,
 	`run_id` text NOT NULL,
 	`employee_id` text NOT NULL,
+	`currency` text NOT NULL,
+	`days_in_period` real NOT NULL,
 	`days_payable` real NOT NULL,
-	`basic` integer NOT NULL,
-	`hra` integer NOT NULL,
-	`special` integer NOT NULL,
-	`reimbursements` integer DEFAULT 0 NOT NULL,
-	`gross` integer NOT NULL,
-	`pf` integer NOT NULL,
-	`esi` integer NOT NULL,
-	`pt` integer NOT NULL,
-	`tds` integer NOT NULL,
-	`net` integer NOT NULL,
+	`earnings` text NOT NULL,
+	`deductions` text NOT NULL,
+	`employer` text NOT NULL,
+	`reimbursements` real DEFAULT 0 NOT NULL,
+	`gross` real NOT NULL,
+	`total_deductions` real NOT NULL,
+	`net` real NOT NULL,
+	`employer_cost` real NOT NULL,
 	FOREIGN KEY (`run_id`) REFERENCES `payroll_runs`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action
 );
@@ -273,10 +393,26 @@ CREATE TABLE `reviews` (
 	FOREIGN KEY (`reviewer_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
+CREATE TABLE `roster_entries` (
+	`id` text PRIMARY KEY NOT NULL,
+	`employee_id` text NOT NULL,
+	`date` text NOT NULL,
+	`shift_id` text,
+	`published` integer DEFAULT false NOT NULL,
+	`note` text,
+	`updated_by` text,
+	`updated_at` text NOT NULL,
+	FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`shift_id`) REFERENCES `shifts`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `roster_emp_date_idx` ON `roster_entries` (`employee_id`,`date`);--> statement-breakpoint
+CREATE INDEX `roster_date_idx` ON `roster_entries` (`date`);--> statement-breakpoint
 CREATE TABLE `salary_structures` (
 	`employee_id` text PRIMARY KEY NOT NULL,
-	`annual_ctc` integer NOT NULL,
-	`tax_regime` text DEFAULT 'new' NOT NULL,
+	`annual_pay` real NOT NULL,
+	`currency` text NOT NULL,
+	`options` text DEFAULT '{}' NOT NULL,
 	`effective_from` text NOT NULL,
 	FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action
 );
@@ -289,6 +425,53 @@ CREATE TABLE `sessions` (
 	FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE TABLE `shift_swaps` (
+	`id` text PRIMARY KEY NOT NULL,
+	`requester_id` text NOT NULL,
+	`date` text NOT NULL,
+	`with_id` text NOT NULL,
+	`reason` text NOT NULL,
+	`colleague_accepted` integer DEFAULT false NOT NULL,
+	`status` text DEFAULT 'pending' NOT NULL,
+	`approver_id` text,
+	`decided_at` text,
+	`created_at` text NOT NULL,
+	FOREIGN KEY (`requester_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`with_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE TABLE `shifts` (
+	`id` text PRIMARY KEY NOT NULL,
+	`name` text NOT NULL,
+	`code` text NOT NULL,
+	`start` text NOT NULL,
+	`end` text NOT NULL,
+	`break_minutes` integer DEFAULT 60 NOT NULL,
+	`office_id` text,
+	`hue` integer DEFAULT 210 NOT NULL,
+	`archived` integer DEFAULT false NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE `signature_requests` (
+	`id` text PRIMARY KEY NOT NULL,
+	`document_id` text NOT NULL,
+	`signer_id` text NOT NULL,
+	`requested_by` text NOT NULL,
+	`status` text DEFAULT 'pending' NOT NULL,
+	`message` text,
+	`signed_name` text,
+	`signature` text,
+	`signed_at` text,
+	`ip` text,
+	`user_agent` text,
+	`document_hash` text,
+	`decline_reason` text,
+	`created_at` text NOT NULL,
+	FOREIGN KEY (`document_id`) REFERENCES `documents`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`signer_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `signature_signer_idx` ON `signature_requests` (`signer_id`);--> statement-breakpoint
 CREATE TABLE `survey_responses` (
 	`id` text PRIMARY KEY NOT NULL,
 	`survey_id` text NOT NULL,

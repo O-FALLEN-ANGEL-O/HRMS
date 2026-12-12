@@ -1,3 +1,8 @@
+/**
+ * Schema of one company's database. Every company (organisation) gets its own
+ * SQLite database inside a Durable Object, so nothing here needs an org id:
+ * isolation between companies is physical, not a WHERE clause.
+ */
 import { sqliteTable, text, integer, real, uniqueIndex, index } from "drizzle-orm/sqlite-core";
 
 export const ROLES = ["admin", "hr", "manager", "employee", "recruiter"] as const;
@@ -5,6 +10,44 @@ export type Role = (typeof ROLES)[number];
 
 const now = () => new Date().toISOString();
 const createdAt = () => text("created_at").notNull().$defaultFn(now);
+
+/* ---------------- Company ---------------- */
+
+/** One row, id = "org". */
+export const orgSettings = sqliteTable("org_settings", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id").notNull(),
+  name: text("name").notNull(),
+  industry: text("industry").notNull().default("technology"),
+  size: text("size").notNull().default("11-50"),
+  country: text("country").notNull(), // ISO 3166-1 alpha-2, headquarters
+  currency: text("currency").notNull(), // ISO 4217, reporting currency
+  timezone: text("timezone").notNull(),
+  locale: text("locale").notNull(), // number and date formatting, e.g. en-IN
+  language: text("language").notNull().default("en"), // default UI language
+  weekStart: integer("week_start").notNull().default(1), // 0 = Sunday, 1 = Monday, 6 = Saturday
+  /** Exchange rates into the reporting currency, e.g. {"USD": 88}. JSON. */
+  fxRates: text("fx_rates").notNull().default("{}"),
+  setupStep: integer("setup_step").notNull().default(0),
+  setupDone: integer("setup_done", { mode: "boolean" }).notNull().default(false),
+  features: text("features").notNull().default('{"shifts":true,"documents":true}'), // JSON flags
+  isDemo: integer("is_demo", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const offices = sqliteTable("offices", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  city: text("city").notNull(),
+  country: text("country").notNull(),
+  timezone: text("timezone").notNull(),
+  currency: text("currency").notNull(),
+  /** Weekend days, comma-separated 0-6 (0 = Sunday). */
+  weekend: text("weekend").notNull().default("0,6"),
+  isHq: integer("is_hq", { mode: "boolean" }).notNull().default(false),
+  hue: integer("hue").notNull().default(200),
+  createdAt: createdAt(),
+});
 
 /* ---------------- People ---------------- */
 
@@ -26,8 +69,9 @@ export const employees = sqliteTable(
     title: text("title").notNull(),
     departmentId: text("department_id").references(() => departments.id),
     managerId: text("manager_id"),
-    location: text("location").notNull().default("Bengaluru"),
-    employmentType: text("employment_type", { enum: ["full_time", "contract", "intern"] })
+    officeId: text("office_id").references(() => offices.id),
+    location: text("location").notNull().default(""), // city, kept in step with the office
+    employmentType: text("employment_type", { enum: ["full_time", "part_time", "contract", "intern"] })
       .notNull()
       .default("full_time"),
     status: text("status", { enum: ["active", "onboarding", "offboarding", "exited"] })
@@ -39,9 +83,19 @@ export const employees = sqliteTable(
     bio: text("bio"),
     skills: text("skills"),
     hue: integer("hue").notNull().default(200),
+    language: text("language"), // UI language override; null = company default
+    passwordHash: text("password_hash"),
+    inviteToken: text("invite_token"),
+    inviteExpiresAt: text("invite_expires_at"),
+    lastSeenAt: text("last_seen_at"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("employees_code_idx").on(t.code), index("employees_manager_idx").on(t.managerId)],
+  (t) => [
+    uniqueIndex("employees_code_idx").on(t.code),
+    uniqueIndex("employees_email_idx").on(t.email),
+    index("employees_manager_idx").on(t.managerId),
+    index("employees_invite_idx").on(t.inviteToken),
+  ],
 );
 
 export const sessions = sqliteTable("sessions", {
@@ -60,6 +114,8 @@ export const leaveTypes = sqliteTable("leave_types", {
   name: text("name").notNull(),
   code: text("code").notNull(),
   annualQuota: real("annual_quota").notNull(),
+  paid: integer("paid", { mode: "boolean" }).notNull().default(true),
+  country: text("country"), // null = offered in every country
   hue: integer("hue").notNull().default(160),
 });
 
@@ -89,14 +145,20 @@ export const leaveRequests = sqliteTable(
   (t) => [index("leave_employee_idx").on(t.employeeId), index("leave_status_idx").on(t.status)],
 );
 
-export const holidays = sqliteTable("holidays", {
-  id: text("id").primaryKey(),
-  date: text("date").notNull(),
-  name: text("name").notNull(),
-  optional: integer("optional", { mode: "boolean" }).notNull().default(false),
-});
+export const holidays = sqliteTable(
+  "holidays",
+  {
+    id: text("id").primaryKey(),
+    date: text("date").notNull(),
+    name: text("name").notNull(),
+    optional: integer("optional", { mode: "boolean" }).notNull().default(false),
+    country: text("country"), // null = every country
+    officeId: text("office_id"), // null = every office in that country (regional holidays name one office)
+  },
+  (t) => [index("holidays_date_idx").on(t.date)],
+);
 
-/* ---------------- Attendance ---------------- */
+/* ---------------- Attendance and shifts ---------------- */
 
 export const attendance = sqliteTable(
   "attendance",
@@ -135,6 +197,54 @@ export const regularizations = sqliteTable("regularizations", {
   createdAt: createdAt(),
 });
 
+export const shifts = sqliteTable("shifts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  code: text("code").notNull(), // short label shown in the roster grid, e.g. "M"
+  start: text("start").notNull(), // HH:MM, office local time
+  end: text("end").notNull(), // HH:MM; earlier than start = ends next day
+  breakMinutes: integer("break_minutes").notNull().default(60),
+  officeId: text("office_id"), // null = any office
+  hue: integer("hue").notNull().default(210),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+});
+
+export const rosterEntries = sqliteTable(
+  "roster_entries",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    shiftId: text("shift_id").references(() => shifts.id), // null = day off
+    published: integer("published", { mode: "boolean" }).notNull().default(false),
+    note: text("note"),
+    updatedBy: text("updated_by"),
+    updatedAt: text("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [uniqueIndex("roster_emp_date_idx").on(t.employeeId, t.date), index("roster_date_idx").on(t.date)],
+);
+
+export const shiftSwaps = sqliteTable("shift_swaps", {
+  id: text("id").primaryKey(),
+  requesterId: text("requester_id")
+    .notNull()
+    .references(() => employees.id),
+  date: text("date").notNull(),
+  withId: text("with_id")
+    .notNull()
+    .references(() => employees.id), // colleague who takes the requester's shift (and gives theirs)
+  reason: text("reason").notNull(),
+  colleagueAccepted: integer("colleague_accepted", { mode: "boolean" }).notNull().default(false),
+  status: text("status", { enum: ["pending", "approved", "rejected", "cancelled"] })
+    .notNull()
+    .default("pending"),
+  approverId: text("approver_id"),
+  decidedAt: text("decided_at"),
+  createdAt: createdAt(),
+});
+
 /* ---------------- Money ---------------- */
 
 export const expenses = sqliteTable("expenses", {
@@ -143,7 +253,8 @@ export const expenses = sqliteTable("expenses", {
     .notNull()
     .references(() => employees.id),
   category: text("category", { enum: ["travel", "meals", "internet", "equipment", "learning", "other"] }).notNull(),
-  amount: integer("amount").notNull(), // whole rupees
+  amount: real("amount").notNull(),
+  currency: text("currency").notNull(),
   spentOn: text("spent_on").notNull(),
   description: text("description").notNull(),
   status: text("status", { enum: ["pending", "approved", "rejected", "reimbursed"] })
@@ -158,24 +269,41 @@ export const salaryStructures = sqliteTable("salary_structures", {
   employeeId: text("employee_id")
     .primaryKey()
     .references(() => employees.id),
-  annualCtc: integer("annual_ctc").notNull(),
-  taxRegime: text("tax_regime", { enum: ["new", "old"] })
-    .notNull()
-    .default("new"),
+  /** Annual pay in `currency`. In countries where pay is quoted as cost to company (India), this is CTC. */
+  annualPay: real("annual_pay").notNull(),
+  currency: text("currency").notNull(),
+  /** Per-person payroll options, JSON: e.g. {"cpf": true} in Singapore, {"stateTaxRate": 4.5} in the US. */
+  options: text("options").notNull().default("{}"),
   effectiveFrom: text("effective_from").notNull(),
 });
 
-export const payrollRuns = sqliteTable("payroll_runs", {
-  id: text("id").primaryKey(),
-  month: text("month").notNull(), // YYYY-MM
-  status: text("status", { enum: ["draft", "finalized"] })
-    .notNull()
-    .default("draft"),
-  createdBy: text("created_by").notNull(),
-  finalizedAt: text("finalized_at"),
-  aiReview: text("ai_review"),
-  createdAt: createdAt(),
+/** Editable payroll rules per country. See src/lib/payroll/engine.ts for the shape. */
+export const payrollRules = sqliteTable("payroll_rules", {
+  country: text("country").primaryKey(),
+  rules: text("rules").notNull(), // JSON
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at").notNull().$defaultFn(now),
 });
+
+export const payrollRuns = sqliteTable(
+  "payroll_runs",
+  {
+    id: text("id").primaryKey(),
+    month: text("month").notNull(), // YYYY-MM
+    country: text("country").notNull(),
+    currency: text("currency").notNull(),
+    status: text("status", { enum: ["draft", "finalized"] })
+      .notNull()
+      .default("draft"),
+    createdBy: text("created_by").notNull(),
+    finalizedAt: text("finalized_at"),
+    aiReview: text("ai_review"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("payroll_run_month_country_idx").on(t.month, t.country)],
+);
+
+export type PayLine = { code: string; label: string; amount: number };
 
 export const payslips = sqliteTable(
   "payslips",
@@ -187,17 +315,17 @@ export const payslips = sqliteTable(
     employeeId: text("employee_id")
       .notNull()
       .references(() => employees.id),
+    currency: text("currency").notNull(),
+    daysInPeriod: real("days_in_period").notNull(),
     daysPayable: real("days_payable").notNull(),
-    basic: integer("basic").notNull(),
-    hra: integer("hra").notNull(),
-    special: integer("special").notNull(),
-    reimbursements: integer("reimbursements").notNull().default(0),
-    gross: integer("gross").notNull(),
-    pf: integer("pf").notNull(),
-    esi: integer("esi").notNull(),
-    pt: integer("pt").notNull(),
-    tds: integer("tds").notNull(),
-    net: integer("net").notNull(),
+    earnings: text("earnings").notNull(), // JSON PayLine[]
+    deductions: text("deductions").notNull(), // JSON PayLine[]
+    employer: text("employer").notNull(), // JSON PayLine[], employer contributions
+    reimbursements: real("reimbursements").notNull().default(0),
+    gross: real("gross").notNull(),
+    totalDeductions: real("total_deductions").notNull(),
+    net: real("net").notNull(),
+    employerCost: real("employer_cost").notNull(),
   },
   (t) => [uniqueIndex("payslip_run_emp_idx").on(t.runId, t.employeeId)],
 );
@@ -208,14 +336,16 @@ export const assets = sqliteTable("assets", {
   id: text("id").primaryKey(),
   tag: text("tag").notNull(),
   name: text("name").notNull(),
-  category: text("category", { enum: ["laptop", "monitor", "phone", "accessory", "furniture"] }).notNull(),
+  category: text("category", { enum: ["laptop", "monitor", "phone", "accessory", "furniture", "vehicle", "tool", "uniform"] }).notNull(),
   serial: text("serial"),
   status: text("status", { enum: ["available", "assigned", "repair", "retired"] })
     .notNull()
     .default("available"),
   assignedTo: text("assigned_to"),
   assignedOn: text("assigned_on"),
-  cost: integer("cost").notNull().default(0),
+  officeId: text("office_id"),
+  cost: real("cost").notNull().default(0),
+  currency: text("currency").notNull(),
 });
 
 /* ---------------- Recruiting ---------------- */
@@ -224,6 +354,7 @@ export const jobs = sqliteTable("jobs", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   departmentId: text("department_id").references(() => departments.id),
+  officeId: text("office_id"),
   location: text("location").notNull(),
   workMode: text("work_mode", { enum: ["onsite", "hybrid", "remote"] })
     .notNull()
@@ -407,6 +538,98 @@ export const surveyResponses = sqliteTable(
   (t) => [uniqueIndex("survey_once_idx").on(t.surveyId, t.employeeId)],
 );
 
+/* ---------------- Documents and e-signatures ---------------- */
+
+export const DOCUMENT_KINDS = ["policy", "contract", "offer", "payroll", "identity", "certificate", "other"] as const;
+
+export const documents = sqliteTable(
+  "documents",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    kind: text("kind", { enum: DOCUMENT_KINDS }).notNull().default("other"),
+    /** Whose file this is (personal documents). null = company document. */
+    employeeId: text("employee_id").references(() => employees.id, { onDelete: "cascade" }),
+    uploadedBy: text("uploaded_by").notNull(),
+    /** Uploaded file: stored in `document_chunks`. Generated document: `body` holds the text. */
+    fileName: text("file_name"),
+    mime: text("mime"),
+    size: integer("size").notNull().default(0),
+    chunks: integer("chunks").notNull().default(0),
+    body: text("body"),
+    sha256: text("sha256").notNull(),
+    /** Company documents: who can see them. */
+    audience: text("audience", { enum: ["everyone", "people_team", "employee"] })
+      .notNull()
+      .default("everyone"),
+    requiresAck: integer("requires_ack", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("documents_employee_idx").on(t.employeeId)],
+);
+
+export const documentChunks = sqliteTable(
+  "document_chunks",
+  {
+    documentId: text("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    data: text("data").notNull(), // base64
+  },
+  (t) => [uniqueIndex("document_chunks_idx").on(t.documentId, t.idx)],
+);
+
+export const documentTemplates = sqliteTable("document_templates", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  kind: text("kind", { enum: DOCUMENT_KINDS }).notNull().default("contract"),
+  body: text("body").notNull(), // text with {{merge.fields}}
+  createdAt: createdAt(),
+});
+
+export const signatureRequests = sqliteTable(
+  "signature_requests",
+  {
+    id: text("id").primaryKey(),
+    documentId: text("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    signerId: text("signer_id")
+      .notNull()
+      .references(() => employees.id),
+    requestedBy: text("requested_by").notNull(),
+    status: text("status", { enum: ["pending", "signed", "declined"] })
+      .notNull()
+      .default("pending"),
+    message: text("message"),
+    signedName: text("signed_name"),
+    signature: text("signature"), // SVG path data of the drawn signature
+    signedAt: text("signed_at"),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    documentHash: text("document_hash"), // SHA-256 of the document at the moment of signing
+    declineReason: text("decline_reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("signature_signer_idx").on(t.signerId)],
+);
+
+export const acknowledgements = sqliteTable(
+  "acknowledgements",
+  {
+    documentId: text("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    documentHash: text("document_hash").notNull(),
+    at: text("at").notNull().$defaultFn(now),
+  },
+  (t) => [uniqueIndex("ack_once_idx").on(t.documentId, t.employeeId)],
+);
+
 /* ---------------- Knowledge, notifications, audit ---------------- */
 
 export const policies = sqliteTable("policies", {
@@ -422,7 +645,10 @@ export const notifications = sqliteTable(
     employeeId: text("employee_id")
       .notNull()
       .references(() => employees.id, { onDelete: "cascade" }),
+    /** English text, used as the translation key. */
     title: text("title").notNull(),
+    /** JSON values for {placeholders} in the title. */
+    vars: text("vars"),
     href: text("href"),
     readAt: text("read_at"),
     createdAt: createdAt(),
@@ -439,3 +665,23 @@ export const auditLog = sqliteTable("audit_log", {
   detail: text("detail"),
   createdAt: createdAt(),
 });
+
+/** One question asked of the assistant. Used for rate limits and the admin's "what people ask" report; answers are not stored. */
+export const assistantLog = sqliteTable(
+  "assistant_log",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id").notNull(),
+    role: text("role").notNull(),
+    page: text("page"),
+    question: text("question").notNull(),
+    /** "ai" | "rules" | "sensitive" | "guide" */
+    source: text("source").notNull(),
+    /** False when the assistant had nothing to go on. */
+    answered: integer("answered", { mode: "boolean" }).notNull().default(true),
+    /** 1 helpful, -1 not helpful. */
+    rating: integer("rating"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("assistant_log_emp_idx").on(t.employeeId, t.createdAt)],
+);

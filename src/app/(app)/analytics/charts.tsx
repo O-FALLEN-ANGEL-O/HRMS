@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
 import { useState } from "react";
 import { Panel, Stat } from "@/components/ui";
 
@@ -208,6 +209,7 @@ export function Charts({
   tiles,
   headcount,
   byDept,
+  byCountry,
   attendance,
   leaveByType,
   company,
@@ -215,13 +217,15 @@ export function Charts({
   tiles: { label: string; value: string; sub: string }[];
   headcount: Point[];
   byDept: Point[];
+  byCountry: Point[];
   attendance: Point[];
   leaveByType: Point[];
   company: boolean;
 }) {
+  const t = useT();
   return (
     <div className="space-y-6">
-      <section aria-label="Key numbers" className="panel bg-line grid grid-cols-2 gap-px overflow-hidden sm:grid-cols-3 lg:grid-cols-5">
+      <section aria-label={t("Key numbers")} className="panel bg-line grid grid-cols-2 gap-px overflow-hidden sm:grid-cols-3 lg:grid-cols-5">
         {tiles.map((t) => (
           <div key={t.label} className="bg-surface px-4 py-4">
             <Stat label={t.label} value={t.value} sub={t.sub} />
@@ -230,22 +234,27 @@ export function Charts({
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <ChartPanel title="Headcount, last 12 months" data={headcount}>
-          <ColumnChart data={headcount} kind="area" unit=" people" color="var(--ink)" tickEvery={2} />
+        <ChartPanel title={t("Headcount, last 12 months")} data={headcount}>
+          <ColumnChart data={headcount} kind="area" unit={` ${t("people")}`} color="var(--ink)" tickEvery={2} />
         </ChartPanel>
 
-        <ChartPanel title="Attendance, last 20 working days" data={attendance} unit="%">
-          <ColumnChart data={attendance} kind="bars" max={100} unit="% present" color="var(--sky)" tickEvery={4} format={(v) => `${v}%`} />
+        <ChartPanel title={t("Attendance, last 20 working days")} data={attendance} unit="%">
+          <ColumnChart data={attendance} kind="bars" max={100} unit={`% ${t("present")}`} color="var(--sky)" tickEvery={4} format={(v) => `${v}%`} />
         </ChartPanel>
 
         {company ? (
-          <ChartPanel title="People by team" data={byDept}>
-            <BarList data={byDept} unit=" people" color="var(--ink)" />
+          <ChartPanel title={t("People by team")} data={byDept}>
+            <BarList data={byDept} unit="" color="var(--ink)" />
+          </ChartPanel>
+        ) : null}
+        {company && byCountry.length > 1 ? (
+          <ChartPanel title={t("People by country")} data={byCountry}>
+            <BarList data={byCountry} unit="" color="var(--sky)" />
           </ChartPanel>
         ) : null}
 
-        <ChartPanel title="Leave days taken this year" data={leaveByType} unit=" days">
-          <BarList data={leaveByType} unit=" days" color="var(--teal)" />
+        <ChartPanel title={t("Leave days taken this year")} data={leaveByType} unit={` ${t("days")}`}>
+          <BarList data={leaveByType} unit={` ${t("days")}`} color="var(--teal)" />
         </ChartPanel>
       </div>
     </div>

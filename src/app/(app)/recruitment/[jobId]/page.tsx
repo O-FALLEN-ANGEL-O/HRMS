@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
@@ -9,6 +10,7 @@ import { Pipeline, JobControls } from "./board";
 export default async function JobPage({ params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params;
   const user = await requireUser();
+  const t = await getT();
   const db = await getDb();
   const job = await db.query.jobs.findFirst({ where: eq(schema.jobs.id, jobId) });
   if (!job) notFound();
@@ -22,7 +24,7 @@ export default async function JobPage({ params }: { params: Promise<{ jobId: str
     <div className="space-y-6">
       <nav className="text-ink-3 text-sm">
         <Link href="/recruitment" className="hover:text-ink">
-          Recruitment
+          {t("Recruitment")}
         </Link>{" "}
         / {job.title}
       </nav>
@@ -36,7 +38,7 @@ export default async function JobPage({ params }: { params: Promise<{ jobId: str
             {dept?.name}, {job.location} ({job.workMode})
           </p>
           <details className="mt-3 text-sm">
-            <summary className="text-sky cursor-pointer">Role and requirements</summary>
+            <summary className="text-sky cursor-pointer">{t("Role and requirements")}</summary>
             <p className="text-ink-2 mt-2">{job.description}</p>
             <ul className="mt-2 list-disc space-y-0.5 pl-5">
               {job.requirements.split("\n").map((r, i) => (
@@ -63,8 +65,8 @@ export default async function JobPage({ params }: { params: Promise<{ jobId: str
         }))}
       />
       <p className="text-ink-3 text-xs">
-        Match scores compare the resume to the requirements only. <Pill>AI</Pill> scores come from Workers AI; <Pill>Keywords</Pill> scores come from the
-        built-in matcher when AI isn&apos;t available. Use them to prioritise reading, not to decide.
+        {t("Match scores compare the resume to the requirements only.")} <Pill>AI</Pill> scores come from Workers AI; <Pill>{t("Keywords")}</Pill> scores come
+        from the built-in matcher when AI isn&apos;t available. Use them to prioritise reading, not to decide.
       </p>
     </div>
   );

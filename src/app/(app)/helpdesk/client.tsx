@@ -1,5 +1,7 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
+
 import Link from "next/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
@@ -10,36 +12,37 @@ import { Button, Field, SubmitButton } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 export function NewTicket() {
+  const t = useT();
   return (
     <FormDialog
       openParam="new"
-      title="Raise a ticket"
-      description="Describe the problem; it's sorted into the right team and priority automatically."
+      title={t("Raise a ticket")}
+      description={t("Describe the problem; it's sorted into the right team and priority automatically.")}
       action={createTicket}
       trigger={
         <Button variant="accent">
-          <Plus aria-hidden /> Raise a ticket
+          <Plus aria-hidden /> {t("Raise a ticket")}
         </Button>
       }
     >
       {() => (
         <>
-          <Field label="Subject" htmlFor="subject">
+          <Field label={t("Subject")} htmlFor="subject">
             <input id="subject" name="subject" className="field" required minLength={4} placeholder="e.g. Can't connect to the VPN" />
           </Field>
-          <Field label="Details" htmlFor="description">
+          <Field label={t("Details")} htmlFor="description">
             <textarea
               id="description"
               name="description"
               className="field min-h-32"
               required
               minLength={10}
-              placeholder="What happened, since when, and what you've tried"
+              placeholder={t("What happened, since when, and what you've tried")}
             />
           </Field>
           <div className="flex justify-end">
-            <SubmitButton variant="accent" pendingLabel="Sorting…">
-              Raise ticket
+            <SubmitButton variant="accent" pendingLabel={t("Sorting…")}>
+              {t("Raise ticket")}
             </SubmitButton>
           </div>
         </>
@@ -49,8 +52,9 @@ export function NewTicket() {
 }
 
 export function TicketFilters({ view, counts }: { view: string; counts: { open: number; resolved: number; all: number } }) {
+  const t = useT();
   return (
-    <nav aria-label="Ticket views" className="flex gap-1.5">
+    <nav aria-label={t("Ticket views")} className="flex gap-1.5">
       {(["open", "resolved", "all"] as const).map((v) => (
         <Link
           key={v}
@@ -87,6 +91,7 @@ export function TicketSidebar({
   desk: boolean;
   isRequester: boolean;
 }) {
+  const t = useT();
   const [pending, start] = useTransition();
   const set = (patch: Parameters<typeof updateTicket>[1]) =>
     start(async () => {
@@ -101,16 +106,16 @@ export function TicketSidebar({
     ) : null;
   return (
     <div className="space-y-4">
-      <Field label="Status" htmlFor="t-status">
+      <Field label={t("Status")} htmlFor="t-status">
         <select id="t-status" className="field" value={status} disabled={pending} onChange={(e) => set({ status: e.target.value as typeof status })}>
-          <option value="open">Open</option>
-          <option value="in_progress">In progress</option>
-          <option value="resolved">Resolved</option>
+          <option value="open">{t("Open")}</option>
+          <option value="in_progress">{t("In progress")}</option>
+          <option value="resolved">{t("Resolved")}</option>
         </select>
       </Field>
-      <Field label="Assigned to" htmlFor="t-assignee">
+      <Field label={t("Assigned to")} htmlFor="t-assignee">
         <select id="t-assignee" className="field" value={assigneeId ?? ""} disabled={pending} onChange={(e) => set({ assigneeId: e.target.value || null })}>
-          <option value="">Unassigned</option>
+          <option value="">{t("Unassigned")}</option>
           {people.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -119,18 +124,18 @@ export function TicketSidebar({
         </select>
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Team" htmlFor="t-cat">
+        <Field label={t("Team")} htmlFor="t-cat">
           <select id="t-cat" className="field" value={category} disabled={pending} onChange={(e) => set({ category: e.target.value as typeof category })}>
             {["IT", "HR", "Payroll", "Facilities", "General"].map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         </Field>
-        <Field label="Priority" htmlFor="t-pri">
+        <Field label={t("Priority")} htmlFor="t-pri">
           <select id="t-pri" className="field" value={priority} disabled={pending} onChange={(e) => set({ priority: e.target.value as typeof priority })}>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
+            <option value="low">{t("Low")}</option>
+            <option value="medium">{t("Medium")}</option>
+            <option value="high">{t("High")}</option>
           </select>
         </Field>
       </div>

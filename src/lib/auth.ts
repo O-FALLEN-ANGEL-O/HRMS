@@ -3,68 +3,91 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { getDb, schema } from "@/db/client";
+import { currentOrgId, orgDb, schema, SESSION_COOKIE } from "@/db/client";
 import type { Role } from "@/db/schema";
+import { parseWeekend } from "./countries";
 
-export const SESSION_COOKIE = "hrp_session";
-const SESSION_DAYS = 7;
+const SESSION_DAYS = 14;
 
 export type CurrentUser = typeof schema.employees.$inferSelect & {
+  orgId: string;
   departmentName: string | null;
   reportCount: number;
+  office: { id: string; name: string; city: string; country: string; timezone: string; currency: string; weekend: number[] } | null;
 };
 
-export async function createSession(employeeId: string) {
-  const db = await getDb();
-  const id = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
-  await db.insert(schema.sessions).values({ id, employeeId, expiresAt });
+/** `remember: false` keeps the session for a day and only until the browser closes. */
+export async function createSession(orgId: string, employeeId: string, opts: { remember?: boolean } = {}) {
+  const remember = opts.remember ?? true;
+  const db = await orgDb(orgId);
+  const id = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+  const expiresAt = new Date(Date.now() + (remember ? SESSION_DAYS : 1) * 86_400_000).toISOString();
+  await db.batch([
+    db.insert(schema.sessions).values({ id, employeeId, expiresAt }),
+    db.update(schema.employees).set({ lastSeenAt: new Date().toISOString() }).where(eq(schema.employees.id, employeeId)),
+  ]);
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, id, {
+  jar.set(SESSION_COOKIE, `${orgId}.${id}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    expires: new Date(expiresAt),
+    ...(remember ? { expires: new Date(expiresAt) } : {}),
   });
 }
 
 export async function destroySession() {
   const jar = await cookies();
-  const id = jar.get(SESSION_COOKIE)?.value;
-  if (id) {
-    const db = await getDb();
-    await db.delete(schema.sessions).where(eq(schema.sessions.id, id));
+  const [orgId, id] = (jar.get(SESSION_COOKIE)?.value ?? "").split(".");
+  if (orgId && id) {
+    try {
+      const db = await orgDb(orgId);
+      await db.delete(schema.sessions).where(eq(schema.sessions.id, id));
+    } catch {
+      // The company may no longer exist; clearing the cookie is enough.
+    }
   }
   jar.delete(SESSION_COOKIE);
 }
 
 /** The signed-in employee, or null. Cached per request. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const jar = await cookies();
-  const id = jar.get(SESSION_COOKIE)?.value;
+  const orgId = await currentOrgId();
+  if (!orgId) return null;
+  const id = (await cookies()).get(SESSION_COOKIE)?.value.split(".")[1];
   if (!id) return null;
-  const db = await getDb();
-  // One round trip: the session, the employee, their team name and how many people report to them.
+  const db = await orgDb(orgId);
+  // One round trip: session, employee, team, office and how many people report to them.
   const rows = await db
     .select({
       e: schema.employees,
       departmentName: schema.departments.name,
-      reportCount: sql<number>`(select count(*) from employees r where r.manager_id = ${schema.employees.id})`,
+      office: schema.offices,
+      reportCount: sql<number>`(select count(*) from employees r where r.manager_id = ${schema.employees.id} and r.status != 'exited')`,
     })
     .from(schema.sessions)
     .innerJoin(schema.employees, eq(schema.sessions.employeeId, schema.employees.id))
     .leftJoin(schema.departments, eq(schema.employees.departmentId, schema.departments.id))
+    .leftJoin(schema.offices, eq(schema.employees.officeId, schema.offices.id))
     .where(and(eq(schema.sessions.id, id), gt(schema.sessions.expiresAt, new Date().toISOString())))
     .limit(1);
   const row = rows[0];
-  if (!row) return null;
-  return { ...row.e, departmentName: row.departmentName, reportCount: Number(row.reportCount) };
+  if (!row || row.e.status === "exited") return null;
+  const o = row.office;
+  return {
+    ...row.e,
+    orgId,
+    departmentName: row.departmentName,
+    reportCount: Number(row.reportCount),
+    office: o
+      ? { id: o.id, name: o.name, city: o.city, country: o.country, timezone: o.timezone, currency: o.currency, weekend: parseWeekend(o.weekend) }
+      : null,
+  };
 });
 
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/");
+  if (!user) redirect("/login");
   return user;
 }
 
@@ -84,8 +107,9 @@ export const canRecruit = (u: { role: Role }) => u.role === "recruiter" || isPeo
 export const canPostAnnouncements = (u: { role: Role }) => isPeopleTeam(u) || u.role === "manager";
 export const hasReports = (u: CurrentUser) => u.reportCount > 0;
 export const canSeeAnalytics = (u: CurrentUser) => isPeopleTeam(u) || u.role === "manager";
+export const canManageRoster = (u: CurrentUser) => isPeopleTeam(u) || u.reportCount > 0;
 
-/** Can `user` approve requests (leave, expenses, attendance) raised by `employee`? */
+/** Can `user` approve requests (leave, expenses, attendance, swaps) raised by `employee`? */
 export function canApproveFor(user: CurrentUser, employee: { id: string; managerId: string | null }) {
   if (employee.id === user.id) return false;
   return employee.managerId === user.id || isPeopleTeam(user);

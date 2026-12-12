@@ -1,3 +1,6 @@
+import { getOrg } from "@/lib/org";
+import { getFmt } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Suspense } from "react";
 import { eq, inArray } from "drizzle-orm";
@@ -6,7 +9,7 @@ import { getDb, schema } from "@/db/client";
 import { requireRole, canRecruit, isPeopleTeam } from "@/lib/auth";
 import { EmptyState, PageHeader, StatusPill } from "@/components/ui";
 import { CANDIDATE_STAGES } from "@/db/schema";
-import { timeAgo } from "@/lib/utils";
+
 import { NewJob } from "./client";
 
 export const metadata = { title: "Recruitment" };
@@ -22,6 +25,8 @@ const STAGE_COLOR: Record<string, string> = {
 
 export default async function RecruitmentPage() {
   const user = await requireRole((u) => canRecruit(u) || u.role === "manager");
+  const t = await getT();
+  const fmt = await getFmt();
   const db = await getDb();
   const [allJobs, cands, departments, managers] = await Promise.all([
     db
@@ -42,7 +47,7 @@ export default async function RecruitmentPage() {
   return (
     <>
       <PageHeader
-        title="Recruitment"
+        title={t("Recruitment")}
         description={
           canRecruit(user)
             ? "Open roles and where every candidate stands. New candidates get a resume match score when added."
@@ -51,7 +56,11 @@ export default async function RecruitmentPage() {
         actions={
           canRecruit(user) ? (
             <Suspense>
-              <NewJob departments={departments.map((d) => ({ id: d.id, name: d.name }))} managers={managers} />
+              <NewJob
+                departments={departments.map((d) => ({ id: d.id, name: d.name }))}
+                managers={managers}
+                offices={(await getOrg()).offices.map((o) => ({ id: o.id, name: o.name }))}
+              />
             </Suspense>
           ) : null
         }
@@ -74,10 +83,11 @@ export default async function RecruitmentPage() {
                     {j.status !== "open" ? <StatusPill status={j.status} /> : null}
                   </div>
                   <p className="text-ink-2 text-sm">
-                    {dept}, {j.location} ({j.workMode}), {j.openings === 1 ? "1 opening" : `${j.openings} openings`}
+                    {dept}, {j.location} ({t(j.workMode === "onsite" ? "Onsite" : j.workMode === "hybrid" ? "Hybrid" : "Remote")}),{" "}
+                    {t.plural(j.openings, "{n} opening", "{n} openings")}
                   </p>
                   <p className="text-ink-3 text-xs">
-                    Hiring manager {manager}, opened {timeAgo(j.createdAt)}
+                    Hiring manager {manager}, opened {fmt.timeAgo(j.createdAt)}
                   </p>
                 </div>
                 <div>

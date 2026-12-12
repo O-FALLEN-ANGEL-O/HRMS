@@ -17,11 +17,17 @@ import {
   Users,
   Wallet,
   Activity,
+  CalendarClock,
+  FileSignature,
+  Rocket,
   type LucideIcon,
 } from "lucide-react";
 
 export const ICONS: Record<string, LucideIcon> = {
   home: Home,
+  rocket: Rocket,
+  calendarClock: CalendarClock,
+  fileSignature: FileSignature,
   inbox: Inbox,
   clock: Clock,
   palm: TreePalm,

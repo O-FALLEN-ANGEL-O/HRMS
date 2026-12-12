@@ -1,9 +1,11 @@
+import { getFmt } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
-import { quarterLabel, todayIST } from "@/lib/utils";
+import { quarterLabel } from "@/lib/utils";
 import { PerformanceView, type Objective, type Review } from "./client";
 
 export const metadata = { title: "Goals & reviews" };
@@ -12,6 +14,8 @@ const reviewer = alias(schema.employees, "reviewer");
 
 export default async function PerformancePage() {
   const user = await requireUser();
+  const t = await getT();
+  const fmt = await getFmt();
   const db = await getDb();
   const team = await db.select({ id: schema.employees.id }).from(schema.employees).where(eq(schema.employees.managerId, user.id));
   const teamIds = team.map((t) => t.id);
@@ -65,8 +69,8 @@ export default async function PerformancePage() {
   return (
     <>
       <PageHeader
-        title="Goals & reviews"
-        description={`${quarterLabel(todayIST())} goals for you${teamIds.length ? ", your team" : ""} and the company, plus performance reviews.`}
+        title={t("Goals & reviews")}
+        description={`${quarterLabel(fmt.today())} goals for you${teamIds.length ? ", your team" : ""} and the company, plus performance reviews.`}
       />
       <PerformanceView objectives={objectives} reviews={reviews} hasTeam={teamIds.length > 0} />
     </>

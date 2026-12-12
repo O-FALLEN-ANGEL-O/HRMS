@@ -1,5 +1,6 @@
 "use client";
 
+import { useFmt, useT } from "@/lib/i18n/client";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Plus, MoreHorizontal } from "lucide-react";
@@ -7,7 +8,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { addAsset, assignAsset, setAssetStatus } from "@/app/actions/support";
 import { FormDialog } from "@/components/form-dialog";
 import { Avatar, Button, Dialog, DialogContent, Field, StatusPill, SubmitButton } from "@/components/ui";
-import { cn, formatDate, formatINR } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 type Item = {
   id: string;
@@ -19,11 +20,14 @@ type Item = {
   assignedTo: string | null;
   assignedOn: string | null;
   cost: number;
+  currency: string;
   holder: string | null;
   holderHue: number | null;
 };
 
 export function Inventory({ items, people }: { items: Item[]; people: { id: string; name: string }[] }) {
+  const t = useT();
+  const fmt = useFmt();
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [assigning, setAssigning] = useState<Item | null>(null);
@@ -48,10 +52,10 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
     <section className="panel overflow-hidden">
       <div className="border-line flex flex-col gap-3 border-b px-5 py-3 sm:flex-row sm:items-center">
         <label htmlFor="asset-q" className="sr-only">
-          Search assets
+          {t("Search assets")}
         </label>
-        <input id="asset-q" className="field sm:max-w-xs" placeholder="Tag, item, person or serial" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+        <input id="asset-q" className="field sm:max-w-xs" placeholder={t("Tag, item, person or serial")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Filter by status")}>
           {["all", "assigned", "available", "repair", "retired"].map((s) => (
             <button
               key={s}
@@ -68,13 +72,13 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
         <table className="w-full text-sm">
           <thead className="text-ink-3 text-left">
             <tr className="border-line border-b">
-              <th className="px-5 py-2.5 font-medium">Tag</th>
-              <th className="px-3 py-2.5 font-medium">Item</th>
-              <th className="px-3 py-2.5 font-medium">With</th>
-              <th className="px-3 py-2.5 font-medium">Status</th>
-              <th className="px-3 py-2.5 text-right font-medium">Cost</th>
+              <th className="px-5 py-2.5 font-medium">{t("Tag")}</th>
+              <th className="px-3 py-2.5 font-medium">{t("Item")}</th>
+              <th className="px-3 py-2.5 font-medium">{t("With")}</th>
+              <th className="px-3 py-2.5 font-medium">{t("Status")}</th>
+              <th className="px-3 py-2.5 text-right font-medium">{t("Cost")}</th>
               <th className="px-5 py-2.5">
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">{t("Actions")}</span>
               </th>
             </tr>
           </thead>
@@ -90,7 +94,7 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
                   {i.holder ? (
                     <span className="flex items-center gap-2">
                       <Avatar name={i.holder} hue={i.holderHue ?? 200} size={24} /> {i.holder}
-                      <span className="text-ink-3 text-xs">since {formatDate(i.assignedOn)}</span>
+                      <span className="text-ink-3 text-xs">{t("since {date}", { date: fmt.date(i.assignedOn) })}</span>
                     </span>
                   ) : (
                     <span className="text-ink-3">—</span>
@@ -99,11 +103,11 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
                 <td className="px-3 py-2.5">
                   <StatusPill status={i.status} />
                 </td>
-                <td className="tabular px-3 py-2.5 text-right">{formatINR(i.cost)}</td>
+                <td className="tabular px-3 py-2.5 text-right">{fmt.money(i.cost, i.currency)}</td>
                 <td className="px-5 py-2.5 text-right">
                   <Menu.Root>
                     <Menu.Trigger asChild>
-                      <Button variant="ghost" size="icon" aria-label={`Actions for ${i.tag}`} disabled={pending}>
+                      <Button variant="ghost" size="icon" aria-label={`${t("Actions")} ${i.tag}`} disabled={pending}>
                         <MoreHorizontal />
                       </Button>
                     </Menu.Trigger>
@@ -160,7 +164,7 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
             ))}
           </tbody>
         </table>
-        {shown.length === 0 ? <p className="text-ink-2 px-5 py-8 text-center text-sm">No assets match.</p> : null}
+        {shown.length === 0 ? <p className="text-ink-2 px-5 py-8 text-center text-sm">{t("No assets match.")}</p> : null}
       </div>
       <Dialog open={!!assigning} onOpenChange={(o) => !o && setAssigning(null)}>
         {assigning ? (
@@ -173,10 +177,10 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
               }}
               className="space-y-4"
             >
-              <Field label="Give it to" htmlFor="assignee">
+              <Field label={t("Give it to")} htmlFor="assignee">
                 <select id="assignee" className="field" value={to} onChange={(e) => setTo(e.target.value)} required>
                   <option value="" disabled>
-                    Choose someone
+                    {t("Choose someone")}
                   </option>
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -186,7 +190,7 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
                 </select>
               </Field>
               <div className="flex justify-end">
-                <Button type="submit">Assign</Button>
+                <Button type="submit">{t("Assign")}</Button>
               </div>
             </form>
           </DialogContent>
@@ -196,41 +200,56 @@ export function Inventory({ items, people }: { items: Item[]; people: { id: stri
   );
 }
 
-export function AddAsset() {
+export function AddAsset({ offices, defaultOffice }: { offices: { id: string; name: string; currency: string }[]; defaultOffice: string | null }) {
+  const t = useT();
+  const [officeId, setOfficeId] = useState(defaultOffice ?? offices[0]?.id ?? "");
+  const currency = offices.find((o) => o.id === officeId)?.currency ?? "";
   return (
     <FormDialog
-      title="Add an asset"
+      title={t("Add an asset")}
       action={addAsset}
       trigger={
         <Button variant="accent">
-          <Plus aria-hidden /> Add asset
+          <Plus aria-hidden /> {t("Add asset")}
         </Button>
       }
     >
       {() => (
         <>
-          <Field label="Item" htmlFor="name">
-            <input id="name" name="name" className="field" required placeholder='e.g. MacBook Air 13" M4' />
+          <Field label={t("Item")} htmlFor="name">
+            <input id="name" name="name" className="field" required placeholder={t("e.g. Laptop, forklift, uniform")} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Category" htmlFor="category">
+            <Field label={t("Category")} htmlFor="category">
               <select id="category" name="category" className="field">
-                <option value="laptop">Laptop</option>
-                <option value="monitor">Monitor</option>
-                <option value="phone">Phone</option>
-                <option value="accessory">Accessory</option>
-                <option value="furniture">Furniture</option>
+                <option value="laptop">{t("Laptop")}</option>
+                <option value="monitor">{t("Monitor")}</option>
+                <option value="phone">{t("Phone")}</option>
+                <option value="accessory">{t("Accessory")}</option>
+                <option value="furniture">{t("Furniture")}</option>
+                <option value="vehicle">{t("Vehicle")}</option>
+                <option value="tool">{t("Tool")}</option>
+                <option value="uniform">{t("Uniform")}</option>
               </select>
             </Field>
-            <Field label="Cost (₹)" htmlFor="cost">
-              <input id="cost" name="cost" type="number" min={0} className="field tabular" required />
+            <Field label={t("Office")} htmlFor="officeId">
+              <select id="officeId" name="officeId" className="field" value={officeId} onChange={(e) => setOfficeId(e.target.value)}>
+                {offices.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
-          <Field label="Serial number" htmlFor="serial">
+          <Field label={t("Cost ({currency})", { currency })} htmlFor="cost">
+            <input id="cost" name="cost" type="number" min={0} step="any" className="field tabular" required />
+          </Field>
+          <Field label={t("Serial number")} htmlFor="serial">
             <input id="serial" name="serial" className="field" />
           </Field>
           <div className="flex justify-end">
-            <SubmitButton pendingLabel="Adding">Add asset</SubmitButton>
+            <SubmitButton pendingLabel={t("Adding")}>{t("Add asset")}</SubmitButton>
           </div>
         </>
       )}

@@ -401,3 +401,53 @@
   animation: rise-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: calc(var(--delay, 0s) + var(--i, 0) * 90ms);
 }
+
+/* ---------------- Sign-in page ---------------- */
+.auth-bg {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #3f6bff 0%, transparent 60%), radial-gradient(900px 700px at 110% 110%, #1b36b8 0%, transparent 60%),
+    linear-gradient(160deg, #2a52e0 0%, #1d3cc4 45%, #142c94 100%);
+}
+.dark .auth-bg,
+[data-theme="dark"] .auth-bg {
+  background: radial-gradient(1200px 600px at 10% -10%, #1f3aa6 0%, transparent 60%), linear-gradient(160deg, #0f1d5c 0%, #0b1440 60%, #070d2b 100%);
+}
+.auth-panel {
+  background: radial-gradient(700px 500px at 20% 10%, #4a78ff 0%, transparent 60%), linear-gradient(170deg, #2f5bf0 0%, #2146d4 50%, #1834a8 100%);
+  will-change: clip-path;
+}
+.auth-field {
+  background: #eef3ff;
+}
+.dark .auth-field,
+[data-theme="dark"] .auth-field {
+  background: var(--surface-2);
+}
+.auth-primary {
+  background: linear-gradient(180deg, #3563f2, #2347d6);
+  box-shadow:
+    0 10px 24px -10px rgb(35 71 214 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.2s ease;
+}
+.auth-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.7s ease;
+}
+.auth-primary:hover::after {
+  transform: translateX(120%);
+}
+.auth-primary:hover {
+  box-shadow:
+    0 14px 30px -10px rgb(35 71 214 / 0.8),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+}
+.auth-primary:active {
+  transform: scale(0.985);
+}

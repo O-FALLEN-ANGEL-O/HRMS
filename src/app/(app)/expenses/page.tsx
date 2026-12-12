@@ -4,7 +4,9 @@ import { Receipt } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { Avatar, EmptyState, PageHeader, Panel, Stat, StatusPill } from "@/components/ui";
-import { formatDate, formatINR, todayIST } from "@/lib/utils";
+import { getFmt, getOrg } from "@/lib/org";
+import { getT } from "@/lib/i18n/server";
+import { toBase } from "@/lib/format";
 import { NewExpense } from "./client";
 
 export const metadata = { title: "Expenses" };
@@ -14,13 +16,16 @@ const CAT: Record<string, string> = { travel: "Travel", meals: "Meals", internet
 export default async function ExpensesPage() {
   const user = await requireUser();
   const db = await getDb();
-  const year = todayIST().slice(0, 4);
+  const [fmt, t, org] = await Promise.all([getFmt(), getT(), getOrg()]);
+  const today = fmt.today();
+  const year = today.slice(0, 4);
+  const cur = fmt.cfg.currency;
   const mine = await db.select().from(schema.expenses).where(eq(schema.expenses.employeeId, user.id)).orderBy(desc(schema.expenses.spentOn));
   const thisYear = mine.filter((e) => e.spentOn.startsWith(year));
-  const sum = (s: string[]) => thisYear.filter((e) => s.includes(e.status)).reduce((a, e) => a + e.amount, 0);
-  const learning = thisYear
-    .filter((e) => e.category === "learning" && ["approved", "reimbursed", "pending"].includes(e.status))
-    .reduce((a, e) => a + e.amount, 0);
+  // Totals in the viewer's own currency (claims in other currencies are converted through the company's rates).
+  const inMine = (amount: number, c: string) =>
+    c === cur ? amount : toBase(amount, c, org.currency, org.fx) / (cur === org.currency ? 1 : (org.fx[cur] ?? 1));
+  const sum = (s: string[]) => thisYear.filter((e) => s.includes(e.status)).reduce((a, e) => a + inMine(e.amount, e.currency), 0);
 
   const queue = isPeopleTeam(user)
     ? await db
@@ -30,24 +35,25 @@ export default async function ExpensesPage() {
         .where(and(eq(schema.expenses.status, "approved")))
         .orderBy(desc(schema.expenses.decidedAt))
     : [];
+  const queueByCurrency = new Map<string, number>();
+  for (const q of queue) queueByCurrency.set(q.e.currency, (queueByCurrency.get(q.e.currency) ?? 0) + q.e.amount);
 
   return (
     <>
       <PageHeader
-        title="Expenses"
-        description="File claims within 30 days. Approved claims are paid with the next payroll run."
+        title={t("Expenses")}
+        description={t("File claims within 30 days. Approved claims are paid with the next payroll run.")}
         actions={
           <Suspense>
-            <NewExpense today={todayIST()} />
+            <NewExpense today={today} currency={cur} currencies={org.currencies} />
           </Suspense>
         }
       />
-      <section className="panel bg-line mb-6 grid grid-cols-2 gap-px overflow-hidden md:grid-cols-4" aria-label="Summary">
+      <section className="panel bg-line mb-6 grid grid-cols-1 gap-px overflow-hidden sm:grid-cols-3" aria-label={t("Summary")}>
         {[
-          { label: "Waiting for approval", value: formatINR(sum(["pending"])) },
-          { label: "Approved, paid next payroll", value: formatINR(sum(["approved"])) },
-          { label: `Reimbursed in ${year}`, value: formatINR(sum(["reimbursed"])) },
-          { label: "Learning budget left", value: formatINR(Math.max(0, 25_000 - learning)), sub: "of ₹25,000 a year" },
+          { label: t("Waiting for approval"), value: fmt.money(sum(["pending"])) },
+          { label: t("Approved, paid next payroll"), value: fmt.money(sum(["approved"])) },
+          { label: t("Reimbursed in {year}", { year }), value: fmt.money(sum(["reimbursed"])) },
         ].map((s) => (
           <div key={s.label} className="bg-surface px-4 py-4">
             <Stat {...s} />
@@ -56,27 +62,27 @@ export default async function ExpensesPage() {
       </section>
 
       <div className={isPeopleTeam(user) ? "grid gap-6 xl:grid-cols-[1.4fr_1fr]" : ""}>
-        <Panel title="Your claims" bodyClassName="p-0">
+        <Panel title={t("Your claims")} bodyClassName="p-0">
           {mine.length ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-ink-3 text-left">
+                <thead className="text-ink-3 text-start">
                   <tr className="border-line border-b">
-                    <th className="px-5 py-2.5 font-medium">Date</th>
-                    <th className="px-3 py-2.5 font-medium">What for</th>
-                    <th className="px-3 py-2.5 font-medium">Category</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Amount</th>
-                    <th className="px-5 py-2.5 text-right font-medium">Status</th>
+                    <th className="px-5 py-2.5 text-start font-medium">{t("Date")}</th>
+                    <th className="px-3 py-2.5 text-start font-medium">{t("What for")}</th>
+                    <th className="px-3 py-2.5 text-start font-medium">{t("Category")}</th>
+                    <th className="px-3 py-2.5 text-end font-medium">{t("Amount")}</th>
+                    <th className="px-5 py-2.5 text-end font-medium">{t("Status")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-line divide-y">
                   {mine.map((e) => (
                     <tr key={e.id}>
-                      <td className="text-ink-2 tabular px-5 py-3 whitespace-nowrap">{formatDate(e.spentOn)}</td>
+                      <td className="text-ink-2 tabular px-5 py-3 whitespace-nowrap">{fmt.date(e.spentOn)}</td>
                       <td className="max-w-[28ch] px-3 py-3">{e.description}</td>
-                      <td className="text-ink-2 px-3 py-3">{CAT[e.category]}</td>
-                      <td className="tabular px-3 py-3 text-right font-medium">{formatINR(e.amount)}</td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="text-ink-2 px-3 py-3">{t(CAT[e.category]!)}</td>
+                      <td className="tabular px-3 py-3 text-end font-medium">{fmt.moneyExact(e.amount, e.currency)}</td>
+                      <td className="px-5 py-3 text-end">
                         <StatusPill status={e.status} />
                       </td>
                     </tr>
@@ -85,13 +91,13 @@ export default async function ExpensesPage() {
               </table>
             </div>
           ) : (
-            <EmptyState icon={<Receipt />} title="No claims yet">
-              Travel, meals with customers, home internet and learning can be claimed here.
+            <EmptyState icon={<Receipt />} title={t("No claims yet")}>
+              {t("Travel, meals with customers, home internet and learning can be claimed here.")}
             </EmptyState>
           )}
         </Panel>
         {isPeopleTeam(user) ? (
-          <Panel title="Approved, going into payroll" bodyClassName="p-0">
+          <Panel title={t("Approved, going into payroll")} bodyClassName="p-0">
             {queue.length ? (
               <ul className="divide-line divide-y">
                 {queue.map((q) => (
@@ -100,16 +106,20 @@ export default async function ExpensesPage() {
                     <span className="min-w-0 flex-1 truncate">
                       <span className="font-medium">{q.name}</span> <span className="text-ink-2">{q.e.description}</span>
                     </span>
-                    <span className="tabular font-medium">{formatINR(q.e.amount)}</span>
+                    <span className="tabular font-medium">{fmt.moneyExact(q.e.amount, q.e.currency)}</span>
                   </li>
                 ))}
-                <li className="flex justify-between px-5 py-3 text-sm font-semibold">
-                  <span>Total</span>
-                  <span className="tabular">{formatINR(queue.reduce((a, q) => a + q.e.amount, 0))}</span>
-                </li>
+                {[...queueByCurrency.entries()].map(([c, total]) => (
+                  <li key={c} className="flex justify-between px-5 py-3 text-sm font-semibold">
+                    <span>
+                      {t("Total")} {queueByCurrency.size > 1 ? c : ""}
+                    </span>
+                    <span className="tabular">{fmt.moneyExact(total, c)}</span>
+                  </li>
+                ))}
               </ul>
             ) : (
-              <p className="text-ink-2 px-5 py-6 text-sm">No approved claims waiting. They&apos;ll be added to payslips when you run payroll.</p>
+              <p className="text-ink-2 px-5 py-6 text-sm">{t("No approved claims waiting. They'll be added to payslips when you run payroll.")}</p>
             )}
           </Panel>
         ) : null}

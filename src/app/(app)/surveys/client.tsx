@@ -1,5 +1,7 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
+
 import { useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
@@ -26,6 +28,7 @@ export function SurveyCard({
   headcount: number;
   canManage: boolean;
 }) {
+  const t = useT();
   const [pick, setPick] = useState<number | null>(myScore);
   const [comment, setComment] = useState("");
   const [pending, start] = useTransition();
@@ -79,12 +82,12 @@ export function SurveyCard({
             <span>{survey.kind === "enps" ? "Very likely" : "Very manageable"}</span>
           </div>
           <label htmlFor={`c-${survey.id}`} className="sr-only">
-            Anything to add?
+            {t("Anything to add?")}
           </label>
           <textarea
             id={`c-${survey.id}`}
             className="field mt-3 min-h-16"
-            placeholder="Anything to add? (optional, anonymous)"
+            placeholder={t("Anything to add? (optional, anonymous)")}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             maxLength={500}
@@ -134,7 +137,7 @@ export function SurveyCard({
         <p className="sr-only">{dist.map((d, i) => `${range[i]}: ${d}`).join(", ")}</p>
         {comments.length ? (
           <div className="mt-4">
-            <p className="text-sm font-medium">Comments</p>
+            <p className="text-sm font-medium">{t("Comments")}</p>
             <ul className="text-ink-2 mt-1 space-y-1 text-sm">
               {comments.map((c, i) => (
                 <li key={i}>&ldquo;{c}&rdquo;</li>
@@ -163,33 +166,34 @@ export function SurveyCard({
 }
 
 export function NewSurvey() {
+  const t = useT();
   return (
     <FormDialog
-      title="Launch a survey"
-      description="Everyone can answer once, anonymously."
+      title={t("Launch a survey")}
+      description={t("Everyone can answer once, anonymously.")}
       action={createSurvey}
       trigger={
         <Button variant="accent">
-          <Plus aria-hidden /> Launch survey
+          <Plus aria-hidden /> {t("Launch survey")}
         </Button>
       }
     >
       {() => (
         <>
-          <Field label="Title" htmlFor="title">
+          <Field label={t("Title")} htmlFor="title">
             <input id="title" name="title" className="field" required placeholder="e.g. Hybrid work pulse" />
           </Field>
-          <Field label="Question" htmlFor="question">
-            <input id="question" name="question" className="field" required placeholder="How well is the 2-day office week working for you?" />
+          <Field label={t("Question")} htmlFor="question">
+            <input id="question" name="question" className="field" required placeholder={t("How well is the 2-day office week working for you?")} />
           </Field>
-          <Field label="Scale" htmlFor="kind">
+          <Field label={t("Scale")} htmlFor="kind">
             <select id="kind" name="kind" className="field" defaultValue="pulse">
-              <option value="pulse">1 to 5</option>
-              <option value="enps">0 to 10 (eNPS)</option>
+              <option value="pulse">{t("1 to 5")}</option>
+              <option value="enps">{t("0 to 10 (eNPS)")}</option>
             </select>
           </Field>
           <div className="flex justify-end">
-            <SubmitButton pendingLabel="Launching">Launch</SubmitButton>
+            <SubmitButton pendingLabel={t("Launching")}>{t("Launch")}</SubmitButton>
           </div>
         </>
       )}

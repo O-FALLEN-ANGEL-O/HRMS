@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { minutesIn } from "@/lib/utils";
 
 /**
- * The shift dial: a 24-hour ring of one workday. The grey arc is core hours,
- * the ink arc is time worked, the marigold tick is now.
+ * The shift dial: a 24-hour ring of one workday in a time zone. The grey arc
+ * is core hours (or the scheduled shift), the ink arc is time worked, the
+ * marigold tick is now.
  */
 export function ShiftDial({
   size = 260,
@@ -13,8 +15,13 @@ export function ShiftDial({
   label,
   sublabel,
   animateIn = true,
+  timeZone = "Asia/Kolkata",
+  window: win = { start: "11:00", end: "16:00" },
 }: {
   size?: number;
+  timeZone?: string;
+  /** The highlighted part of the day, local HH:MM. Crosses midnight when end < start. */
+  window?: { start: string; end: string } | null;
   checkIn?: string | null; // ISO
   checkOut?: string | null; // ISO
   label?: React.ReactNode;
@@ -33,14 +40,18 @@ export function ShiftDial({
   const c = size / 2;
   const circ = 2 * Math.PI * r;
 
-  // Hours in IST as a fraction of the day.
-  const istHours = (d: Date) => ((d.getUTCHours() + d.getUTCMinutes() / 60 + 5.5) % 24) / 24;
-  const nowF = now ? istHours(now) : null;
-  const inF = checkIn ? istHours(new Date(checkIn)) : null;
-  const outF = checkOut ? istHours(new Date(checkOut)) : nowF;
-  const workedF = inF !== null && outF !== null ? Math.max(0, outF - inF) : 0;
+  // Local time in the zone as a fraction of the day.
+  const dayF = (d: Date) => minutesIn(timeZone, d) / 1440;
+  const hm = (s: string) => {
+    const [h, m] = s.split(":").map(Number) as [number, number];
+    return (h * 60 + m) / 1440;
+  };
+  const nowF = now ? dayF(now) : null;
+  const inF = checkIn ? dayF(new Date(checkIn)) : null;
+  const outF = checkOut ? dayF(new Date(checkOut)) : nowF;
+  const workedF = inF !== null && outF !== null ? (outF >= inF ? outF - inF : outF + 1 - inF) : 0;
 
-  const core = { start: 11 / 24, len: 5 / 24 };
+  const core = win ? { start: hm(win.start), len: (hm(win.end) - hm(win.start) + 1) % 1 || 1 } : null;
 
   const arc = (start: number, len: number) => ({
     strokeDasharray: `${len * circ} ${circ}`,
@@ -56,17 +67,19 @@ export function ShiftDial({
     <div className="relative" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
         <circle cx={c} cy={c} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={stroke} />
-        <circle
-          cx={c}
-          cy={c}
-          r={r}
-          fill="none"
-          stroke="var(--line-strong)"
-          strokeWidth={stroke}
-          strokeLinecap="butt"
-          style={arc(core.start, core.len)}
-          opacity={0.7}
-        />
+        {core ? (
+          <circle
+            cx={c}
+            cy={c}
+            r={r}
+            fill="none"
+            stroke="var(--line-strong)"
+            strokeWidth={stroke}
+            strokeLinecap="butt"
+            style={arc(core.start, core.len)}
+            opacity={0.7}
+          />
+        ) : null}
         {inF !== null ? (
           <circle
             cx={c}
@@ -106,14 +119,15 @@ export function ShiftDial({
   );
 }
 
-export function useIstClock() {
+/** A live clock string for a time zone (the viewer's own when omitted). */
+export function useClock(timeZone?: string, locale = "en") {
   const [t, setT] = useState<string>("");
   useEffect(() => {
-    const fmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
+    const fmt = new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit" });
     const tick = () => setT(fmt.format(new Date()));
     tick();
     const id = setInterval(tick, 15_000);
     return () => clearInterval(id);
-  }, []);
+  }, [timeZone, locale]);
   return t;
 }
