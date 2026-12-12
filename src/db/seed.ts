@@ -599,6 +599,10 @@ function insert(table: string, rows: Row[]): string[] {
 }
 
 export const TABLES_IN_DELETE_ORDER = [
+  "salary_revisions",
+  "loans",
+  "payroll_adjustments",
+  "push_subscriptions",
   "webhooks",
   "api_keys",
   "email_outbox",

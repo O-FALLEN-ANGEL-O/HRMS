@@ -123,6 +123,10 @@ export type PayInput = {
   unpaidDays?: number;
   reimbursements?: number;
   options?: Record<string, unknown>;
+  /** One-off earnings this month (bonus, arrears, leave encashment...). Taxable ones raise this month's income tax by the extra tax they cause over the year. */
+  extraEarnings?: { code: string; label: string; amount: number; taxable: boolean }[];
+  /** One-off deductions after tax (loan instalments, recoveries). */
+  extraDeductions?: { code: string; label: string; amount: number }[];
 };
 
 const roundTo = (n: number, d: number) => {
@@ -268,14 +272,22 @@ export function computePayslip(rules: PayrollRules, input: PayInput): PayslipRes
     deductions.push({ code: r.code, label: r.label, amount: roundTo(amount, d) });
   }
   // Income tax: projected on a full year at this pay, spread evenly.
+  const extras = (input.extraEarnings ?? []).filter((x) => x.amount);
+  const taxableExtra = extras.filter((x) => x.taxable).reduce((a, x) => a + x.amount, 0);
   for (const r of rules.deductions) {
     if (!applies(r, options) || r.type !== "income_tax") continue;
-    const annual = annualIncomeTax(r, (fullGross - preTaxMonthly) * 12);
-    deductions.push({ code: r.code, label: r.label, amount: roundTo(annual / 12, d) });
+    const base = (fullGross - preTaxMonthly) * 12;
+    const annual = annualIncomeTax(r, base);
+    // A one-off taxable payment is taxed at the extra it adds to the year's tax.
+    const oneOff = taxableExtra > 0 ? annualIncomeTax(r, base + taxableExtra) - annual : 0;
+    deductions.push({ code: r.code, label: r.label, amount: roundTo(annual / 12 + oneOff, d) });
   }
+  for (const x of input.extraDeductions ?? []) if (x.amount) deductions.push({ code: x.code, label: x.label, amount: roundTo(x.amount, d) });
+  for (const x of extras) earnings.push({ code: x.code, label: x.label, amount: roundTo(x.amount, d) });
+  const extraTotal = extras.reduce((a, x) => a + x.amount, 0);
 
   const reimbursements = roundTo(input.reimbursements ?? 0, d);
-  const gross = roundTo(earned + reimbursements, d);
+  const gross = roundTo(earned + extraTotal + reimbursements, d);
   const nonZero = deductions.filter((l) => l.amount !== 0);
   const totalDeductions = roundTo(
     nonZero.reduce((s, l) => s + l.amount, 0),
@@ -295,7 +307,7 @@ export function computePayslip(rules: PayrollRules, input: PayInput): PayslipRes
     totalDeductions,
     net: roundTo(gross - totalDeductions, d),
     employer,
-    employerCost: roundTo(earned + employerTotal + reimbursements, d),
+    employerCost: roundTo(earned + extraTotal + employerTotal + reimbursements, d),
     monthlyGross: roundTo(fullGross, d),
   };
 }

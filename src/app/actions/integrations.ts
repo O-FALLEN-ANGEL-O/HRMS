@@ -23,8 +23,15 @@ export async function saveApprovalRules(_: unknown, fd: FormData) {
   return run(async (t) => {
     const user = await requireUser();
     assert(isPeopleTeam(user), t("Only the People team can change approval rules."));
-    const num = z.preprocess((v) => (v === "" || v === undefined ? null : Number(v)), z.number().min(0).max(1e9).nullable());
-    const v = z.object({ leaveDaysOver: num, expenseOver: num }).parse(formObject(fd));
+    const step = z.object({ who: z.enum(["skip", "people", "admin"]), over: z.number().min(0).max(1e9).nullable().optional() });
+    const flows = z.object({ leave: z.array(step).max(4), expense: z.array(step).max(4) });
+    let raw: unknown;
+    try {
+      raw = JSON.parse(String(formObject(fd).flows ?? "{}"));
+    } catch {
+      throw new UserError(t("Couldn't read those steps. Reload and try again."));
+    }
+    const v = flows.parse(raw);
     const db = await getDb();
     await db.update(schema.orgSettings).set({ approvalRules: JSON.stringify(v) });
     await audit(user.id, "company.approval_rules", "company", "org", v);

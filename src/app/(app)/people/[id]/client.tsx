@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Pencil, DoorOpen, KeyRound, Wallet, FilePlus2 } from "lucide-react";
+import { Pencil, DoorOpen, KeyRound, Wallet, FilePlus2, Plus, Landmark, X } from "lucide-react";
 import { startOffboarding, updateEmployee, accessLink } from "@/app/actions/people";
-import { saveSalary } from "@/app/actions/payroll";
+import { addAdjustment, addLoan, closeLoan, deleteAdjustment, saveSalary } from "@/app/actions/payroll";
 import { generateDocument } from "@/app/actions/documents";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Dialog, DialogContent, Field, SubmitButton } from "@/components/ui";
@@ -213,10 +213,13 @@ export function SalaryEditor({
                 defaultValue={annualPay ?? undefined}
               />
             </Field>
-            <Field label={t("Effective from")} htmlFor="effectiveFrom">
+            <Field label={t("Effective from")} htmlFor="effectiveFrom" hint={t("Backdated raises add arrears to the next payroll.")}>
               <input id="effectiveFrom" name="effectiveFrom" type="date" required className="field" defaultValue={effectiveFrom} />
             </Field>
           </div>
+          <Field label={t("Reason (optional)")} htmlFor="reason">
+            <input id="reason" name="reason" maxLength={200} className="field" placeholder={t("Annual review, promotion…")} />
+          </Field>
           {options.map((o) =>
             o.type === "boolean" ? (
               <label key={o.key} className="flex items-start gap-2 text-sm">
@@ -336,5 +339,125 @@ export function Offboard({ id, name, today }: { id: string; name: string; today:
         </>
       )}
     </FormDialog>
+  );
+}
+
+export function AddPayItem({ employeeId, currency, month }: { employeeId: string; currency: string; month: string }) {
+  const t = useT();
+  const [kind, setKind] = useState("bonus");
+  return (
+    <FormDialog
+      title={t("One-off pay")}
+      description={t("Paid or deducted once, in the month you pick. Amounts in {currency}.", { currency })}
+      action={addAdjustment}
+      trigger={
+        <Button variant="ghost" size="sm">
+          <Plus aria-hidden /> {t("One-off pay")}
+        </Button>
+      }
+    >
+      {() => (
+        <>
+          <input type="hidden" name="employeeId" value={employeeId} />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("Type")} htmlFor="adj-kind">
+              <select id="adj-kind" name="kind" className="field" value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="bonus">{t("Bonus")}</option>
+                <option value="arrears">{t("Arrears")}</option>
+                <option value="allowance">{t("Allowance")}</option>
+                <option value="encashment">{t("Leave encashment")}</option>
+                <option value="gratuity">{t("Gratuity")}</option>
+                <option value="deduction">{t("Deduction")}</option>
+              </select>
+            </Field>
+            <Field label={t("Payroll month")} htmlFor="adj-month">
+              <input id="adj-month" name="month" type="month" required className="field" defaultValue={month} />
+            </Field>
+          </div>
+          <Field label={t("Label on payslip")} htmlFor="adj-label">
+            <input id="adj-label" name="label" required minLength={2} maxLength={80} className="field" placeholder={t("Q4 performance bonus")} />
+          </Field>
+          <Field label={t("Amount ({currency})", { currency })} htmlFor="adj-amount">
+            <input id="adj-amount" name="amount" type="number" step="any" min={0.01} required className="field tabular" />
+          </Field>
+          {kind !== "deduction" ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="taxable" defaultChecked className="size-4 accent-[var(--ink)]" /> {t("Taxable")}
+            </label>
+          ) : null}
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Saving")}>{t("Add to payroll")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+export function AddLoan({ employeeId, currency, month }: { employeeId: string; currency: string; month: string }) {
+  const t = useT();
+  return (
+    <FormDialog
+      title={t("Loan or advance")}
+      description={t("The instalment comes off each payroll until it's repaid.")}
+      action={addLoan}
+      trigger={
+        <Button variant="ghost" size="sm">
+          <Landmark aria-hidden /> {t("Loan")}
+        </Button>
+      }
+    >
+      {() => (
+        <>
+          <input type="hidden" name="employeeId" value={employeeId} />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("Type")} htmlFor="loan-kind">
+              <select id="loan-kind" name="kind" className="field">
+                <option value="loan">{t("Loan")}</option>
+                <option value="advance">{t("Salary advance")}</option>
+              </select>
+            </Field>
+            <Field label={t("First recovery month")} htmlFor="loan-start">
+              <input id="loan-start" name="startMonth" type="month" required className="field" defaultValue={month} />
+            </Field>
+            <Field label={t("Amount ({currency})", { currency })} htmlFor="loan-principal">
+              <input id="loan-principal" name="principal" type="number" step="any" min={1} required className="field tabular" />
+            </Field>
+            <Field label={t("Monthly instalment")} htmlFor="loan-inst">
+              <input id="loan-inst" name="instalment" type="number" step="any" min={1} required className="field tabular" />
+            </Field>
+          </div>
+          <Field label={t("Note (optional)")} htmlFor="loan-note">
+            <input id="loan-note" name="note" maxLength={200} className="field" />
+          </Field>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Saving")}>{t("Record loan")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+export function RemovePayItem({ id, loan }: { id: string; loan?: boolean }) {
+  const t = useT();
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      aria-label={loan ? t("Close loan") : t("Remove")}
+      title={loan ? t("Close loan") : t("Remove")}
+      className="text-ink-3 hover:text-ink rounded p-1"
+      onClick={() =>
+        start(async () => {
+          const r = await (loan ? closeLoan(id) : deleteAdjustment(id));
+          if (!r.ok) toast.error(r.error);
+          else toast.success(r.message);
+        })
+      }
+    >
+      <X className="size-4" aria-hidden />
+    </button>
   );
 }

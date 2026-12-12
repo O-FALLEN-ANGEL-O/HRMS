@@ -1,6 +1,8 @@
+import { getOrg } from "@/lib/org";
+import { clockPolicy } from "@/lib/attendance";
 import Link from "next/link";
 import { Suspense } from "react";
-import { and, desc, eq, gte, lte, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, gte, lte, inArray, ne, sql } from "drizzle-orm";
 import { Download } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
@@ -11,7 +13,7 @@ import { ClockCard } from "@/components/clock-card";
 import { Avatar, Button, PageHeader, Panel, Pill, StatusPill } from "@/components/ui";
 import { addDays, isWeekend, minutesIn, todayIn } from "@/lib/utils";
 import { shiftMinutes } from "@/lib/shifts";
-import { CorrectionDialog, MonthGrid } from "./client";
+import { CorrectionDialog, MonthGrid, ImportPunches } from "./client";
 
 export const metadata = { title: "Attendance" };
 
@@ -108,6 +110,8 @@ export default async function AttendancePage() {
     checkIn: string | null;
     checkOut: string | null;
     mode: string | null;
+    selfieId: string | null;
+    device: boolean;
     leave: boolean;
   }[] = [];
   if (showTeam) {
@@ -129,7 +133,16 @@ export default async function AttendancePage() {
     const [att, lv] = await Promise.all([
       ids.length
         ? db
-            .select()
+            .select({
+              id: schema.attendance.id,
+              employeeId: schema.attendance.employeeId,
+              date: schema.attendance.date,
+              checkIn: schema.attendance.checkIn,
+              checkOut: schema.attendance.checkOut,
+              mode: schema.attendance.mode,
+              source: schema.attendance.source,
+              hasSelfie: sql<number>`${schema.attendance.selfie} IS NOT NULL`,
+            })
             .from(schema.attendance)
             .where(and(inArray(schema.attendance.date, [addDays(today, -1), today, addDays(today, 1)]), inArray(schema.attendance.employeeId, ids)))
         : [],
@@ -159,6 +172,8 @@ export default async function AttendancePage() {
           checkIn: a?.checkIn ?? null,
           checkOut: a?.checkOut ?? null,
           mode: a?.mode ?? null,
+          selfieId: a?.hasSelfie ? a.id : null,
+          device: a?.source === "device",
           leave: lv.some((l) => l.employeeId === p.id),
         };
       });
@@ -176,6 +191,7 @@ export default async function AttendancePage() {
         }
         actions={
           <>
+            {isPeopleTeam(user) ? <ImportPunches /> : null}
             {isPeopleTeam(user) ? (
               <Button asChild variant="outline">
                 <a href={`/api/export/attendance?month=${month}`} download>
@@ -196,6 +212,7 @@ export default async function AttendancePage() {
             isWorkday={rostered ? !!shiftToday?.shiftId : !isWeekend(today, fmt.cfg.weekend) && !hol.includes(today)}
             holiday={!rostered && hol.includes(today) ? "Public holiday" : null}
             shift={shiftToday?.name ? { name: shiftToday.name, start: shiftToday.start!, end: shiftToday.end! } : null}
+            policy={clockPolicy(user.officeId ? (await getOrg()).officeById.get(user.officeId) : undefined)}
           />
         </Panel>
         <Panel title={fmt.date(monthStart, { month: "long", year: "numeric" })}>
@@ -246,14 +263,30 @@ export default async function AttendancePage() {
                   {p.leave ? (
                     <Pill t="good">{t("On leave")}</Pill>
                   ) : p.checkIn ? (
-                    <span className="tabular text-end text-sm">
-                      {fmt.time(p.checkIn, p.tz)}
-                      {p.checkOut ? ` – ${fmt.time(p.checkOut, p.tz)}` : ""}
-                      <span className="text-ink-3 block text-xs">
-                        {t(p.mode === "office" ? "Office" : p.mode === "remote" ? "Remote" : "Field")}
-                        {p.tz !== tz ? ` · ${fmt.zoneName(p.tz)}` : ""}
+                    <>
+                      {p.selfieId ? (
+                        <a href={`/api/selfie/${p.selfieId}`} target="_blank" rel="noopener" title={t("Clock-in selfie")}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={`/api/selfie/${p.selfieId}`}
+                            alt={t("Clock-in selfie of {name}", { name: p.name })}
+                            width={30}
+                            height={30}
+                            loading="lazy"
+                            className="size-[30px] rounded-md object-cover"
+                          />
+                        </a>
+                      ) : null}
+                      <span className="tabular text-end text-sm">
+                        {fmt.time(p.checkIn, p.tz)}
+                        {p.checkOut ? ` – ${fmt.time(p.checkOut, p.tz)}` : ""}
+                        <span className="text-ink-3 block text-xs">
+                          {t(p.mode === "office" ? "Office" : p.mode === "remote" ? "Remote" : "Field")}
+                          {p.device ? ` · ${t("Device")}` : ""}
+                          {p.tz !== tz ? ` · ${fmt.zoneName(p.tz)}` : ""}
+                        </span>
                       </span>
-                    </span>
+                    </>
                   ) : (
                     <Pill>{t("Not in yet")}</Pill>
                   )}

@@ -3,8 +3,19 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import qrcode from "qrcode-generator";
-import { Bell, BellOff, CalendarDays, Copy, Download, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
-import { calendarLink, confirmTotp, disableTotp, saveMyDetails, setDelegate, setEmailAlerts, startTotp } from "@/app/actions/account";
+import { Bell, BellOff, BellRing, CalendarDays, Copy, Download, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
+import {
+  calendarLink,
+  confirmTotp,
+  disableTotp,
+  pushPublicKey,
+  removePushSubscription,
+  saveMyDetails,
+  savePushSubscription,
+  setDelegate,
+  setEmailAlerts,
+  startTotp,
+} from "@/app/actions/account";
 import { Button, Field, SubmitButton } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 
@@ -295,6 +306,68 @@ export function InstallApp() {
             <Download aria-hidden /> {t("Download my data")}
           </a>
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Push ---------------- */
+
+const fromB64url = (s: string) => {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+};
+
+/** Turns phone/desktop push notifications on or off for this device. */
+export function PushToggle() {
+  const t = useT();
+  const [state, setState] = useState<"unsupported" | "off" | "on" | "blocked" | "loading">("loading");
+  const [pending, start] = useTransition();
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || location.protocol !== "https:") return setState("unsupported");
+    if (Notification.permission === "denied") return setState("blocked");
+    navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => setState(s ? "on" : "off"));
+  }, []);
+  const turnOn = () =>
+    start(async () => {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return setState(perm === "denied" ? "blocked" : "off");
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64url(await pushPublicKey()) });
+      const r = await savePushSubscription(sub.toJSON(), navigator.userAgent);
+      if (r.ok) {
+        setState("on");
+        toast.success(r.message);
+      } else toast.error(r.error);
+    });
+  const turnOff = () =>
+    start(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await removePushSubscription(sub.endpoint);
+        await sub.unsubscribe();
+      }
+      setState("off");
+    });
+  return (
+    <div className="flex items-start gap-3">
+      <BellRing className={state === "on" ? "text-teal mt-0.5 size-5" : "text-ink-3 mt-0.5 size-5"} aria-hidden />
+      <div className="flex-1 text-sm">
+        <p>
+          {state === "on"
+            ? t("This device gets a notification for approvals, decisions, payslips and reminders.")
+            : state === "blocked"
+              ? t("Notifications are blocked for HR+ in this browser's settings.")
+              : state === "unsupported"
+                ? t("This browser can't receive notifications. On iPhone, install HR+ to your Home Screen first.")
+                : t("Get a notification on this device when something needs you.")}
+        </p>
+        {state === "on" || state === "off" ? (
+          <Button size="sm" variant="outline" className="mt-2" disabled={pending} onClick={state === "on" ? turnOff : turnOn}>
+            {state === "on" ? t("Turn off on this device") : t("Turn on notifications")}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

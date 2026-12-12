@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireRole, isPeopleTeam } from "@/lib/auth";
 import { holidayDates, leaveBalances, pendingApprovals } from "@/lib/queries";
+import { approvalRules, approverAt, approverLabel } from "@/lib/approvals";
 import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader, Panel } from "@/components/ui";
@@ -139,9 +140,11 @@ export default async function ApprovalsPage() {
   );
 
   // Second-step items: say who approved first.
-  const step2 = t("Approved by their manager. Final approval needed from the People team.");
-  pending.leave.forEach((a, i) => a.r.step === 2 && leaveRows[i] && (leaveRows[i]!.context = [step2, ...leaveRows[i]!.context]));
-  pending.expenses.forEach((a, i) => a.r.step === 2 && expRows[i] && (expRows[i]!.context = [step2, ...expRows[i]!.context]));
+  const rules = await approvalRules();
+  const later = (kind: "leave" | "expense", step: number) =>
+    t("Step {n}: already approved, now needs {who}.", { n: step, who: t(approverLabel(approverAt(kind, rules, step))) });
+  pending.leave.forEach((a, i) => a.r.step >= 2 && leaveRows[i] && (leaveRows[i]!.context = [later("leave", a.r.step), ...leaveRows[i]!.context]));
+  pending.expenses.forEach((a, i) => a.r.step >= 2 && expRows[i] && (expRows[i]!.context = [later("expense", a.r.step), ...expRows[i]!.context]));
 
   const detailChanges = isPeopleTeam(user)
     ? await db

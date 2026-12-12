@@ -48,6 +48,12 @@ export const offices = sqliteTable("offices", {
   weekend: text("weekend").notNull().default("0,6"),
   isHq: integer("is_hq", { mode: "boolean" }).notNull().default(false),
   hue: integer("hue").notNull().default(200),
+  /** Office location; with a radius, office clock-ins must be within it (geofence). */
+  lat: real("lat"),
+  lng: real("lng"),
+  radiusM: integer("radius_m"),
+  /** Ask for a selfie when clocking in at this office. */
+  requireSelfie: integer("require_selfie", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -240,6 +246,10 @@ export const attendance = sqliteTable(
     lat: real("lat"),
     lng: real("lng"),
     note: text("note"),
+    /** Small JPEG data URL taken at clock-in, when the office asks for one. */
+    selfie: text("selfie"),
+    /** app, device (biometric import) or correction. */
+    source: text("source").notNull().default("app"),
   },
   (t) => [uniqueIndex("attendance_emp_date_idx").on(t.employeeId, t.date)],
 );
@@ -816,3 +826,80 @@ export const webhooks = sqliteTable("webhooks", {
   lastStatus: text("last_status"),
   createdAt: createdAt(),
 });
+
+/* ---------------- Push, payroll extras ---------------- */
+
+/** A browser or phone that gets push notifications for one person. */
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("push_endpoint_idx").on(t.endpoint), index("push_emp_idx").on(t.employeeId)],
+);
+
+/** One-off pay items for a month: bonus, arrears, allowances, or deductions. */
+export const payrollAdjustments = sqliteTable(
+  "payroll_adjustments",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    month: text("month").notNull(), // YYYY-MM
+    kind: text("kind", { enum: ["bonus", "arrears", "allowance", "encashment", "gratuity", "deduction"] }).notNull(),
+    label: text("label").notNull(),
+    amount: real("amount").notNull(),
+    currency: text("currency").notNull(),
+    taxable: integer("taxable", { mode: "boolean" }).notNull().default(true),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("adjustments_month_idx").on(t.month)],
+);
+
+/** Loans and salary advances, recovered in monthly instalments through payroll. */
+export const loans = sqliteTable("loans", {
+  id: text("id").primaryKey(),
+  employeeId: text("employee_id")
+    .notNull()
+    .references(() => employees.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["loan", "advance"] }).notNull(),
+  principal: real("principal").notNull(),
+  currency: text("currency").notNull(),
+  instalment: real("instalment").notNull(),
+  startMonth: text("start_month").notNull(),
+  status: text("status", { enum: ["active", "closed"] })
+    .notNull()
+    .default("active"),
+  note: text("note"),
+  createdBy: text("created_by").notNull(),
+  createdAt: createdAt(),
+});
+
+/** Salary history: every change to someone's pay, with when it took effect. */
+export const salaryRevisions = sqliteTable(
+  "salary_revisions",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    effectiveFrom: text("effective_from").notNull(),
+    annualPay: real("annual_pay").notNull(),
+    previousPay: real("previous_pay"),
+    currency: text("currency").notNull(),
+    reason: text("reason"),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("salary_revisions_emp_idx").on(t.employeeId)],
+);

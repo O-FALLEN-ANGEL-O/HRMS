@@ -4,7 +4,7 @@ import { isPeopleTeam, requireUser } from "@/lib/auth";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader, Panel } from "@/components/ui";
 import { safeJson } from "@/lib/utils";
-import { AlertsToggle, CalendarFeed, DelegateForm, DetailsForm, InstallApp, TwoStep } from "./client";
+import { AlertsToggle, CalendarFeed, DelegateForm, DetailsForm, InstallApp, PushToggle, TwoStep } from "./client";
 
 export const metadata = { title: "My account" };
 
@@ -56,7 +56,10 @@ export default async function AccountPage() {
             <TwoStep enabled={me!.totpEnabled} />
           </Panel>
           <Panel title={t("Alerts")}>
-            <AlertsToggle on={me!.emailAlerts} email={me!.email} />
+            <div className="space-y-5">
+              <PushToggle />
+              <AlertsToggle on={me!.emailAlerts} email={me!.email} />
+            </div>
           </Panel>
           <Panel title={t("Calendar")}>
             <CalendarFeed hasToken={!!me!.calendarToken} />

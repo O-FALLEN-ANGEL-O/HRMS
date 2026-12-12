@@ -39,6 +39,14 @@ export function Directory({
       ),
     [people, dept, office, query],
   );
+  const PAGE = 60;
+  const [shown, setShown] = useState(PAGE);
+  const [lastFilter, setLastFilter] = useState(`${dept}|${office}|${query}`);
+  if (lastFilter !== `${dept}|${office}|${query}`) {
+    setLastFilter(`${dept}|${office}|${query}`);
+    setShown(PAGE);
+  }
+  const visible = filtered.length > shown ? filtered.slice(0, shown) : filtered;
 
   return (
     <div className="space-y-5">
@@ -89,7 +97,7 @@ export function Directory({
       {filtered.length ? (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           <AnimatePresence initial={false}>
-            {filtered.map((p) => (
+            {visible.map((p) => (
               <motion.li
                 key={p.id}
                 layout
@@ -128,7 +136,15 @@ export function Directory({
             ))}
           </AnimatePresence>
         </ul>
-      ) : (
+      ) : null}
+      {filtered.length > shown ? (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setShown((n) => n + PAGE)}>
+            {t("Show {n} more", { n: Math.min(PAGE, filtered.length - shown) })}
+          </Button>
+        </div>
+      ) : null}
+      {filtered.length ? null : (
         <div className="panel">
           <EmptyState icon={<Users />} title={t("No one matches that")}>
             {t("Try a first name, a job title, or clear the filters.")}

@@ -105,4 +105,23 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "ALTER TABLE `org_settings` ADD `approval_rules` text DEFAULT '{}' NOT NULL;",
     ],
   },
+  {
+    name: "0002_complete.sql",
+    statements: [
+      "CREATE TABLE `loans` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`employee_id` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`principal` real NOT NULL,\n\t`currency` text NOT NULL,\n\t`instalment` real NOT NULL,\n\t`start_month` text NOT NULL,\n\t`status` text DEFAULT 'active' NOT NULL,\n\t`note` text,\n\t`created_by` text NOT NULL,\n\t`created_at` text NOT NULL,\n\tFOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE TABLE `payroll_adjustments` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`employee_id` text NOT NULL,\n\t`month` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`label` text NOT NULL,\n\t`amount` real NOT NULL,\n\t`currency` text NOT NULL,\n\t`taxable` integer DEFAULT true NOT NULL,\n\t`created_by` text NOT NULL,\n\t`created_at` text NOT NULL,\n\tFOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE INDEX `adjustments_month_idx` ON `payroll_adjustments` (`month`);",
+      "CREATE TABLE `push_subscriptions` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`employee_id` text NOT NULL,\n\t`endpoint` text NOT NULL,\n\t`p256dh` text NOT NULL,\n\t`auth` text NOT NULL,\n\t`user_agent` text,\n\t`created_at` text NOT NULL,\n\tFOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE UNIQUE INDEX `push_endpoint_idx` ON `push_subscriptions` (`endpoint`);",
+      "CREATE INDEX `push_emp_idx` ON `push_subscriptions` (`employee_id`);",
+      "CREATE TABLE `salary_revisions` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`employee_id` text NOT NULL,\n\t`effective_from` text NOT NULL,\n\t`annual_pay` real NOT NULL,\n\t`previous_pay` real,\n\t`currency` text NOT NULL,\n\t`reason` text,\n\t`created_by` text NOT NULL,\n\t`created_at` text NOT NULL,\n\tFOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE INDEX `salary_revisions_emp_idx` ON `salary_revisions` (`employee_id`);",
+      "ALTER TABLE `attendance` ADD `selfie` text;",
+      "ALTER TABLE `attendance` ADD `source` text DEFAULT 'app' NOT NULL;",
+      "ALTER TABLE `offices` ADD `lat` real;",
+      "ALTER TABLE `offices` ADD `lng` real;",
+      "ALTER TABLE `offices` ADD `radius_m` integer;",
+      "ALTER TABLE `offices` ADD `require_selfie` integer DEFAULT false NOT NULL;",
+    ],
+  },
 ];

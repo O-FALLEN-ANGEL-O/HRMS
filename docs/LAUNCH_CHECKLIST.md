@@ -30,6 +30,8 @@ Last reviewed: 2026-12-13.
 | Form consent                            | ✅  | Sign-up links the Terms and Privacy policy.                                                                                                              |
 | Lawyer review                           | ⏳  | Prajwal: have the legal text reviewed before taking paying customers.                                                                                    |
 
+| Selfie, geofence and push disclosure | ✅ | Privacy policy names what's collected, who sees selfies (self, manager, People team), no face recognition, push services as carriers. |
+
 ## 2. Security
 
 | Item                                                                     |     | Notes                                                                                                                                                                              |
@@ -59,6 +61,9 @@ Last reviewed: 2026-12-13.
 | Encryption at rest                                                       | ✅  | Provided by Cloudflare.                                                                                                                                                            |
 | Dependency scan                                                          | ⏳  | `npm audit` was blocked in this session. Run it locally or turn on Dependabot.                                                                                                     |
 | Email verification                                                       | ✅  | Admins confirm their email from a link (banner until done). Delivery needs RESEND_API_KEY + EMAIL_FROM; until then emails sit in the outbox (Settings → Approvals & integrations). |
+
+| Selfie access | ✅ | `/api/selfie/[id]` checks self, manager or People team; stored as small JPEG (≤80 KB), content-type pinned. Camera allowed only for same origin (Permissions-Policy). |
+| Push keys | ✅ | VAPID key pair generated once and stored in D1; payloads encrypted (RFC 8291); dead subscriptions removed on 404/410. |
 
 ## 3. Performance
 
@@ -105,6 +110,8 @@ Last reviewed: 2026-12-13.
 | Clickable logo                                | ✅  |                                                                                                                                |
 | Copyright year                                | ✅  | Computed.                                                                                                                      |
 | Beta testers                                  | ⏳  | Prajwal.                                                                                                                       |
+
+| Large lists | ✅ | People directory shows 60 at a time; activity log is paged and filterable. |
 
 ## 6. Accessibility
 

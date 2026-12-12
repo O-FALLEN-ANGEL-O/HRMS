@@ -1,8 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import { ClockAlert } from "lucide-react";
-import { requestRegularization } from "@/app/actions/workday";
+import { ClockAlert, Fingerprint } from "lucide-react";
+import { importPunches, requestRegularization } from "@/app/actions/workday";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Field, SubmitButton } from "@/components/ui";
 import { addDays, cn } from "@/lib/utils";
@@ -125,6 +125,39 @@ export function CorrectionDialog({ today, suggest }: { today: string; suggest: s
           </Field>
           <div className="flex justify-end">
             <SubmitButton pendingLabel={t("Sending")}>{t("Send to manager")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+/** People team: import punches from a biometric or door-access device. */
+export function ImportPunches() {
+  const t = useT();
+  return (
+    <FormDialog
+      title={t("Import device punches")}
+      description={t(
+        "Upload the CSV your biometric or door device exports: one punch per line as employee_code,timestamp. First punch of the day is clock-in, last is clock-out.",
+      )}
+      action={importPunches}
+      trigger={
+        <Button variant="outline">
+          <Fingerprint aria-hidden /> {t("Import punches")}
+        </Button>
+      }
+    >
+      {() => (
+        <>
+          <Field label={t("CSV file")} htmlFor="punchfile">
+            <input id="punchfile" name="file" type="file" accept=".csv,.txt" className="field py-1.5" />
+          </Field>
+          <Field label={t("Or paste punches")} htmlFor="punchtext">
+            <textarea id="punchtext" name="text" rows={5} className="field font-mono text-xs" placeholder={"E004,2026-12-14 09:02\nE004,2026-12-14 18:11"} />
+          </Field>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Importing")}>{t("Import")}</SubmitButton>
           </div>
         </>
       )}
