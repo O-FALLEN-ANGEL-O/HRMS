@@ -113,6 +113,9 @@ Last reviewed: 2026-12-13.
 
 | Large lists | ✅ | People directory shows 60 at a time; activity log is paged and filterable. |
 
+| Phone navigation | ✅ | Bottom tab bar (Home, Time off, Pip, Approvals/Attendance, More sheet) below 1024px; every app page checked at 390px with no sideways scroll. |
+| Error pages | ✅ | Animated 404, page error, public error, root error and offline pages; still frames with reduced motion. |
+
 ## 6. Accessibility
 
 | Item                             |     | Notes                                                               |

@@ -85,7 +85,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
         </Link>
         <PrintButton />
       </div>
-      <article className="panel p-8 print:border-0 print:p-0">
+      <article className="panel p-5 sm:p-8 print:border-0 print:p-0">
         <header className="border-line flex items-start justify-between border-b pb-5">
           <div>
             <Logo href="/home" />

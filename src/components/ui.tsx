@@ -71,14 +71,14 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cn("panel", className)}>
+    <section className={cn("panel min-w-0", className)}>
       {title ? (
-        <header className="border-line flex items-center justify-between gap-3 border-b px-5 py-3.5">
-          <h2 className="font-display text-[1.02rem] font-semibold">{title}</h2>
-          {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+        <header className="border-line flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-3.5 sm:px-5">
+          <h2 className="font-display min-w-0 text-[1.02rem] font-semibold">{title}</h2>
+          {action ? <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{action}</div> : null}
         </header>
       ) : null}
-      <div className={cn("p-5", bodyClassName)}>{children}</div>
+      <div className={bodyClassName && /(^|\s)p-\d/.test(bodyClassName) ? bodyClassName : cn("p-4 sm:p-5", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -206,7 +206,11 @@ export function Segmented<T extends string>({
 }) {
   const id = React.useId();
   return (
-    <div role="tablist" aria-label={label} className="border-line bg-surface inline-flex rounded-[10px] border p-1">
+    <div
+      role="tablist"
+      aria-label={label}
+      className="border-line bg-surface inline-flex max-w-full [scrollbar-width:none] overflow-x-auto rounded-[10px] border p-1 [&::-webkit-scrollbar]:hidden"
+    >
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -215,7 +219,10 @@ export function Segmented<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(o.value)}
-            className={cn("relative rounded-[7px] px-3 py-1.5 text-sm font-medium transition-colors", active ? "text-paper" : "text-ink-2 hover:text-ink")}
+            className={cn(
+              "relative shrink-0 rounded-[7px] px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+              active ? "text-paper" : "text-ink-2 hover:text-ink",
+            )}
           >
             {active ? (
               <motion.span
@@ -267,7 +274,7 @@ export function Stat({ label, value, sub, href }: { label: string; value: React.
   const body = (
     <>
       <p className="text-ink-2 text-sm">{label}</p>
-      <p className="font-display tabular mt-1 text-3xl font-semibold">{value}</p>
+      <p className="font-display tabular mt-1 text-2xl font-semibold [overflow-wrap:anywhere] sm:text-3xl">{value}</p>
       {sub ? <p className="text-ink-3 mt-0.5 text-xs">{sub}</p> : null}
     </>
   );

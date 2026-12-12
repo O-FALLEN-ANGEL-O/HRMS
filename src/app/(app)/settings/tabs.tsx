@@ -1,13 +1,24 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 export function SettingsTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
   const path = usePathname();
+  const ref = useRef<HTMLElement>(null);
+  // On phones the tab row scrolls; keep the current tab in view.
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [path]);
   return (
-    <nav aria-label="Settings" className="border-line -mx-1 flex gap-1 overflow-x-auto border-b px-1">
+    <nav
+      ref={ref}
+      aria-label="Settings"
+      className="border-line -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto border-b px-3 sm:-mx-1 sm:px-1 [&::-webkit-scrollbar]:hidden"
+    >
       {tabs.map((t) => {
         const active = t.href === "/settings" ? path === "/settings" : path.startsWith(t.href);
         return (

@@ -75,6 +75,19 @@ export function AssistantWidget({ userId, firstName, persona }: { userId: string
 
   useEffect(() => setOpen(false), [page]);
 
+  // The phone tab bar opens Pip from its centre button.
+  useEffect(() => {
+    const onToggle = () => {
+      setOpen((o) => !o);
+      setBubble(null);
+    };
+    window.addEventListener("pip:toggle", onToggle);
+    return () => window.removeEventListener("pip:toggle", onToggle);
+  }, []);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("pip:state", { detail: { open, nudges } }));
+  }, [open, nudges]);
+
   if (page.startsWith("/assistant")) return null;
 
   const hide = () => {
@@ -92,7 +105,7 @@ export function AssistantWidget({ userId, firstName, persona }: { userId: string
   };
 
   return (
-    <div className="pointer-events-none fixed end-4 bottom-4 z-50 flex flex-col items-end sm:end-6 sm:bottom-6 print:hidden">
+    <div className="pointer-events-none fixed end-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end lg:end-6 lg:bottom-6 print:hidden">
       <AnimatePresence>
         {open ? (
           <motion.div
@@ -138,7 +151,7 @@ export function AssistantWidget({ userId, firstName, persona }: { userId: string
       {hidden ? (
         <button
           onClick={show}
-          className="pointer-events-auto grid size-9 place-items-center rounded-full text-white shadow-lg"
+          className="pointer-events-auto grid size-9 place-items-center rounded-full text-white shadow-lg max-lg:hidden"
           style={{ background: outfit.body }}
           aria-label={t("Show Pip")}
           title={t("Show Pip")}
@@ -146,7 +159,7 @@ export function AssistantWidget({ userId, firstName, persona }: { userId: string
           <span className="text-xs font-bold">Pip</span>
         </button>
       ) : (
-        <div className="group pointer-events-auto relative">
+        <div className="group pointer-events-auto relative max-lg:hidden">
           <motion.button
             onClick={() => {
               setOpen((o) => !o);

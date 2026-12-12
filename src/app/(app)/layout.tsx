@@ -44,6 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           }
         >
           <AppShell
+            persona={personaFor(user.role, user.reportCount)}
             user={{ id: user.id, name: user.name, title: user.title, role: user.role, hue: user.hue, isDemo: org.isDemo }}
             nav={navFor({ role: user.role, reportCount: user.reportCount, flags: org.flags, setupDone: org.setupDone }).map(({ show, ...rest }) => rest)}
             approvals={approvals}
@@ -60,6 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AssistantWidget userId={user.id} firstName={user.name.split(" ")[0]!} persona={personaFor(user.role, user.reportCount)} />
         <Toaster
           position="bottom-right"
+          mobileOffset={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}
           dir={lang === "ar" ? "rtl" : "ltr"}
           toastOptions={{ className: "!rounded-[10px] !border-line !bg-surface !text-ink !font-sans" }}
         />

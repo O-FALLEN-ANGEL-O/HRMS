@@ -277,8 +277,14 @@
   }
 }
 
+/* Scroll boxes contain their own screen-reader-only text, so hidden labels can't widen the page on phones. */
+:where(.panel, .overflow-x-auto, .overflow-auto) {
+  position: relative;
+}
+
 @layer components {
   .panel {
+    min-width: 0;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
