@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 
 export function Logo({ href = "/", compact = false }: { href?: string; compact?: boolean }) {
   return (

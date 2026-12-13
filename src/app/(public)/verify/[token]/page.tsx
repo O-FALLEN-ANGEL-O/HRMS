@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { Metadata } from "next";
 import { verifyEmail } from "@/app/actions/auth";
 import { Logo } from "@/components/logo";

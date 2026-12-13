@@ -1,6 +1,6 @@
 import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { asc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";

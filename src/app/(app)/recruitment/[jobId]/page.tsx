@@ -1,5 +1,5 @@
 import { getT } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
