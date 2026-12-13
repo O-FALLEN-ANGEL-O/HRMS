@@ -1,6 +1,6 @@
 import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Suspense } from "react";
 import { desc, eq, or } from "drizzle-orm";
 import { LifeBuoy } from "lucide-react";

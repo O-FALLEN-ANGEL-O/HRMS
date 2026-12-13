@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { FileSignature, FileText, ShieldCheck } from "lucide-react";

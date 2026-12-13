@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useActionState } from "react";
 import { acceptInvite } from "@/app/actions/auth";
 import { SubmitButton } from "@/components/ui-base";

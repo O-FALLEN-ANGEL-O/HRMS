@@ -2,7 +2,7 @@
 
 import { useT } from "@/lib/i18n/client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { Plus, CheckCircle2 } from "lucide-react";

@@ -1,5 +1,5 @@
 import { ExportButton } from "@/components/export-button";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { AlertCircle, AlertTriangle, Info, ClipboardCheck } from "lucide-react";

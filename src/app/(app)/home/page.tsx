@@ -1,5 +1,5 @@
 import { clockPolicy } from "@/lib/attendance";
-import Link from "next/link";
+import Link from "@/components/link";
 import { and, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import {
   BriefcaseBusiness,

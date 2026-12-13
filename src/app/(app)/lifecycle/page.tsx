@@ -1,6 +1,6 @@
 import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { and, eq, inArray } from "drizzle-orm";
 import { DoorOpen } from "lucide-react";
 import { getDb, schema } from "@/db/client";

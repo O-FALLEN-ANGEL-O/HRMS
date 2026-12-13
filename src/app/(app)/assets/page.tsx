@@ -1,7 +1,7 @@
 import { getFmt, getOrg } from "@/lib/org";
 import { toBase } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Suspense } from "react";
 import { eq, ne } from "drizzle-orm";
 import { Laptop } from "lucide-react";

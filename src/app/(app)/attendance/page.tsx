@@ -1,6 +1,6 @@
 import { getOrg } from "@/lib/org";
 import { clockPolicy } from "@/lib/attendance";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Suspense } from "react";
 import { and, desc, eq, gte, lte, inArray, ne, sql } from "drizzle-orm";
 import { Download } from "lucide-react";

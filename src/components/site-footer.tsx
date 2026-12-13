@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 
 /** Footer for public pages: legal links, who runs HR+, and the current year. */
 export function SiteFooter({ t }: { t: (s: string, v?: Record<string, string | number>) => string }) {
