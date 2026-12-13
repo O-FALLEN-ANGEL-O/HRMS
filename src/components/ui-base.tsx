@@ -10,6 +10,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { cn, initials } from "@/lib/utils";
+import { SlowBusy } from "./busy";
 
 /* ---------------- Button ---------------- */
 
@@ -50,10 +51,14 @@ Button.displayName = "Button";
 export function SubmitButton({ children, pendingLabel, ...props }: ButtonProps & { pendingLabel?: string }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending || props.disabled} aria-busy={pending} {...props}>
-      {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-      {pending && pendingLabel ? pendingLabel : children}
-    </Button>
+    <>
+      <Button type="submit" disabled={pending || props.disabled} aria-busy={pending} {...props}>
+        {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
+        {pending && pendingLabel ? pendingLabel : children}
+      </Button>
+      {/* Anything slower than a moment gets the animated "still working" card. */}
+      <SlowBusy pending={pending} label={pendingLabel} />
+    </>
   );
 }
 

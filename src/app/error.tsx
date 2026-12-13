@@ -8,17 +8,5 @@ export default function PublicError({ error, reset }: { error: Error & { digest?
   useEffect(() => {
     console.error(error);
   }, [error]);
-  return (
-    <ErrorWorld
-      kind="error"
-      place="Paper storm"
-      code="Error 500"
-      title="A gust scattered this page."
-      body="Nothing you saved is lost. Tidy up and try again in a moment."
-      reference={error.digest ? `Reference: ${error.digest}` : undefined}
-      retry={{ label: "Try again", onRetry: reset }}
-      primary={{ label: "Home page", href: "/" }}
-      backLabel="Go back"
-    />
-  );
+  return <ErrorWorld code="500" homeHref="/" onRetry={reset} reference={error.digest ? `Reference: ${error.digest}` : undefined} />;
 }

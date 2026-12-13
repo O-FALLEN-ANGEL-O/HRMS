@@ -110,11 +110,27 @@ Last reviewed: 2026-12-13.
 | Clickable logo                                | ✅  |                                                                                                                                |
 | Copyright year                                | ✅  | Computed.                                                                                                                      |
 | Beta testers                                  | ⏳  | Prajwal.                                                                                                                       |
+| Large lists                                   | ✅  | People directory shows 60 at a time; activity log is paged and filterable.                                                     |
+| Phone navigation                              | ✅  | Bottom tab bar (Home, Time off, Pip, Approvals/Attendance, More sheet) below 1024px; every page checked at 390px.              |
 
-| Large lists | ✅ | People directory shows 60 at a time; activity log is paged and filterable. |
+## 5b. Errors, verification and loading
 
-| Phone navigation | ✅ | Bottom tab bar (Home, Time off, Pip, Approvals/Attendance, More sheet) below 1024px; every app page checked at 390px with no sideways scroll. |
-| Error pages | ✅ | Full-screen interactive scenes: 404 org-chart constellation, 500 paper storm (Try again gathers it), offline night sky; follow the colour scheme; still frame with reduced motion. |
+Every failure someone can hit gets a designed page, not a browser or host default.
+
+| Item                                                  |     | Notes                                                                                                                                                            |
+| ----------------------------------------------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One page per error family, in plain words             | ✅  | `src/lib/error3d/catalog.ts` covers 400–413, 429, 500–504, 520–526, 530, Cloudflare 1000–1200 and offline. Says what happened, who can fix it, what next.        |
+| App errors                                            | ✅  | 404 (people globe), 500 (paper storm, "Try again" gathers it first), public and root error pages.                                                                |
+| Worker exceptions                                     | ✅  | `worker.ts` catches them and serves `/errors/500` instead of Cloudflare's plain 1101 page.                                                                       |
+| Maintenance mode                                      | ✅  | `MAINTENANCE=true` in the dashboard serves `/errors/maintenance` with 503 and Retry-After; `/?bypass=<MAINTENANCE_KEY>` lets the team in.                        |
+| Cloudflare 5xx, 1xxx, WAF, IP block, rate limit pages | ⏳  | Static pages ready in `public/errors/cf-*.html` with the required tokens. Needs a Pro plan: Rules → Custom Errors → Error Pages, one URL per type. Prajwal.      |
+| Human verification page                               | ⏳  | `/errors/cf-challenge` (badge being scanned, `::CAPTCHA_BOX::` in a card). Set as the Managed Challenge page once on Pro. Prajwal.                               |
+| SSL, DNS and limit errors                             | ✅  | 525/526 padlock, 52x/DNS globe with the cut line, 429/1015/1027 hourglass, 1102/413 memory blocks.                                                               |
+| Error pages work with the app down                    | ✅  | Static, self-contained (inline CSS and script, no outside requests, under 1.5 MB), served from assets that don't count against Worker limits.                    |
+| Loading: skeleton first, animation only when slow     | ✅  | Page skeletons; after 0.9s the orbiting-team loader. Any form or long action (payroll run, finalize) over ~1s shows a "still working" card with moving steps.    |
+| Motion feels made, not generated                      | ✅  | Real 3D with lighting, ink-style lines, depth of field, film grain, hand-held camera drift, pointer and phone-tilt control. One still frame with reduced motion. |
+| Same look everywhere                                  | ✅  | Static and in-app pages share one engine, catalog and stylesheet; colours follow the active scheme.                                                              |
+| Preview every page                                    | ✅  | `/errors/` lists them all; `/errors/preview?code=522` shows one. Regenerate with `npm run errors:build`.                                                         |
 
 ## 6. Accessibility
 
