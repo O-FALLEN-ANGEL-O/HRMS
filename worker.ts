@@ -11,8 +11,39 @@ export { OrgDatabase } from "./src/db/org-do";
 
 const SESSION_COOKIE = "hrp_session";
 
+type Vars = { MAINTENANCE?: string; MAINTENANCE_KEY?: string };
+
+/**
+ * One of the static 3D error pages in public/errors, with Cloudflare's
+ * ::RAY_ID:: token filled in from this request.
+ */
+async function errorPage(env: CloudflareEnv, request: Request, file: string, status: number, headers: Record<string, string> = {}) {
+  try {
+    const res = await env.ASSETS.fetch(new URL(`/errors/${file}`, request.url));
+    const html = (await res.text()).replaceAll("::RAY_ID::", (request.headers.get("cf-ray") ?? "").split("-")[0] || "::RAY_ID::");
+    return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...headers } });
+  } catch {
+    return new Response(status === 503 ? "HR+ is down for maintenance. Back soon." : "Something went wrong. Please try again.", { status });
+  }
+}
+
 export default {
   async fetch(request: Request, env: CloudflareEnv, ctx: ExecutionContext) {
+    // Maintenance mode: set the MAINTENANCE variable to "true" in the Cloudflare
+    // dashboard. People who open /?bypass=<MAINTENANCE_KEY> once can keep working.
+    const vars = env as unknown as Vars;
+    if (vars.MAINTENANCE === "true") {
+      const url = new URL(request.url);
+      const key = vars.MAINTENANCE_KEY;
+      const cookie = request.headers.get("Cookie") ?? "";
+      if (key && url.searchParams.get("bypass") === key) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "/", "Set-Cookie": `hrp_bypass=${key}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=7200` },
+        });
+      }
+      if (!key || !cookie.split(/;\s*/).includes(`hrp_bypass=${key}`)) return errorPage(env, request, "maintenance", 503, { "Retry-After": "900" });
+    }
     // Real-time sync: hand the WebSocket to the signed-in company's database object.
     if (new URL(request.url).pathname === "/api/live") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
@@ -26,7 +57,14 @@ export default {
       url.searchParams.set("s", sessionId);
       return stub.fetch(new Request(url, request));
     }
-    return handler.fetch(request, env, ctx);
+    try {
+      return await handler.fetch(request, env, ctx);
+    } catch (err) {
+      // An exception would otherwise show Cloudflare's plain 1101 page.
+      console.error(err);
+      if (request.headers.get("Accept")?.includes("text/html")) return errorPage(env, request, "500", 500);
+      return new Response("Internal error", { status: 500 });
+    }
   },
   async scheduled(_controller: ScheduledController, env: CloudflareEnv, ctx: ExecutionContext) {
     if (env.DEMO_MODE === "true") {

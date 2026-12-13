@@ -7,29 +7,38 @@ import { Loader2, Play, CheckCheck, Trash2, Printer, HandCoins } from "lucide-re
 import { addSettlementToPayroll, discardDraft, finalizePayroll, runPayroll } from "@/app/actions/payroll";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { SlowBusy } from "@/components/busy";
 
 export function RunPayroll({ month, country, rerun }: { month: string; country: string; rerun: boolean }) {
   const [pending, start] = useTransition();
   const router = useRouter();
   const t = useT();
   return (
-    <Button
-      variant={rerun ? "outline" : "accent"}
-      size="sm"
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          const r = await runPayroll(month, country);
-          if (r.ok) {
-            toast.success(r.message);
-            if (r.data?.runId) router.push(`/payroll/${r.data.runId}`);
-          } else toast.error(r.error);
-        })
-      }
-    >
-      {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />}
-      {pending ? t("Calculating…") : rerun ? t("Recalculate") : t("Run payroll")}
-    </Button>
+    <>
+      <SlowBusy
+        pending={pending}
+        after={600}
+        label={t("Running payroll")}
+        steps={["Loading salaries and leave", "Working out tax and contributions", "Building payslips", "Almost there"]}
+      />
+      <Button
+        variant={rerun ? "outline" : "accent"}
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await runPayroll(month, country);
+            if (r.ok) {
+              toast.success(r.message);
+              if (r.data?.runId) router.push(`/payroll/${r.data.runId}`);
+            } else toast.error(r.error);
+          })
+        }
+      >
+        {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />}
+        {pending ? t("Calculating…") : rerun ? t("Recalculate") : t("Run payroll")}
+      </Button>
+    </>
   );
 }
 
@@ -57,6 +66,12 @@ export function RunActions({
     );
   return (
     <div className="no-print flex flex-wrap gap-2">
+      <SlowBusy
+        pending={pending}
+        after={600}
+        label={t("Updating payroll")}
+        steps={["Checking every payslip", "Locking the numbers", "Notifying people", "Almost there"]}
+      />
       <Button
         variant="ghost"
         disabled={pending}

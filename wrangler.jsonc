@@ -34,6 +34,8 @@
 	"ai": {
 		"binding": "AI"
 	},
+	// Keep variables set in the dashboard (MAINTENANCE, MAINTENANCE_KEY) across deploys.
+	"keep_vars": true,
 	"vars": {
 		"DEMO_MODE": "true"
 	},
