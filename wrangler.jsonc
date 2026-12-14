@@ -48,7 +48,10 @@
 	"placement": {
 		"mode": "smart"
 	},
+	// The free plan ingests 0.5 GB of logs a day. Every database query is its own
+	// Durable Object call with its own log entry, so keep 1 request in 20.
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"head_sampling_rate": 0.05
 	}
 }
