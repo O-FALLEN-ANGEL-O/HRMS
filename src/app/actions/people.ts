@@ -247,26 +247,6 @@ export async function toggleTask(id: string) {
   });
 }
 
-export async function postAnnouncement(_: unknown, fd: FormData) {
-  return run(async (t) => {
-    const user = await requireUser();
-    assert(canPostAnnouncements(user), t("Only managers and the People team can post announcements."));
-    const v = z
-      .object({
-        title: z.string().min(4, "Add a title.").max(120),
-        body: z.string().min(10, "Write a little more.").max(2000),
-        pinned: z.enum(["on"]).optional(),
-      })
-      .parse(formObject(fd));
-    const db = await getDb();
-    if (v.pinned && isPeopleTeam(user)) await db.update(announcements).set({ pinned: false });
-    await db.insert(announcements).values({ id: newId("ann"), authorId: user.id, title: v.title, body: v.body, pinned: !!v.pinned && isPeopleTeam(user) });
-    revalidatePath("/feed");
-    revalidatePath("/home");
-    return { message: t("Posted.") };
-  });
-}
-
 export async function giveKudos(_: unknown, fd: FormData) {
   return run(async (t) => {
     const user = await requireUser();

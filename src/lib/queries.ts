@@ -219,7 +219,7 @@ export async function notify(
   title: string,
   vars: Record<string, string | number> | null,
   href?: string,
-  opts: { sensitive?: boolean } = {},
+  opts: { sensitive?: boolean; forceEmail?: boolean } = {},
 ) {
   const db = await getDb();
   await db.insert(schema.notifications).values({
@@ -237,7 +237,8 @@ export async function notify(
   const t = makeT(await loadDict(lang));
   const line = opts.sensitive ? t("You have a private update in HR+. Open the app to see it.") : t(title, vars ?? undefined);
   await pushTo(db, employeeId, { title: "HR+", body: line, url: href ?? "/home", tag: href ?? undefined });
-  if (!person.emailAlerts || !person.passwordHash || settings?.isDemo) return;
+  // Urgent notices email everyone; otherwise only people who kept email alerts on.
+  if (!(person.emailAlerts || opts.forceEmail) || !person.passwordHash || settings?.isDemo) return;
   await sendEmail(db, {
     to: person.email,
     subject: line,

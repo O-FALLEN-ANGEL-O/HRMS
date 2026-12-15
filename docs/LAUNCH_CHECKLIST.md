@@ -125,6 +125,17 @@ Last reviewed: 2026-12-13.
 | Letters with salary            | ✅  | Follow the pay rule, not the document rule; only compensation access can create them.                                                          |
 | Analytics                      | ✅  | Payroll cost needs compensation access; managers only for teams of four or more.                                                               |
 
+## 5a2. Announcements and feed
+
+- [x] Every announcement has an audience (everyone, departments, offices, roles, team, named people); only they can open it, by link or API.
+- [x] Recipients are resolved once at send time and stored, so read and acknowledgement tracking is exact.
+- [x] In-app + push + email delivery; urgent overrides email opt-out; private heads-ups never broadcast.
+- [x] Acknowledgement with "remind who hasn't" and a delivery report for author and HR.
+- [x] Scheduled send and expiry; scheduled posts invisible to others until due.
+- [x] Managers can only target their own team; employees post to everyone or their department.
+- [x] Photos resized in the browser and served only to people who can see the post.
+- [x] Privacy text mentions read tracking.
+
 ## 5b. Errors, verification and loading
 
 Every failure someone can hit gets a designed page, not a browser or host default.

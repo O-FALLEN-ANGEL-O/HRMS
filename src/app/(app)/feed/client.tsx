@@ -1,8 +1,8 @@
 "use client";
 
 import { useT } from "@/lib/i18n/client";
-import { Heart, Megaphone } from "lucide-react";
-import { giveKudos, postAnnouncement } from "@/app/actions/people";
+import { Heart } from "lucide-react";
+import { giveKudos } from "@/app/actions/people";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Field, SubmitButton } from "@/components/ui";
 
@@ -68,40 +68,6 @@ export function GiveKudos({ people }: { people: { id: string; name: string }[] }
             <SubmitButton variant="accent" pendingLabel={t("Sending")}>
               {t("Send kudos")}
             </SubmitButton>
-          </div>
-        </>
-      )}
-    </FormDialog>
-  );
-}
-
-export function NewAnnouncement({ canPin }: { canPin: boolean }) {
-  const t = useT();
-  return (
-    <FormDialog
-      title={t("Post an announcement")}
-      action={postAnnouncement}
-      trigger={
-        <Button variant="primary">
-          <Megaphone aria-hidden /> {t("Post announcement")}
-        </Button>
-      }
-    >
-      {() => (
-        <>
-          <Field label={t("Title")} htmlFor="title">
-            <input id="title" name="title" className="field" required minLength={4} maxLength={120} />
-          </Field>
-          <Field label={t("Message")} htmlFor="body">
-            <textarea id="body" name="body" className="field min-h-32" required minLength={10} />
-          </Field>
-          {canPin ? (
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="pinned" className="size-4 accent-[var(--ink)]" /> {t("Pin to the top of everyone's home page")}
-            </label>
-          ) : null}
-          <div className="flex justify-end">
-            <SubmitButton pendingLabel={t("Posting")}>{t("Post")}</SubmitButton>
           </div>
         </>
       )}

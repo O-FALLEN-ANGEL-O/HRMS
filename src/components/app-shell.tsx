@@ -2,7 +2,7 @@
 
 import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Command } from "cmdk";
 import * as Popover from "@radix-ui/react-popover";
@@ -33,7 +33,11 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
+/** Unread feed posts and acknowledgements owed, for the Feed badge. */
+const FeedBadge = createContext(0);
+
 function NavList({ nav, approvals, documents, onNavigate }: { nav: ShellNav[]; approvals: number; documents: number; onNavigate?: () => void }) {
+  const feed = useContext(FeedBadge);
   const pathname = usePathname();
   const t = useT();
   const groups = useMemo(() => {
@@ -77,6 +81,11 @@ function NavList({ nav, approvals, documents, onNavigate }: { nav: ShellNav[]; a
                         aria-label={t("{n} waiting", { n: approvals })}
                       >
                         {approvals}
+                      </span>
+                    ) : null}
+                    {item.badge === "feed" && feed > 0 ? (
+                      <span className="bg-ink text-paper tabular relative rounded-full px-1.5 text-xs font-semibold" aria-label={t("{n} new", { n: feed })}>
+                        {feed}
                       </span>
                     ) : null}
                     {item.badge === "documents" && documents > 0 ? (
@@ -340,7 +349,8 @@ function TabBar({
   }).filter((x): x is ShellNav | "pip" | "more" => x !== null);
   const inTabs = new Set(slots.filter((x): x is ShellNav => typeof x !== "string").map((x) => x.href));
   const moreActive = moreOpen || (![...inTabs].some((h) => isActive(pathname, h)) && !pathname.startsWith("/assistant"));
-  const moreBadge = (inTabs.has("/approvals") ? 0 : approvals) + documents;
+  const feed = useContext(FeedBadge);
+  const moreBadge = (inTabs.has("/approvals") ? 0 : approvals) + documents + (inTabs.has("/feed") ? 0 : feed);
   const outfit = OUTFITS[persona];
 
   return (
@@ -389,7 +399,8 @@ function TabBar({
           }
           const active = slot === "more" ? moreActive : isActive(pathname, slot.href);
           const Icon = slot === "more" ? LayoutGrid : ICONS[slot.icon]!;
-          const badge = slot === "more" ? moreBadge : slot.badge === "approvals" ? approvals : slot.badge === "documents" ? documents : 0;
+          const badge =
+            slot === "more" ? moreBadge : slot.badge === "approvals" ? approvals : slot.badge === "documents" ? documents : slot.badge === "feed" ? feed : 0;
           const label = slot === "more" ? t("More") : t(slot.label);
           const inner = (
             <>
@@ -448,6 +459,7 @@ function MoreSheet({
   user: ShellUser;
   orgName: string;
 }) {
+  const feed = useContext(FeedBadge);
   const t = useT();
   const pathname = usePathname();
   const groups = useMemo(() => {
@@ -504,7 +516,7 @@ function MoreSheet({
                         {items.map((item, i) => {
                           const Icon = ICONS[item.icon]!;
                           const active = isActive(pathname, item.href);
-                          const badge = item.badge === "approvals" ? approvals : item.badge === "documents" ? documents : 0;
+                          const badge = item.badge === "approvals" ? approvals : item.badge === "documents" ? documents : item.badge === "feed" ? feed : 0;
                           return (
                             <motion.li
                               key={item.href}
@@ -559,9 +571,11 @@ export function AppShell({
   people,
   orgName,
   persona,
+  feed = 0,
   children,
 }: {
   persona: Persona;
+  feed?: number;
   user: ShellUser;
   nav: ShellNav[];
   approvals: number;
@@ -592,57 +606,59 @@ export function AppShell({
   }, [pathname]);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
-      <a
-        href="#main"
-        className="focus:bg-ink focus:text-paper sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[60] focus:rounded-md focus:px-3 focus:py-2"
-      >
-        {t("Skip to content")}
-      </a>
+    <FeedBadge.Provider value={feed}>
+      <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
+        <a
+          href="#main"
+          className="focus:bg-ink focus:text-paper sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[60] focus:rounded-md focus:px-3 focus:py-2"
+        >
+          {t("Skip to content")}
+        </a>
 
-      <aside className="border-line sticky top-0 hidden h-dvh flex-col border-e px-3 py-4 lg:flex">
-        <div className="px-2 pb-5">
-          <Logo href="/home" />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto pe-1">
-          <NavList nav={nav} approvals={approvals} documents={documents} />
-        </div>
-        <p className="text-ink-3 px-3 pt-4 text-xs">{user.isDemo ? t("{name}, a demo company", { name: orgName }) : orgName}</p>
-      </aside>
-
-      <div className="min-w-0">
-        <header className="border-line bg-paper/85 sticky top-0 z-30 border-b backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
-            <span className="shrink-0 lg:hidden">
-              <Logo href="/home" compact />
-            </span>
-            <button
-              onClick={() => setPaletteOpen(true)}
-              className="border-line bg-surface text-ink-3 hover:border-line-strong flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border px-3 text-start text-sm transition-colors sm:max-w-md"
-            >
-              <Search className="size-4 shrink-0" aria-hidden />
-              <span className="truncate">{t("Search or jump to…")}</span>
-              <kbd className="border-line text-ink-3 ms-auto hidden rounded border px-1.5 font-sans text-[0.7rem] sm:inline">Ctrl K</kbd>
-            </button>
-            <div className="ms-auto flex items-center gap-1">
-              <LiveStatus />
-              <span className="hidden items-center gap-1 sm:flex">
-                <LanguageMenu />
-                <ThemeToggle />
-              </span>
-              <Notifications items={notifications} />
-              <UserMenu user={user} />
-            </div>
+        <aside className="border-line sticky top-0 hidden h-dvh flex-col border-e px-3 py-4 lg:flex">
+          <div className="px-2 pb-5">
+            <Logo href="/home" />
           </div>
-        </header>
-        <main id="main" className="mx-auto max-w-[1280px] px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:px-8 lg:pb-8">
-          {children}
-        </main>
-      </div>
+          <div className="min-h-0 flex-1 overflow-y-auto pe-1">
+            <NavList nav={nav} approvals={approvals} documents={documents} />
+          </div>
+          <p className="text-ink-3 px-3 pt-4 text-xs">{user.isDemo ? t("{name}, a demo company", { name: orgName }) : orgName}</p>
+        </aside>
 
-      <TabBar nav={nav} approvals={approvals} documents={documents} persona={persona} onMore={() => setMore(true)} moreOpen={more} />
-      <MoreSheet open={more} setOpen={setMore} nav={nav} approvals={approvals} documents={documents} user={user} orgName={orgName} />
-      <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} nav={nav} people={people} />
-    </div>
+        <div className="min-w-0">
+          <header className="border-line bg-paper/85 sticky top-0 z-30 border-b backdrop-blur-md">
+            <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
+              <span className="shrink-0 lg:hidden">
+                <Logo href="/home" compact />
+              </span>
+              <button
+                onClick={() => setPaletteOpen(true)}
+                className="border-line bg-surface text-ink-3 hover:border-line-strong flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border px-3 text-start text-sm transition-colors sm:max-w-md"
+              >
+                <Search className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{t("Search or jump to…")}</span>
+                <kbd className="border-line text-ink-3 ms-auto hidden rounded border px-1.5 font-sans text-[0.7rem] sm:inline">Ctrl K</kbd>
+              </button>
+              <div className="ms-auto flex items-center gap-1">
+                <LiveStatus />
+                <span className="hidden items-center gap-1 sm:flex">
+                  <LanguageMenu />
+                  <ThemeToggle />
+                </span>
+                <Notifications items={notifications} />
+                <UserMenu user={user} />
+              </div>
+            </div>
+          </header>
+          <main id="main" className="mx-auto max-w-[1280px] px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:px-8 lg:pb-8">
+            {children}
+          </main>
+        </div>
+
+        <TabBar nav={nav} approvals={approvals} documents={documents} persona={persona} onMore={() => setMore(true)} moreOpen={more} />
+        <MoreSheet open={more} setOpen={setMore} nav={nav} approvals={approvals} documents={documents} user={user} orgName={orgName} />
+        <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} nav={nav} people={people} />
+      </div>
+    </FeedBadge.Provider>
   );
 }

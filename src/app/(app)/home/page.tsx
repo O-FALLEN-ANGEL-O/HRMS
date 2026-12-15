@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
+import { latestPosts } from "@/lib/feed";
 import { requireUser, isPeopleTeam, type CurrentUser } from "@/lib/auth";
 import { holidayScope, leaveBalances, pendingApprovals } from "@/lib/queries";
 import { getFmt, getOrg } from "@/lib/org";
@@ -45,7 +46,6 @@ const {
   leaveRequests,
   employees,
   holidays,
-  announcements,
   kudos,
   payslips,
   payrollRuns,
@@ -375,12 +375,8 @@ export default async function HomePage() {
         .select({ id: employees.id, name: employees.name, hue: employees.hue, birthday: employees.birthday, joinedOn: employees.joinedOn })
         .from(employees)
         .where(ne(employees.status, "exited")),
-      db
-        .select({ a: announcements, name: employees.name })
-        .from(announcements)
-        .innerJoin(employees, eq(announcements.authorId, employees.id))
-        .orderBy(desc(announcements.pinned), desc(announcements.createdAt))
-        .limit(1),
+      // Only what this person is allowed to see: targeted posts stay targeted.
+      latestPosts(user, 1),
       db
         .select({ k: kudos, fromName: fromEmp.name, toName: toEmp.name, toHue: toEmp.hue })
         .from(kudos)
