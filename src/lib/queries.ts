@@ -98,8 +98,8 @@ export async function pendingApprovals(user: CurrentUser) {
 }
 
 export async function approvalsCount(user: CurrentUser) {
-  const p = await pendingApprovals(user);
-  return p.leave.length + p.regularizations.length + p.expenses.length + p.swaps.length;
+  const [p, pay] = await Promise.all([pendingApprovals(user), import("./comp").then((m) => m.payDecisionsFor(user))]);
+  return p.leave.length + p.regularizations.length + p.expenses.length + p.swaps.length + pay.length;
 }
 
 export async function unreadNotifications(userId: string) {

@@ -7,6 +7,8 @@ import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader, Panel } from "@/components/ui";
 import { ProfileChangeButtons } from "./profile-change";
+import Link from "@/components/link";
+import { payDecisionsFor, KIND_LABEL } from "@/lib/comp";
 import { ApprovalsBoard, type ApprovalRow } from "./board";
 
 export const metadata = { title: "Approvals" };
@@ -153,6 +155,7 @@ export default async function ApprovalsPage() {
         .innerJoin(schema.employees, eq(schema.profileChanges.employeeId, schema.employees.id))
         .where(eq(schema.profileChanges.status, "pending"))
     : [];
+  const payDecisions = await payDecisionsFor(user);
   const mask = (v: unknown) => (typeof v === "string" && v.length > 4 ? `••••${v.slice(-4)}` : String(v ?? "—"));
 
   return (
@@ -165,6 +168,22 @@ export default async function ApprovalsPage() {
             : t("Leave, attendance corrections, shift swaps and expense claims from your team.")
         }
       />
+      {payDecisions.length ? (
+        <Panel title={t("Pay changes")} className="mb-6" bodyClassName="p-0">
+          <ul className="divide-line divide-y">
+            {payDecisions.map((r) => (
+              <li key={r.c.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                <span className="text-sm">
+                  <span className="font-medium">{r.name}</span> · {t(KIND_LABEL[r.c.kind])}
+                </span>
+                <Link href={`/pay?change=${r.c.id}#${r.c.id}`} className="text-sm font-medium underline">
+                  {t("Review")}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
       {detailChanges.length ? (
         <Panel title={t("Bank and tax detail changes")} className="mb-6" bodyClassName="p-0">
           <ul className="divide-line divide-y">

@@ -1,5 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { feedBadge, publishDue } from "@/lib/feed";
+import { applyDuePayChanges } from "@/lib/pay-apply";
+import { todayIn } from "@/lib/utils";
 import { requireUser } from "@/lib/auth";
 import { approvalsCount, directory, unreadNotifications } from "@/lib/queries";
 import { navFor } from "@/lib/nav";
@@ -24,7 +26,7 @@ export const metadata = { robots: { index: false, follow: false } };
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const db = await getDb();
-  await publishDue().catch(() => 0);
+  await Promise.all([publishDue().catch(() => 0), applyDuePayChanges(todayIn((await getOrg()).timezone)).catch(() => 0)]);
   const [org, approvals, notifications, people, toSign, fmt, lang, dict, feed] = await Promise.all([
     getOrg(),
     approvalsCount(user),

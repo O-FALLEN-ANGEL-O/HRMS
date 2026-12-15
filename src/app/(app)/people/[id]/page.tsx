@@ -6,6 +6,8 @@ import { CalendarDays, Mail, MapPin, Phone, Briefcase, Clock, FileText } from "l
 import { getDb, schema } from "@/db/client";
 import { payAccess } from "@/lib/pay-access";
 import { PayReveal } from "@/components/pay-reveal";
+import { compaRatio } from "@/lib/comp/engine";
+import { BandBar } from "@/app/(app)/pay/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { leaveBalances } from "@/lib/queries";
 import { computePayslip } from "@/lib/payroll/engine";
@@ -112,6 +114,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
     : [[], [], []];
   const balances = canSeePrivate ? await leaveBalances(emp.id, today.slice(0, 4), office?.country) : [];
   const rules = canSeePay ? await rulesFor(office?.country ?? org.country, office?.currency ?? org.currency) : null;
+  const band = canSeePay && emp.bandId ? await db.query.payBands.findFirst({ where: eq(schema.payBands.id, emp.bandId) }) : undefined;
   const slip = salary && rules ? computePayslip(rules, { annualPay: salary.annualPay, daysInPeriod: 30, options: safeJson(salary.options, {}) }) : null;
 
   const objectives = new Map<string, { title: string; p: number[] }>();
@@ -326,6 +329,28 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                 ) : (
                   <p className="text-ink-2 text-sm">{t("No salary set yet, so they're left out of payroll.")}</p>
                 )}
+                {band && salary ? (
+                  <div className="border-line mt-4 border-t pt-3">
+                    <div className="flex flex-wrap justify-between gap-2 text-sm">
+                      <span className="font-medium">
+                        {band.level} · {band.name}
+                      </span>
+                      <span className="text-ink-2 tabular">
+                        {t("compa-ratio")} {(await compaRatio(salary.annualPay, band.mid)).toFixed(2)}
+                      </span>
+                    </div>
+                    <BandBar pay={salary.annualPay} band={band} className="mt-2" />
+                    <div className="text-ink-3 tabular mt-1 flex justify-between text-xs">
+                      <span>{fmt.money(band.min, band.currency)}</span>
+                      <span>{fmt.money(band.max, band.currency)}</span>
+                    </div>
+                  </div>
+                ) : null}
+                {pay.canPropose(emp.id) ? (
+                  <Link href={`/pay?propose=1&for=${emp.id}`} className="text-ink-2 hover:text-ink mt-3 inline-block text-sm underline">
+                    {t("Propose a raise or promotion")}
+                  </Link>
+                ) : null}
                 <p className="text-ink-3 mt-3 text-xs">{rules.name}</p>
                 {revisions.length ? (
                   <details className="mt-4 text-sm">

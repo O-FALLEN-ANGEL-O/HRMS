@@ -11,3 +11,8 @@ interface CloudflareEnv {
   /** Optional: sender, e.g. "HR+ <hr@praxel.space>". */
   EMAIL_FROM?: string;
 }
+
+declare module "*.wasm" {
+  const mod: WebAssembly.Module;
+  export default mod;
+}

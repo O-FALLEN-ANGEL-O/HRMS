@@ -599,6 +599,9 @@ function insert(table: string, rows: Row[]): string[] {
 }
 
 export const TABLES_IN_DELETE_ORDER = [
+  "cycle_entries",
+  "comp_cycles",
+  "pay_changes",
   "salary_revisions",
   "loans",
   "payroll_adjustments",
@@ -641,6 +644,7 @@ export const TABLES_IN_DELETE_ORDER = [
   "payroll_runs",
   "payroll_rules",
   "salary_structures",
+  "pay_bands",
   "expenses",
   "shift_swaps",
   "roster_entries",
@@ -1634,6 +1638,122 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
         summary: null,
         status: "draft",
         created_at: created(4),
+      },
+    ]),
+  );
+
+  /* Compensation: bands per country, ratings, a promotion waiting for approval and an open merit cycle */
+  const BANDS: Record<string, [string, string, number, number, number][]> = {
+    IN: [
+      ["L1", "Associate", 2_40_000, 4_20_000, 6_00_000],
+      ["L2", "Specialist", 5_50_000, 8_50_000, 11_50_000],
+      ["L3", "Senior specialist", 10_00_000, 15_00_000, 20_00_000],
+      ["L4", "Lead", 18_00_000, 26_00_000, 34_00_000],
+      ["L5", "Head", 32_00_000, 45_00_000, 58_00_000],
+    ],
+    GB: [
+      ["L3", "Senior specialist", 45_000, 60_000, 75_000],
+      ["L4", "Lead", 60_000, 80_000, 100_000],
+      ["L5", "Head", 85_000, 105_000, 125_000],
+    ],
+    AE: [
+      ["L2", "Specialist", 120_000, 160_000, 200_000],
+      ["L4", "Lead", 280_000, 360_000, 440_000],
+    ],
+    SG: [["L3", "Senior specialist", 48_000, 62_000, 76_000]],
+    US: [
+      ["L3", "Senior specialist", 70_000, 90_000, 110_000],
+      ["L4", "Lead", 90_000, 115_000, 140_000],
+    ],
+  };
+  const bandRows = Object.entries(BANDS).flatMap(([c, list]) =>
+    list.map(([level, name, min, mid, max]) => ({
+      id: `band_${c.toLowerCase()}_${level.toLowerCase()}`,
+      name,
+      level,
+      country: c,
+      currency: Object.values(OFFICES).find((o) => o.country === c)!.currency,
+      min,
+      mid,
+      max,
+      created_at: created(400),
+    })),
+  );
+  out.push(...insert("pay_bands", bandRows));
+  // Everyone sits in the band whose midpoint is closest to their pay.
+  for (const p of DEMO_PEOPLE) {
+    const c = officeOf(p).country;
+    const best = bandRows.filter((b) => b.country === c).sort((a, b) => Math.abs(a.mid - p.ctc) - Math.abs(b.mid - p.ctc))[0];
+    if (best && p.status !== "exited") out.push(`UPDATE employees SET band_id = '${best.id}' WHERE id = '${empId(p.code)}';`);
+  }
+  // Last cycle's ratings for India, so the merit review has something to work from.
+  const rated = new Set(["E004", "E006"]);
+  const inPeople = DEMO_PEOPLE.filter((p) => officeOf(p).country === "IN" && p.mgr && !p.status && !rated.has(p.code));
+  out.push(
+    ...insert(
+      "reviews",
+      inPeople.map((p, i) => ({
+        id: `rev_c_${p.code.toLowerCase()}`,
+        employee_id: empId(p.code),
+        reviewer_id: empId(p.mgr!),
+        cycle: prevCycle,
+        rating: [3, 4, 3, 5, 2, 4, 3, 3, 4, 3][i % 10],
+        strengths: null,
+        growth: null,
+        summary: "Calibrated rating for the last cycle.",
+        status: "submitted",
+        created_at: created(100),
+      })),
+    ),
+  );
+  out.push(
+    ...insert("pay_changes", [
+      {
+        id: "pc_rohan",
+        employee_id: empId("E004"),
+        kind: "promotion",
+        current_pay: 14_00_000,
+        proposed_pay: 15_68_000,
+        currency: "INR",
+        pct: 12,
+        effective_from: `${addDays(today, 20).slice(0, 7)}-01`,
+        new_title: "Senior Frontend Engineer",
+        new_band_id: "band_in_l3",
+        reason: "Owns accessibility end to end and leads frontend design reviews; working at senior level for two cycles.",
+        route: JSON.stringify(["skip", "people"]),
+        status: "pending",
+        proposed_by: empId("E003"),
+        last_approver_id: null,
+        trail: JSON.stringify([{ by: empId("E003"), step: "proposed", at: created(2) }]),
+        decision_note: null,
+        decided_at: null,
+        cycle_id: null,
+        letter_id: null,
+        created_at: created(2),
+      },
+    ]),
+  );
+  out.push(
+    ...insert("comp_cycles", [
+      {
+        id: "cyc_in",
+        name: `Merit review ${Number(today.slice(0, 4)) + 1}`,
+        country: "IN",
+        currency: "INR",
+        budget_pct: 8,
+        effective_from: `${Number(today.slice(0, 4)) + 1}-04-01`,
+        matrix: JSON.stringify([
+          [0, 0, 0],
+          [3, 2, 1],
+          [7, 6, 4],
+          [10, 8.5, 6],
+          [14, 12, 9],
+        ]),
+        review_cycle: prevCycle,
+        status: "open",
+        created_by: empId("E002"),
+        released_at: null,
+        created_at: created(5),
       },
     ]),
   );
