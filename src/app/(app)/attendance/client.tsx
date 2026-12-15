@@ -1,82 +1,11 @@
 "use client";
 
-import { motion } from "motion/react";
 import { ClockAlert, Fingerprint } from "lucide-react";
 import { importPunches, requestRegularization } from "@/app/actions/workday";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Field, SubmitButton } from "@/components/ui";
-import { addDays, cn } from "@/lib/utils";
-import { useFmt, useT } from "@/lib/i18n/client";
-
-type DayState = "office" | "remote" | "field" | "leave" | "holiday" | "missing" | "weekend" | "future" | "partial";
-
-const STYLE: Record<DayState, { cls: string; label: string }> = {
-  office: { cls: "bg-ink text-paper", label: "Office" },
-  remote: { cls: "bg-sky text-white dark:text-[#0c1a33]", label: "Remote" },
-  field: { cls: "bg-sky/70 text-white", label: "Field" },
-  leave: { cls: "bg-teal-soft text-teal", label: "Leave" },
-  holiday: { cls: "bg-sky-soft text-sky", label: "Holiday" },
-  missing: { cls: "border border-dashed border-rose text-rose", label: "Missing" },
-  partial: { cls: "border border-rose bg-rose-soft text-rose", label: "No clock-out" },
-  weekend: { cls: "text-ink-3 bg-[repeating-linear-gradient(135deg,transparent_0_5px,var(--surface-2)_5px_6px)]", label: "Day off" },
-  future: { cls: "bg-surface-2 text-ink-3", label: "" },
-};
-
-export function MonthGrid({
-  days,
-  today,
-}: {
-  days: { date: string; state: DayState; hours: number | null; checkIn: string | null; checkOut: string | null }[];
-  today: string;
-}) {
-  const t = useT();
-  const fmt = useFmt();
-  const ws = fmt.cfg.weekStart;
-  const lead = (new Date(`${days[0]!.date}T00:00:00Z`).getUTCDay() - ws + 7) % 7;
-  const legend: DayState[] = ["office", "remote", "leave", "holiday", "missing", "partial"];
-  // 2023-01-01 was a Sunday.
-  const heads = Array.from({ length: 7 }, (_, i) => fmt.date(addDays("2023-01-01", (i + ws) % 7), { weekday: "narrow" }));
-  return (
-    <div>
-      <div className="grid grid-cols-7 gap-1.5 text-center text-xs" role="grid" aria-label={t("This month's attendance")}>
-        {heads.map((d, i) => (
-          <div key={i} className="text-ink-3 pb-1" aria-hidden>
-            {d}
-          </div>
-        ))}
-        {Array.from({ length: lead }).map((_, i) => (
-          <div key={`l${i}`} />
-        ))}
-        {days.map((d, i) => (
-          <motion.div
-            key={d.date}
-            role="gridcell"
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: i * 0.012, duration: 0.2 }}
-            title={`${fmt.date(d.date, { weekday: "long", day: "numeric", month: "long" })}: ${t(STYLE[d.state].label || "Upcoming")}${d.checkIn ? `, ${fmt.time(d.checkIn)}–${fmt.time(d.checkOut)}` : ""}`}
-            aria-label={`${fmt.date(d.date, { day: "numeric", month: "long" })}, ${t(STYLE[d.state].label || "Upcoming")}${d.hours ? `, ${t("{n} hours", { n: d.hours.toFixed(1) })}` : ""}`}
-            className={cn(
-              "tabular grid aspect-square place-items-center rounded-[7px] text-[0.8rem] font-medium",
-              STYLE[d.state].cls,
-              d.date === today && "ring-marigold ring-offset-surface ring-2 ring-offset-2",
-            )}
-          >
-            {Number(d.date.slice(8))}
-          </motion.div>
-        ))}
-      </div>
-      <ul className="text-ink-2 mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
-        {legend.map((s) => (
-          <li key={s} className="flex items-center gap-1.5">
-            <span className={cn("size-3 rounded-[3px]", STYLE[s].cls)} aria-hidden />
-            {t(STYLE[s].label)}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+import { addDays } from "@/lib/utils";
+import { useT } from "@/lib/i18n/client";
 
 export function CorrectionDialog({ today, suggest }: { today: string; suggest: string }) {
   const t = useT();
