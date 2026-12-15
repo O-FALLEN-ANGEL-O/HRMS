@@ -13,90 +13,43 @@ import { ClockCard } from "@/components/clock-card";
 import { Avatar, Button, PageHeader, Panel, Pill, StatusPill } from "@/components/ui";
 import { addDays, isWeekend, minutesIn, todayIn } from "@/lib/utils";
 import { shiftMinutes } from "@/lib/shifts";
-import { CorrectionDialog, MonthGrid, ImportPunches } from "./client";
+import { CorrectionDialog, ImportPunches } from "./client";
+import { AttendanceCalendar } from "./calendar";
+import { TeamCalendar } from "./team-calendar";
+import { clampMonth, monthFor, monthShift } from "@/lib/calendar";
 
 export const metadata = { title: "Attendance" };
 
-export default async function AttendancePage() {
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const user = await requireUser();
   const db = await getDb();
-  const [fmt, t] = await Promise.all([getFmt(), getT()]);
+  const [fmt, t, sp] = await Promise.all([getFmt(), getT(), searchParams]);
   const tz = fmt.cfg.timeZone;
   const today = fmt.today();
-  const month = today.slice(0, 7);
+  const month = clampMonth(sp.month, today);
   const monthStart = `${month}-01`;
+  const prev = monthShift(month, -1) === clampMonth(monthShift(month, -1), today) ? monthShift(month, -1) : null;
+  const next = monthShift(month, 1) === clampMonth(monthShift(month, 1), today) ? monthShift(month, 1) : null;
 
-  const [rows, leave, hol, corrections, roster] = await Promise.all([
-    db
-      .select()
-      .from(schema.attendance)
-      .where(and(eq(schema.attendance.employeeId, user.id), gte(schema.attendance.date, addDays(monthStart, -7)))),
-    db
-      .select()
-      .from(schema.leaveRequests)
-      .where(and(eq(schema.leaveRequests.employeeId, user.id), eq(schema.leaveRequests.status, "approved"), gte(schema.leaveRequests.endDate, monthStart))),
+  const [cal, todayRow, hol, corrections, shiftToday] = await Promise.all([
+    monthFor([{ id: user.id, officeId: user.officeId, joinedOn: user.joinedOn }], month, today),
+    db.query.attendance.findFirst({ where: and(eq(schema.attendance.employeeId, user.id), eq(schema.attendance.date, today)) }),
     holidayDates(user.office),
     db.select().from(schema.regularizations).where(eq(schema.regularizations.employeeId, user.id)).orderBy(desc(schema.regularizations.createdAt)).limit(6),
     db
-      .select({
-        date: schema.rosterEntries.date,
-        shiftId: schema.rosterEntries.shiftId,
-        start: schema.shifts.start,
-        end: schema.shifts.end,
-        name: schema.shifts.name,
-        breakMinutes: schema.shifts.breakMinutes,
-      })
+      .select({ shiftId: schema.rosterEntries.shiftId, start: schema.shifts.start, end: schema.shifts.end, name: schema.shifts.name })
       .from(schema.rosterEntries)
       .leftJoin(schema.shifts, eq(schema.rosterEntries.shiftId, schema.shifts.id))
-      .where(and(eq(schema.rosterEntries.employeeId, user.id), eq(schema.rosterEntries.published, true), gte(schema.rosterEntries.date, monthStart))),
+      .where(and(eq(schema.rosterEntries.employeeId, user.id), eq(schema.rosterEntries.published, true), eq(schema.rosterEntries.date, today)))
+      .then((r) => r[0]),
   ]);
-  const rostered = roster.length > 0;
-  const rosterOn = new Map(roster.map((r) => [r.date, r]));
-
-  const todayRow = rows.find((r) => r.date === today) ?? null;
-  const days: {
-    date: string;
-    state: "office" | "remote" | "field" | "leave" | "holiday" | "missing" | "weekend" | "future" | "partial";
-    hours: number | null;
-    checkIn: string | null;
-    checkOut: string | null;
-  }[] = [];
+  const days = cal.get(user.id) ?? [];
+  const rostered = days.some((d) => d.shift) || !!shiftToday;
   let overtime = 0;
-  let late = 0;
-  for (let d = monthStart; d.slice(0, 7) === month; d = addDays(d, 1)) {
-    const r = rows.find((x) => x.date === d);
-    const shift = rosterOn.get(d);
-    const onLeave = leave.some((l) => l.startDate <= d && l.endDate >= d);
-    const hours = r?.checkIn && r.checkOut ? (Date.parse(r.checkOut) - Date.parse(r.checkIn)) / 3_600_000 : null;
-    const dayOff = rostered ? !shift?.shiftId : isWeekend(d, fmt.cfg.weekend);
-    const state =
-      d > today
-        ? "future"
-        : r?.checkIn
-          ? r.checkOut || d === today
-            ? r.mode
-            : "partial"
-          : dayOff
-            ? "weekend"
-            : !rostered && hol.includes(d)
-              ? "holiday"
-              : onLeave
-                ? "leave"
-                : d === today
-                  ? "future"
-                  : "missing";
-    days.push({ date: d, state, hours, checkIn: r?.checkIn ?? null, checkOut: r?.checkOut ?? null });
-    if (r?.checkIn) {
-      const start = shift?.start ?? "11:00";
-      const [h, m] = start.split(":").map(Number) as [number, number];
-      if (minutesIn(tz, new Date(r.checkIn)) > h * 60 + m + 5) late++;
-      if (hours !== null && shift?.start && shift.end) overtime += Math.max(0, hours * 60 - shiftMinutes(shift.start, shift.end)) / 60;
-    }
-  }
+  for (const d of days) if (d.hours !== null && d.shift) overtime += Math.max(0, d.hours * 60 - shiftMinutes(d.shift.start, d.shift.end)) / 60;
   const worked = days.filter((d) => d.hours !== null);
   const avg = worked.length ? worked.reduce((s, d) => s + d.hours!, 0) / worked.length : 0;
-  const missing = days.filter((d) => d.state === "missing" || d.state === "partial");
-  const shiftToday = rosterOn.get(today);
+  const missing = days.filter((d) => (d.state === "missing" || d.state === "partial") && d.correction !== "pending");
 
   // Team today (managers see reports, People team sees everyone), in each person's own time zone.
   const showTeam = isPeopleTeam(user) || user.reportCount > 0;
@@ -111,6 +64,8 @@ export default async function AttendancePage() {
     checkOut: string | null;
     mode: string | null;
     selfieId: string | null;
+    officeId: string | null;
+    joinedOn: string;
     device: boolean;
     leave: boolean;
   }[] = [];
@@ -123,6 +78,8 @@ export default async function AttendancePage() {
         title: schema.employees.title,
         tz: schema.offices.timezone,
         city: schema.offices.city,
+        officeId: schema.employees.officeId,
+        joinedOn: schema.employees.joinedOn,
       })
       .from(schema.employees)
       .leftJoin(schema.offices, eq(schema.employees.officeId, schema.offices.id))
@@ -179,6 +136,8 @@ export default async function AttendancePage() {
       });
   }
   const inCount = team.filter((x) => x.checkIn).length;
+  const roster = team.slice(0, 60);
+  const teamCal = showTeam ? await monthFor(roster, month, today) : new Map();
 
   return (
     <>
@@ -215,18 +174,14 @@ export default async function AttendancePage() {
             policy={clockPolicy(user.officeId ? (await getOrg()).officeById.get(user.officeId) : undefined)}
           />
         </Panel>
-        <Panel title={fmt.date(monthStart, { month: "long", year: "numeric" })}>
-          <MonthGrid days={days} today={today} />
-          <dl className="border-line mt-5 grid grid-cols-2 gap-4 border-t pt-4 text-sm sm:grid-cols-4">
+        <Panel>
+          <AttendanceCalendar days={days} month={month} today={today} prev={prev} next={next} self basePath="/attendance" />
+          <dl className="border-line mt-4 grid grid-cols-3 gap-4 border-t pt-4 text-sm">
             <div>
               <dt className="text-ink-2">{t("Average day")}</dt>
               <dd className="font-display tabular text-xl font-semibold">
                 {avg ? `${Math.floor(avg)}h ${String(Math.round((avg % 1) * 60)).padStart(2, "0")}m` : "—"}
               </dd>
-            </div>
-            <div>
-              <dt className="text-ink-2">{rostered ? t("Late starts") : t("After 11:00")}</dt>
-              <dd className="font-display tabular text-xl font-semibold">{late}</dd>
             </div>
             <div>
               <dt className="text-ink-2">{t("Overtime")}</dt>
@@ -317,6 +272,19 @@ export default async function AttendancePage() {
           )}
         </Panel>
       </div>
+      {showTeam && roster.length ? (
+        <div className="mt-6">
+          <TeamCalendar
+            people={roster}
+            cal={teamCal}
+            month={month}
+            today={today}
+            prev={prev}
+            next={next}
+            title={isPeopleTeam(user) ? t("Company calendar") : t("Team calendar")}
+          />
+        </div>
+      ) : null}
     </>
   );
 }
