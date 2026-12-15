@@ -14,6 +14,7 @@ import {
   updateFxRates,
   updatePolicy,
   deleteCompany,
+  savePayPrivacy,
 } from "@/app/actions/settings";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Field, SubmitButton } from "@/components/ui";
@@ -632,5 +633,37 @@ function ClockInRules({ office }: { office: { lat?: number | null; lng?: number 
         {t("Ask for a selfie at clock-in")}
       </label>
     </details>
+  );
+}
+
+export function PayPrivacyForm({ view }: { view: "none" | "direct" | "chain" }) {
+  const t = useT();
+  const [state, action] = useActionState(savePayPrivacy, null);
+  useToastResult(state);
+  const options = [
+    ["chain", t("Everyone below them"), t("Direct and indirect reports. The usual choice.")],
+    ["direct", t("Direct reports only"), t("Skip-level managers don't see pay.")],
+    ["none", t("No managers"), t("Only the person, admins and HR with compensation access.")],
+  ] as const;
+  return (
+    <form action={action} className="space-y-3">
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">{t("Managers can see the pay of")}</legend>
+        {options.map(([v, label, hint]) => (
+          <label key={v} className="border-line has-[:checked]:border-ink flex items-start gap-3 rounded-lg border p-3 text-sm">
+            <input type="radio" name="managerPayView" value={v} defaultChecked={view === v} className="mt-0.5 accent-[var(--ink)]" />
+            <span>
+              {label}
+              <span className="text-ink-3 block text-xs">{hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex justify-end">
+        <SubmitButton size="sm" pendingLabel={t("Saving")}>
+          {t("Save")}
+        </SubmitButton>
+      </div>
+    </form>
   );
 }

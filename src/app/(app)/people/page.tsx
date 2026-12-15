@@ -1,7 +1,7 @@
 import { ExportButton } from "@/components/export-button";
 import { Suspense } from "react";
 import { getDb, schema } from "@/db/client";
-import { requireUser, canManagePeople } from "@/lib/auth";
+import { requireUser, canManagePeople, hasCompAccess } from "@/lib/auth";
 import { directory } from "@/lib/queries";
 import { PageHeader } from "@/components/ui";
 import { getFmt, getOrg } from "@/lib/org";
@@ -39,6 +39,8 @@ export default async function PeoplePage() {
                 offices={org.offices.map((o) => ({ id: o.id, name: o.name, currency: o.currency, isHq: o.isHq }))}
                 managers={people.filter((p) => ["admin", "hr", "manager"].includes(p.role)).map((p) => ({ id: p.id, name: p.name }))}
                 today={fmt.today()}
+                canSetPay={hasCompAccess(user)}
+                admin={user.role === "admin"}
               />
             </Suspense>
           ) : null

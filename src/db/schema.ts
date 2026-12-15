@@ -34,6 +34,8 @@ export const orgSettings = sqliteTable("org_settings", {
   isDemo: integer("is_demo", { mode: "boolean" }).notNull().default(false),
   /** When a second approval from the People team is needed. JSON, see lib/approvals.ts. */
   approvalRules: text("approval_rules").notNull().default("{}"),
+  /** Which managers can see their people's pay: "none", "direct" reports, or the whole "chain" below them. */
+  managerPayView: text("manager_pay_view", { enum: ["none", "direct", "chain"] }).notNull().default("chain"),
   createdAt: createdAt(),
 });
 
@@ -74,6 +76,10 @@ export const employees = sqliteTable(
     email: text("email").notNull(),
     phone: text("phone"),
     role: text("role", { enum: ROLES }).notNull().default("employee"),
+    /** HR people only see and change pay when an admin gives them this. Admins always can. */
+    compAccess: integer("comp_access", { mode: "boolean" }).notNull().default(false),
+    /** Pay hidden from everyone but admins and the person (founders, HR head). */
+    payConfidential: integer("pay_confidential", { mode: "boolean" }).notNull().default(false),
     title: text("title").notNull(),
     departmentId: text("department_id").references(() => departments.id),
     managerId: text("manager_id"),
@@ -639,6 +645,8 @@ export const documents = sqliteTable(
       .notNull()
       .default("everyone"),
     requiresAck: integer("requires_ack", { mode: "boolean" }).notNull().default(false),
+    /** Has salary figures (offer or increment letters): follows the pay visibility rule. */
+    containsPay: integer("contains_pay", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("documents_employee_idx").on(t.employeeId)],

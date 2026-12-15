@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
-import { getCurrentUser, isPeopleTeam } from "@/lib/auth";
+import { canRunPayroll, getCurrentUser, isPeopleTeam } from "@/lib/auth";
 import { approvableEmployeeIds, audit } from "@/lib/queries";
 import { fileResponse, toCsv } from "@/lib/csv";
 import { safeJson } from "@/lib/utils";
@@ -12,7 +12,7 @@ const month = (v: string | null) => (v && /^\d{4}-\d{2}$/.test(v) ? v : new Date
 /**
  * Spreadsheet exports. People team: everything. Managers: their own team's
  * leave, attendance and expenses. Payroll files (register, bank transfer, PF
- * ECR) need the People team.
+ * ECR, 24Q) need compensation access; confidential pay needs an admin.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ kind: string }> }) {
   const user = await getCurrentUser();
@@ -112,8 +112,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     );
   }
 
-  /* ---- Payroll files ---- */
-  if (!people) return new Response("Not allowed", { status: 403 });
+  /* ---- Payroll files: everyone's pay, so compensation access ---- */
+  if (!canRunPayroll(user)) return new Response("Payroll files need compensation access.", { status: 403 });
+  // Confidential pay (founders, HR head) only leaves the system through an admin.
+  const confidential = new Set((await db.select({ id: s.employees.id }).from(s.employees).where(eq(s.employees.payConfidential, true))).map((r) => r.id));
+  const blocked = (ids: string[]) => user.role !== "admin" && ids.some((id) => confidential.has(id));
+  const denied = () => new Response("This file includes confidential pay. Ask an admin to download it.", { status: 403 });
   if (kind === "24q") {
     // Form 24Q Annexure I (salary TDS) worksheet for one quarter of an Indian financial year.
     const fy = Number(q.get("fy")) || taxYearOf("IN", new Date().toISOString().slice(0, 7));
@@ -125,6 +129,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
       .innerJoin(s.payrollRuns, eq(s.payslips.runId, s.payrollRuns.id))
       .innerJoin(s.employees, eq(s.payslips.employeeId, s.employees.id))
       .where(and(eq(s.payrollRuns.country, "IN"), eq(s.payrollRuns.status, "finalized"), inArray(s.payrollRuns.month, months)));
+    if (blocked(rows.map((r) => r.e.id))) return denied();
     const out = rows.map(({ p, e, month: mm }) => {
       const ids = safeJson<Record<string, string>>(e.statutoryIds, {});
       const tds = (JSON.parse(p.deductions) as PayLine[]).find((l) => l.code === "tds")?.amount ?? 0;
@@ -153,6 +158,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     .from(s.payslips)
     .innerJoin(s.employees, eq(s.payslips.employeeId, s.employees.id))
     .where(eq(s.payslips.runId, run.id));
+  if (blocked(slips.map((r) => r.e.id))) return denied();
   await audit(user.id, `export.payroll_${kind}`, "payroll_run", run.id);
   const line = (lines: PayLine[], code: string) => lines.find((l) => l.code === code)?.amount ?? 0;
 

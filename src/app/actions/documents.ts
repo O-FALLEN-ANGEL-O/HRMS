@@ -1,5 +1,7 @@
 "use server";
 
+import { payAccess } from "@/lib/pay-access";
+
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { and, eq } from "drizzle-orm";
@@ -229,6 +231,9 @@ export async function generateDocument(_: unknown, fd: FormData) {
     const db = await getDb();
     const tpl = await db.query.documentTemplates.findFirst({ where: eq(documentTemplates.id, v.templateId) });
     if (!tpl) throw new UserError(t("Template not found."));
+    const containsPay = /\{\{\s*salary\./.test(tpl.body);
+    if (containsPay)
+      assert((await payAccess(user)).canEdit(v.employeeId), t("This template includes salary. Only people with compensation access can create it."));
     const extra: Record<string, string> = {};
     for (const [k, val] of Object.entries(raw)) if (k.startsWith("custom_") && typeof val === "string") extra[k.slice(7)] = val;
     const { emp, vars } = await mergeFields(v.employeeId, extra);
@@ -249,6 +254,7 @@ export async function generateDocument(_: unknown, fd: FormData) {
         body,
         sha256: await sha256Hex(body),
         audience: "employee",
+        containsPay,
       }),
     ];
     if (v.sign)

@@ -11,6 +11,7 @@ import { presetFor } from "@/lib/payroll/presets";
 import { payrollChecks, summarizePayroll } from "@/lib/ai";
 import { audit, holidaysFor, leaveBalances, notify } from "@/lib/queries";
 import { gratuity } from "@/lib/payroll/settlement";
+import { payAccess } from "@/lib/pay-access";
 import { getFmt, getOrg, todayFor } from "@/lib/org";
 import { parseWeekend } from "@/lib/countries";
 import { newId, safeJson, workingDays } from "@/lib/utils";
@@ -68,6 +69,7 @@ export async function addAdjustment(_: unknown, fd: FormData) {
     const db = await getDb();
     const emp = await db.query.employees.findFirst({ where: eq(employees.id, v.employeeId) });
     if (!emp) throw new UserError(t("Employee not found."));
+    assert((await payAccess(user)).canEdit(emp.id), t("Only admins can change this person's pay."));
     const office = emp.officeId ? await db.query.offices.findFirst({ where: eq(offices.id, emp.officeId) }) : undefined;
     const currency = office?.currency ?? (await getOrg()).currency;
     const done = await db.query.payrollRuns.findFirst({
@@ -98,6 +100,7 @@ export async function deleteAdjustment(id: string) {
     const db = await getDb();
     const a = await db.query.payrollAdjustments.findFirst({ where: eq(schema.payrollAdjustments.id, id) });
     if (!a) throw new UserError(t("Not found."));
+    assert((await payAccess(user)).canEdit(a.employeeId), t("Only admins can change this person's pay."));
     await db.delete(schema.payrollAdjustments).where(eq(schema.payrollAdjustments.id, id));
     revalidatePath(`/people/${a.employeeId}`);
     return { message: t("Removed.") };
@@ -122,6 +125,7 @@ export async function addLoan(_: unknown, fd: FormData) {
     const db = await getDb();
     const emp = await db.query.employees.findFirst({ where: eq(employees.id, v.employeeId) });
     if (!emp) throw new UserError(t("Employee not found."));
+    assert((await payAccess(user)).canEdit(emp.id), t("Only admins can change this person's pay."));
     const office = emp.officeId ? await db.query.offices.findFirst({ where: eq(offices.id, emp.officeId) }) : undefined;
     await db
       .insert(schema.loans)
@@ -131,6 +135,7 @@ export async function addLoan(_: unknown, fd: FormData) {
       "A {kind} of {amount} was recorded; {instalment} a month is recovered from pay from {month}",
       { kind: v.kind, amount: v.principal, instalment: v.instalment, month: v.startMonth },
       "/payroll",
+      { sensitive: true },
     );
     await audit(user.id, "payroll.loan", "employee", emp.id, { principal: v.principal });
     revalidatePath(`/people/${emp.id}`);
@@ -145,6 +150,7 @@ export async function closeLoan(id: string) {
     const db = await getDb();
     const l = await db.query.loans.findFirst({ where: eq(schema.loans.id, id) });
     if (!l) throw new UserError(t("Not found."));
+    assert((await payAccess(user)).canEdit(l.employeeId), t("Only admins can change this person's pay."));
     await db.update(schema.loans).set({ status: "closed" }).where(eq(schema.loans.id, id));
     revalidatePath(`/people/${l.employeeId}`);
     return { message: t("Loan closed.") };
@@ -427,6 +433,7 @@ export async function saveSalary(_: unknown, fd: FormData) {
     const db = await getDb();
     const emp = await db.query.employees.findFirst({ where: eq(employees.id, v.employeeId) });
     if (!emp) throw new UserError(t("Employee not found."));
+    assert((await payAccess(user)).canEdit(emp.id), t("Only admins can change this person's pay."));
     const office = emp.officeId ? await db.query.offices.findFirst({ where: eq(offices.id, emp.officeId) }) : undefined;
     const org = await getOrg();
     const currency = office?.currency ?? org.currency;
@@ -492,7 +499,7 @@ export async function saveSalary(_: unknown, fd: FormData) {
 /** What someone leaving is owed and owes. People team only. */
 export async function finalSettlement(employeeId: string) {
   const user = await requireUser();
-  if (!canRunPayroll(user)) return null;
+  if (!canRunPayroll(user) || !(await payAccess(user)).canEdit(employeeId)) return null;
   const db = await getDb();
   const org = await getOrg();
   const emp = await db.query.employees.findFirst({ where: eq(employees.id, employeeId) });

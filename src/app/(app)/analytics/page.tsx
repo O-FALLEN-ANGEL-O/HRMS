@@ -2,7 +2,8 @@ import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
-import { requireRole, canSeeAnalytics, isPeopleTeam } from "@/lib/auth";
+import { requireRole, canSeeAnalytics, hasCompAccess, isPeopleTeam } from "@/lib/auth";
+import { payAccess } from "@/lib/pay-access";
 import { holidayDates } from "@/lib/queries";
 import { computePayslip, type PayrollRules } from "@/lib/payroll/engine";
 import { presetFor } from "@/lib/payroll/presets";
@@ -111,6 +112,10 @@ export default async function AnalyticsPage() {
     const slip = computePayslip(rules, { annualPay: s.annualPay, daysInPeriod: 30, options: safeJson(s.options, {}) });
     return a + toBase(slip.employerCost, s.currency, org.currency, org.fx);
   }, 0);
+  // A small team's total can give away one person's pay, so managers only
+  // see it for teams of four or more, and HR only with compensation access.
+  const access = await payAccess(user);
+  const showCost = company ? hasCompAccess(user) : current.length >= 4 && current.every((p) => access.canSee(p.e.id));
   const prom = enps.filter((r) => r.s >= 9).length;
   const det = enps.filter((r) => r.s <= 6).length;
 
@@ -136,11 +141,15 @@ export default async function AnalyticsPage() {
             sub: t.plural(exitsLastYear, "{n} exit", "{n} exits"),
           },
           { label: t("Average tenure"), value: t("{n} yrs", { n: avgTenure.toFixed(1) }), sub: t("current employees") },
-          {
-            label: t("Monthly payroll cost"),
-            value: fmt.moneyCompact(monthlyCost, org.currency),
-            sub: t("in {currency}, incl. employer contributions", { currency: org.currency }),
-          },
+          ...(showCost
+            ? [
+                {
+                  label: t("Monthly payroll cost"),
+                  value: fmt.moneyCompact(monthlyCost, org.currency),
+                  sub: t("in {currency}, incl. employer contributions", { currency: org.currency }),
+                },
+              ]
+            : []),
           ...(company
             ? [
                 {

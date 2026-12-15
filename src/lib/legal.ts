@@ -96,6 +96,7 @@ export const PRIVACY: LegalDoc = {
       body: [
         "Account details: name, work email, role, office, a password hash (never the password itself).",
         "HR records your company adds: job, manager, salary and payslips, leave, attendance and optional clock-in location, expenses, documents and signatures, shifts, goals and reviews, helpdesk tickets.",
+        "Pay (salary, raises, payslips, loans and letters that mention pay) is visible only to you, the managers above you as your company sets it, HR people your company gave compensation access, and admins. Your company can mark some people's pay as confidential to admins only. Opening someone else's pay is logged.",
         "Clock-in checks your company may switch on: your location at clock-in, compared with your office's area, and a small selfie photo. Your location is read only when you press Clock in. Selfies are visible only to you, your manager and the People team, and are not used for face recognition.",
         "Push notifications, if you turn them on: your browser's push address and keys, so we can deliver alerts. Turning them off on My account deletes them.",
         "Questions asked to the assistant, kept for 30 days to improve answers; sensitive ones (harassment, health, resignation) are counted but their words are not stored.",

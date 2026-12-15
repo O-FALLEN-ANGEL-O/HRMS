@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { getCurrentUser, isPeopleTeam } from "@/lib/auth";
+import { payAccess } from "@/lib/pay-access";
 
 /** Downloads an uploaded document, after the same access check as the document page. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -17,7 +18,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     signer?.signerId === user.id ||
     (!doc.employeeId && doc.audience === "everyone") ||
     (doc.employeeId && user.reportCount > 0 && (await db.query.employees.findFirst({ where: eq(schema.employees.id, doc.employeeId) }))?.managerId === user.id);
-  if (!allowed) return new Response("Not found", { status: 404 });
+  // Letters with salary in them follow the pay rule, not the document rule.
+  const payOk = !doc.containsPay || !doc.employeeId || doc.employeeId === user.id || (await payAccess(user)).canSee(doc.employeeId);
+  if (!allowed || !payOk) return new Response("Not found", { status: 404 });
 
   let body: Uint8Array;
   if (doc.body !== null) body = new TextEncoder().encode(doc.body);
