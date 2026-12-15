@@ -817,6 +817,9 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
       email: `${first}${o.country === "IN" ? "" : `.${last}`}@northwind-labs.example`,
       phone: `${dial}${String(4500_0000 + i * 137_911).slice(0, o.country === "IN" ? 8 : 4)}`,
       role: p.role,
+      comp_access: p.role === "hr" ? 1 : 0,
+      // The head of operations is the demo's confidential pay example.
+      pay_confidential: p.code === "E001" ? 1 : 0,
       title: p.title,
       department_id: p.dept,
       manager_id: p.mgr ? empId(p.mgr) : null,
@@ -2026,6 +2029,7 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
         sha256: sha256HexSync(d.body),
         audience: d.audience,
         requires_ack: d.requires_ack,
+        contains_pay: d.employee_id && ["offer", "contract", "payroll"].includes(d.kind) ? 1 : 0,
         created_at: created(d.d),
       })),
     ),

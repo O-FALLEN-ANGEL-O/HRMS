@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireUser, canRunPayroll } from "@/lib/auth";
+import { payAccess } from "@/lib/pay-access";
 import { Logo } from "@/components/logo";
 import { safeJson } from "@/lib/utils";
 import type { PayLine } from "@/db/schema";
@@ -17,7 +18,7 @@ export const metadata = { title: "Tax statement" };
 export default async function StatementPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ year?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const user = await requireUser();
-  if (id !== user.id && !canRunPayroll(user)) notFound();
+  if (id !== user.id && !(canRunPayroll(user) && (await payAccess(user)).canSee(id))) notFound();
   const db = await getDb();
   const [fmt, t, org] = await Promise.all([getFmt(), getT(), getOrg()]);
   const emp = await db.query.employees.findFirst({ where: eq(schema.employees.id, id) });

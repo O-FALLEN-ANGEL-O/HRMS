@@ -10,7 +10,7 @@ import { ResetDemo } from "../client";
 export const metadata = { title: "Activity" };
 
 const PAGE = 50;
-const AREAS = ["leave", "expense", "payroll", "salary", "employee", "attendance", "document", "company", "integration", "export", "auth"] as const;
+const AREAS = ["leave", "expense", "payroll", "salary", "pay", "employee", "attendance", "document", "company", "integration", "export", "auth"] as const;
 
 export default async function ActivitySettings({ searchParams }: { searchParams: Promise<{ page?: string; area?: string }> }) {
   const sp = await searchParams;

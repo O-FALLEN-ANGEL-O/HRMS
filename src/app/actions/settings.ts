@@ -365,3 +365,18 @@ export async function deletePolicy(id: string) {
     return { message: t("Policy removed.") };
   });
 }
+
+const payPrivacySchema = z.object({ managerPayView: z.enum(["none", "direct", "chain"]) });
+
+/** Which managers can see their people's pay. Admin only. */
+export async function savePayPrivacy(_: unknown, fd: FormData) {
+  return run(async (t) => {
+    const user = await requireAdmin(t("Only admins can change who sees pay."));
+    const v = payPrivacySchema.parse(formObject(fd));
+    const db = await getDb();
+    await db.update(orgSettings).set({ managerPayView: v.managerPayView }).where(eq(orgSettings.id, "org"));
+    await audit(user.id, "pay.visibility", "org", "org", v);
+    refreshSettings();
+    return { message: t("Pay privacy saved.") };
+  });
+}

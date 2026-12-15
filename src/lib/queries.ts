@@ -209,7 +209,18 @@ export async function leaveBalances(employeeId: string, year: string, country?: 
 }
 
 /** Notifies someone. `title` is English with {placeholders}; it's translated into the reader's language when shown. */
-export async function notify(employeeId: string, title: string, vars: Record<string, string | number> | null, href?: string) {
+/**
+ * Tell someone something: in the app, by push and by email. `sensitive` keeps
+ * the details (pay, amounts) inside HR+: lock screens and inboxes only see
+ * "You have a private update".
+ */
+export async function notify(
+  employeeId: string,
+  title: string,
+  vars: Record<string, string | number> | null,
+  href?: string,
+  opts: { sensitive?: boolean } = {},
+) {
   const db = await getDb();
   await db.insert(schema.notifications).values({
     id: `nt_${crypto.randomUUID().slice(0, 12)}`,
@@ -224,7 +235,7 @@ export async function notify(employeeId: string, title: string, vars: Record<str
   const settings = await db.query.orgSettings.findFirst();
   const lang = isLang(person.language) ? person.language : isLang(settings?.language) ? settings.language : "en";
   const t = makeT(await loadDict(lang));
-  const line = t(title, vars ?? undefined);
+  const line = opts.sensitive ? t("You have a private update in HR+. Open the app to see it.") : t(title, vars ?? undefined);
   await pushTo(db, employeeId, { title: "HR+", body: line, url: href ?? "/home", tag: href ?? undefined });
   if (!person.emailAlerts || !person.passwordHash || settings?.isDemo) return;
   await sendEmail(db, {

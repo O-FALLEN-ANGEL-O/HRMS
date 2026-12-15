@@ -101,7 +101,10 @@ export class ForbiddenError extends Error {
 
 export const isPeopleTeam = (u: { role: Role }) => u.role === "admin" || u.role === "hr";
 export const canManagePeople = isPeopleTeam;
-export const canRunPayroll = isPeopleTeam;
+/** HR with compensation access, or an admin: can see and change pay company-wide. */
+export const hasCompAccess = (u: { role: Role; compAccess: boolean }) => u.role === "admin" || (u.role === "hr" && u.compAccess);
+/** Running payroll shows everyone's pay, so it needs compensation access. */
+export const canRunPayroll = hasCompAccess;
 export const canManageAssets = isPeopleTeam;
 export const canRecruit = (u: { role: Role }) => u.role === "recruiter" || isPeopleTeam(u);
 export const canPostAnnouncements = (u: { role: Role }) => isPeopleTeam(u) || u.role === "manager";

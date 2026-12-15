@@ -25,6 +25,8 @@ type Emp = {
   phone: string | null;
   bio: string | null;
   skills: string | null;
+  compAccess?: boolean;
+  payConfidential?: boolean;
 };
 
 export function LocalTime({ timeZone }: { timeZone: string }) {
@@ -42,12 +44,15 @@ export function LocalTime({ timeZone }: { timeZone: string }) {
 export function EditProfile({
   emp,
   hr,
+  admin = false,
   departments,
   offices,
   people,
 }: {
   emp: Emp;
   hr: boolean;
+  /** Only admins hand out pay access or mark someone's pay confidential. */
+  admin?: boolean;
   departments: { id: string; name: string }[];
   offices: { id: string; name: string }[];
   people: { id: string; name: string }[];
@@ -121,9 +126,29 @@ export function EditProfile({
                   <option value="manager">{t("Manager")}</option>
                   <option value="recruiter">{t("Recruiter")}</option>
                   <option value="hr">{t("HR")}</option>
-                  <option value="admin">{t("Admin")}</option>
+                  {admin || emp.role === "admin" ? <option value="admin">{t("Admin")}</option> : null}
                 </select>
               </Field>
+              {admin ? (
+                <fieldset className="border-line space-y-2 rounded-lg border p-3 text-sm">
+                  <legend className="text-ink-2 px-1 text-xs font-medium">{t("Pay privacy")}</legend>
+                  <input type="hidden" name="privacy" value="1" />
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" name="compAccess" defaultChecked={emp.compAccess} className="mt-0.5 size-4 accent-[var(--ink)]" />
+                    <span>
+                      {t("Compensation access")}
+                      <span className="text-ink-3 block text-xs">{t("HR only: can see and change everyone's pay and run payroll.")}</span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" name="payConfidential" defaultChecked={emp.payConfidential} className="mt-0.5 size-4 accent-[var(--ink)]" />
+                    <span>
+                      {t("Confidential pay")}
+                      <span className="text-ink-3 block text-xs">{t("Only admins and this person can see their pay. Use for founders and the HR team.")}</span>
+                    </span>
+                  </label>
+                </fieldset>
+              ) : null}
             </>
           ) : null}
           <Field label={t("Phone")} htmlFor="phone">

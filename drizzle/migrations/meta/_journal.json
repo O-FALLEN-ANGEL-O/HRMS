@@ -22,6 +22,13 @@
       "when": 1797109224020,
       "tag": "0002_complete",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797308333801,
+      "tag": "0003_pay_privacy",
+      "breakpoints": true
     }
   ]
 }

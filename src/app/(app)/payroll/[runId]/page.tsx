@@ -6,6 +6,7 @@ import { AlertCircle, AlertTriangle, Info, ClipboardCheck } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import type { PayLine } from "@/db/schema";
 import { requireRole, canRunPayroll } from "@/lib/auth";
+import { payAccess } from "@/lib/pay-access";
 import { Avatar, Pill, StatusPill } from "@/components/ui";
 import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
@@ -17,13 +18,14 @@ import type { PayrollFinding } from "@/lib/ai";
 
 export default async function RunPage({ params }: { params: Promise<{ runId: string }> }) {
   const { runId } = await params;
-  await requireRole(canRunPayroll);
+  const user = await requireRole(canRunPayroll);
+  const access = await payAccess(user);
   const db = await getDb();
   const [fmt, t] = await Promise.all([getFmt(), getT()]);
   const run = await db.query.payrollRuns.findFirst({ where: eq(schema.payrollRuns.id, runId) });
   if (!run) notFound();
   const rows = await db
-    .select({ p: schema.payslips, name: schema.employees.name, hue: schema.employees.hue, code: schema.employees.code })
+    .select({ p: schema.payslips, id: schema.employees.id, name: schema.employees.name, hue: schema.employees.hue, code: schema.employees.code })
     .from(schema.payslips)
     .innerJoin(schema.employees, eq(schema.payslips.employeeId, schema.employees.id))
     .where(eq(schema.payslips.runId, runId))
@@ -143,6 +145,23 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
             <tbody className="divide-line divide-y">
               {slips.map((s) => {
                 const f = flagged.get(s.name);
+                // Confidential pay: the row stays (totals include it) but the figures don't show.
+                if (!access.canSee(s.id))
+                  return (
+                    <tr key={s.p.id}>
+                      <td className="px-5 py-2.5">
+                        <span className="flex items-center gap-2.5">
+                          <Avatar name={s.name} hue={s.hue} size={26} />
+                          <span>
+                            {s.name} <span className="text-ink-3 text-xs">{s.code}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td colSpan={cols.size + 3} className="text-ink-3 px-5 py-2.5 text-end text-xs">
+                        {t("Confidential pay: only admins can see this row")}
+                      </td>
+                    </tr>
+                  );
                 return (
                   <tr key={s.p.id} className={f?.severity === "error" ? "bg-rose-soft/50" : f ? "bg-marigold-soft/40" : ""}>
                     <td className="px-5 py-2.5">

@@ -6,7 +6,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { directoryAdd, directoryRemove } from "@/db/control";
-import { assert, canManagePeople, canPostAnnouncements, isPeopleTeam, requireUser } from "@/lib/auth";
+import { assert, canManagePeople, canPostAnnouncements, hasCompAccess, isPeopleTeam, requireUser } from "@/lib/auth";
 import { dateStr, formObject, run, UserError } from "@/lib/action";
 import { audit, notify } from "@/lib/queries";
 import { getFmt, getOrg, todayFor } from "@/lib/org";
@@ -41,7 +41,7 @@ const newHire = z.object({
   role: z.enum(ROLES),
   employmentType: z.enum(["full_time", "part_time", "contract", "intern"]),
   joinedOn: dateStr,
-  annualPay: z.coerce.number().positive("Enter their annual pay.").max(1_000_000_000),
+  annualPay: z.preprocess((x) => (x === "" || x == null ? undefined : x), z.coerce.number().positive("Enter their annual pay.").max(1_000_000_000).optional()),
 });
 
 export async function addEmployee(_: unknown, fd: FormData) {
@@ -60,6 +60,9 @@ export async function addEmployee(_: unknown, fd: FormData) {
     const id = newId("emp");
     const code = `E${String(count + 1).padStart(3, "0")}`;
     const { annualPay, managerId, ...profile } = v;
+    if (profile.role === "admin" && user.role !== "admin") throw new UserError(t("Only admins can add another admin."));
+    // Pay is set by people with compensation access; others leave it for them.
+    const setPay = annualPay !== undefined && hasCompAccess(user);
     await db.batch([
       db.insert(employees).values({
         id,
@@ -71,7 +74,7 @@ export async function addEmployee(_: unknown, fd: FormData) {
         status: "onboarding",
         hue: Math.floor(Math.random() * 360),
       }),
-      db.insert(salaryStructures).values({ employeeId: id, annualPay, currency: office.currency, effectiveFrom: v.joinedOn }),
+      ...(setPay ? [db.insert(salaryStructures).values({ employeeId: id, annualPay: annualPay!, currency: office.currency, effectiveFrom: v.joinedOn })] : []),
       // Onboarding checklist, due dates relative to the joining date.
       db.insert(lifecycleTasks).values(
         ONBOARDING_TASKS.map(([title, ownerRole, off], i) => ({
@@ -109,6 +112,9 @@ const editSchema = z.object({
   phone: z.string().max(30).optional(),
   bio: z.string().max(400).optional(),
   skills: z.string().max(200).optional(),
+  privacy: z.literal("1").optional(),
+  compAccess: z.literal("on").optional(),
+  payConfidential: z.literal("on").optional(),
 });
 
 export async function updateEmployee(_: unknown, fd: FormData) {
@@ -129,7 +135,12 @@ export async function updateEmployee(_: unknown, fd: FormData) {
       if (v.title) patch.title = v.title;
       if (v.departmentId) patch.departmentId = v.departmentId;
       if (v.employmentType) patch.employmentType = v.employmentType;
-      if (v.role && !(self && v.role !== user.role)) patch.role = v.role;
+      // Only admins make admins, or change an admin's access.
+      if (v.role && !(self && v.role !== user.role) && (user.role === "admin" || (v.role !== "admin" && emp.role !== "admin"))) patch.role = v.role;
+      if (v.privacy && user.role === "admin") {
+        patch.compAccess = !!v.compAccess;
+        patch.payConfidential = !!v.payConfidential;
+      }
       if (v.email && v.email.toLowerCase() !== emp.email) {
         const email = v.email.toLowerCase();
         const dupe = await db.query.employees.findFirst({ where: eq(employees.email, email) });

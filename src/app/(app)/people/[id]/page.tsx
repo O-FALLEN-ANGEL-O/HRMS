@@ -4,6 +4,8 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { CalendarDays, Mail, MapPin, Phone, Briefcase, Clock, FileText } from "lucide-react";
 import { getDb, schema } from "@/db/client";
+import { payAccess } from "@/lib/pay-access";
+import { PayReveal } from "@/components/pay-reveal";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { leaveBalances } from "@/lib/queries";
 import { computePayslip } from "@/lib/payroll/engine";
@@ -38,6 +40,10 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
   const today = fmt.today();
   const self = emp.id === user.id;
   const canSeePrivate = self || isPeopleTeam(user) || emp.managerId === user.id;
+  // Pay has its own, stricter rule: see src/lib/pay-access.ts.
+  const pay = await payAccess(user);
+  const canSeePay = pay.canSee(emp.id);
+  const canEditPay = pay.canEdit(emp.id);
   const office = emp.officeId ? org.officeById.get(emp.officeId) : undefined;
   const c = countryInfo(office?.country ?? org.country);
 
@@ -69,7 +75,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
       .from(schema.objectives)
       .innerJoin(schema.keyResults, eq(schema.keyResults.objectiveId, schema.objectives.id))
       .where(eq(schema.objectives.ownerId, emp.id)),
-    canSeePrivate ? db.query.salaryStructures.findFirst({ where: eq(schema.salaryStructures.employeeId, emp.id) }) : null,
+    canSeePay ? db.query.salaryStructures.findFirst({ where: eq(schema.salaryStructures.employeeId, emp.id) }) : null,
     (async () => {
       const out: { id: string; name: string; title: string }[] = [];
       let cur = emp.managerId;
@@ -91,8 +97,8 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
       : [],
     isPeopleTeam(user) ? db.select({ id: schema.documentTemplates.id, name: schema.documentTemplates.name }).from(schema.documentTemplates) : [],
   ]);
-  const hr = isPeopleTeam(user);
-  const [adjustments, loans, revisions] = canSeePrivate
+  const hr = canEditPay;
+  const [adjustments, loans, revisions] = canSeePay
     ? await Promise.all([
         db
           .select()
@@ -105,7 +111,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
       ])
     : [[], [], []];
   const balances = canSeePrivate ? await leaveBalances(emp.id, today.slice(0, 4), office?.country) : [];
-  const rules = canSeePrivate ? await rulesFor(office?.country ?? org.country, office?.currency ?? org.currency) : null;
+  const rules = canSeePay ? await rulesFor(office?.country ?? org.country, office?.currency ?? org.currency) : null;
   const slip = salary && rules ? computePayslip(rules, { annualPay: salary.annualPay, daysInPeriod: 30, options: safeJson(salary.options, {}) }) : null;
 
   const objectives = new Map<string, { title: string; p: number[] }>();
@@ -164,8 +170,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                   phone: emp.phone,
                   bio: emp.bio,
                   skills: emp.skills,
+                  compAccess: emp.compAccess,
+                  payConfidential: emp.payConfidential,
                 }}
                 hr={isPeopleTeam(user)}
+                admin={user.role === "admin"}
                 departments={departments.map((d) => ({ id: d.id, name: d.name }))}
                 offices={org.offices.map((o) => ({ id: o.id, name: o.name }))}
                 people={everyone.filter((p) => p.id !== emp.id)}
@@ -274,11 +283,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
             </Panel>
           ) : null}
 
-          {canSeePrivate && (salary || isPeopleTeam(user)) && rules ? (
+          {canSeePay && (salary || canEditPay) && rules ? (
             <Panel
               title={t("Compensation")}
               action={
-                isPeopleTeam(user) ? (
+                canEditPay ? (
                   <SalaryEditor
                     employeeId={emp.id}
                     currency={office?.currency ?? org.currency}
@@ -288,57 +297,61 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                     values={safeJson(salary?.options, {})}
                   />
                 ) : (
-                  <span className="text-ink-3 text-xs">{t("Visible to them, their manager and HR")}</span>
+                  <span className="text-ink-3 text-xs">
+                    {pay.isConfidential(emp.id) ? t("Confidential: only them and admins") : t("Only them, managers above them and HR with pay access")}
+                  </span>
                 )
               }
             >
-              {salary && slip ? (
-                <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-                  <div>
-                    <dt className="text-ink-2">{t("Annual pay")}</dt>
-                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(salary.annualPay, salary.currency)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-2">{t("Monthly gross")}</dt>
-                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.gross, rules.currency)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-2">{t("Take-home")}</dt>
-                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.net, rules.currency)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-2">{t("Monthly cost")}</dt>
-                    <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.employerCost, rules.currency)}</dd>
-                  </div>
-                </dl>
-              ) : (
-                <p className="text-ink-2 text-sm">{t("No salary set yet, so they're left out of payroll.")}</p>
-              )}
-              <p className="text-ink-3 mt-3 text-xs">{rules.name}</p>
-              {revisions.length ? (
-                <details className="mt-4 text-sm">
-                  <summary className="text-ink-2 cursor-pointer">{t("Salary history")}</summary>
-                  <ol className="mt-2 space-y-1.5">
-                    {revisions.map((r) => (
-                      <li key={r.id} className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="tabular text-ink-3 w-24 shrink-0">{fmt.date(r.effectiveFrom)}</span>
-                        <span className="tabular font-medium">{fmt.money(r.annualPay, r.currency)}</span>
-                        {r.previousPay ? (
-                          <span className={`tabular text-xs ${r.annualPay >= r.previousPay ? "text-good" : "text-bad"}`}>
-                            {r.annualPay >= r.previousPay ? "+" : ""}
-                            {Math.round(((r.annualPay - r.previousPay) / r.previousPay) * 1000) / 10}%
-                          </span>
-                        ) : null}
-                        {r.reason ? <span className="text-ink-3 text-xs">· {r.reason}</span> : null}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              ) : null}
+              <PayReveal employeeId={emp.id} self={self} what="salary">
+                {salary && slip ? (
+                  <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+                    <div>
+                      <dt className="text-ink-2">{t("Annual pay")}</dt>
+                      <dd className="font-display tabular text-xl font-semibold">{fmt.money(salary.annualPay, salary.currency)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-2">{t("Monthly gross")}</dt>
+                      <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.gross, rules.currency)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-2">{t("Take-home")}</dt>
+                      <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.net, rules.currency)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-2">{t("Monthly cost")}</dt>
+                      <dd className="font-display tabular text-xl font-semibold">{fmt.money(slip.employerCost, rules.currency)}</dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <p className="text-ink-2 text-sm">{t("No salary set yet, so they're left out of payroll.")}</p>
+                )}
+                <p className="text-ink-3 mt-3 text-xs">{rules.name}</p>
+                {revisions.length ? (
+                  <details className="mt-4 text-sm">
+                    <summary className="text-ink-2 cursor-pointer">{t("Salary history")}</summary>
+                    <ol className="mt-2 space-y-1.5">
+                      {revisions.map((r) => (
+                        <li key={r.id} className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="tabular text-ink-3 w-24 shrink-0">{fmt.date(r.effectiveFrom)}</span>
+                          <span className="tabular font-medium">{fmt.money(r.annualPay, r.currency)}</span>
+                          {r.previousPay ? (
+                            <span className={`tabular text-xs ${r.annualPay >= r.previousPay ? "text-good" : "text-bad"}`}>
+                              {r.annualPay >= r.previousPay ? "+" : ""}
+                              {Math.round(((r.annualPay - r.previousPay) / r.previousPay) * 1000) / 10}%
+                            </span>
+                          ) : null}
+                          {r.reason ? <span className="text-ink-3 text-xs">· {r.reason}</span> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                ) : null}
+              </PayReveal>
             </Panel>
           ) : null}
 
-          {canSeePrivate && (hr || adjustments.length || loans.length) ? (
+          {canSeePay && (hr || adjustments.length || loans.length) ? (
             <Panel
               title={t("Pay extras")}
               action={
@@ -356,36 +369,38 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                 </div>
               }
             >
-              {adjustments.length || loans.length ? (
-                <ul className="divide-line divide-y text-sm">
-                  {adjustments.map((a) => (
-                    <li key={a.id} className="flex items-center gap-3 py-2">
-                      <span className="tabular text-ink-3 w-16 shrink-0">{a.month}</span>
-                      <span className="min-w-0 flex-1 truncate">
-                        {a.label} <span className="text-ink-3 text-xs">· {t(a.kind)}</span>
-                      </span>
-                      <span className={`tabular ${a.kind === "deduction" ? "text-bad" : ""}`}>
-                        {a.kind === "deduction" ? "−" : ""}
-                        {fmt.money(a.amount, a.currency)}
-                      </span>
-                      {hr ? <RemovePayItem id={a.id} /> : null}
-                    </li>
-                  ))}
-                  {loans.map((l) => (
-                    <li key={l.id} className="flex items-center gap-3 py-2">
-                      <span className="tabular text-ink-3 w-16 shrink-0">{l.startMonth}</span>
-                      <span className="min-w-0 flex-1 truncate">
-                        {l.kind === "advance" ? t("Salary advance") : t("Loan")} {fmt.money(l.principal, l.currency)}
-                        <span className="text-ink-3 text-xs"> · {t("{amount} a month", { amount: fmt.money(l.instalment, l.currency) })}</span>
-                      </span>
-                      <Pill t={l.status === "active" ? "info" : "neutral"}>{t(l.status)}</Pill>
-                      {hr && l.status === "active" ? <RemovePayItem id={l.id} loan /> : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-ink-2 text-sm">{t("Bonuses, arrears, deductions and loans show here and on the payslip.")}</p>
-              )}
+              <PayReveal employeeId={emp.id} self={self} what="extras">
+                {adjustments.length || loans.length ? (
+                  <ul className="divide-line divide-y text-sm">
+                    {adjustments.map((a) => (
+                      <li key={a.id} className="flex items-center gap-3 py-2">
+                        <span className="tabular text-ink-3 w-16 shrink-0">{a.month}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {a.label} <span className="text-ink-3 text-xs">· {t(a.kind)}</span>
+                        </span>
+                        <span className={`tabular ${a.kind === "deduction" ? "text-bad" : ""}`}>
+                          {a.kind === "deduction" ? "−" : ""}
+                          {fmt.money(a.amount, a.currency)}
+                        </span>
+                        {hr ? <RemovePayItem id={a.id} /> : null}
+                      </li>
+                    ))}
+                    {loans.map((l) => (
+                      <li key={l.id} className="flex items-center gap-3 py-2">
+                        <span className="tabular text-ink-3 w-16 shrink-0">{l.startMonth}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {l.kind === "advance" ? t("Salary advance") : t("Loan")} {fmt.money(l.principal, l.currency)}
+                          <span className="text-ink-3 text-xs"> · {t("{amount} a month", { amount: fmt.money(l.instalment, l.currency) })}</span>
+                        </span>
+                        <Pill t={l.status === "active" ? "info" : "neutral"}>{t(l.status)}</Pill>
+                        {hr && l.status === "active" ? <RemovePayItem id={l.id} loan /> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-ink-2 text-sm">{t("Bonuses, arrears, deductions and loans show here and on the payslip.")}</p>
+                )}
+              </PayReveal>
             </Panel>
           ) : null}
 

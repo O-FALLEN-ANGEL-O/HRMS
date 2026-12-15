@@ -113,6 +113,18 @@ Last reviewed: 2026-12-13.
 | Large lists                                   | ✅  | People directory shows 60 at a time; activity log is paged and filterable.                                                     |
 | Phone navigation                              | ✅  | Bottom tab bar (Home, Time off, Pip, Approvals/Attendance, More sheet) below 1024px; every page checked at 390px.              |
 
+## 5a. Pay confidentiality
+
+| Item                           |     | Notes                                                                                                                                          |
+| ------------------------------ | --- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| One pay rule everywhere        | ✅  | `src/lib/pay-access.ts`: self, managers above (company choice: none / direct / whole chain), HR with compensation access, admins. Unit tested. |
+| Confidential people            | ✅  | Founders or the HR head: only admins and themselves; masked in payroll registers; payroll files with them need an admin.                       |
+| HR without compensation access | ✅  | Can't see or set pay, run payroll, or download payroll files. Only admins grant access or make admins.                                         |
+| Pay on screen                  | ✅  | Blurred until "Show pay"; opening someone else's pay is logged (Activity → Pay).                                                               |
+| No amounts outside the app     | ✅  | Pay notifications send "You have a private update" by push and email.                                                                          |
+| Letters with salary            | ✅  | Follow the pay rule, not the document rule; only compensation access can create them.                                                          |
+| Analytics                      | ✅  | Payroll cost needs compensation access; managers only for teams of four or more.                                                               |
+
 ## 5b. Errors, verification and loading
 
 Every failure someone can hit gets a designed page, not a browser or host default.

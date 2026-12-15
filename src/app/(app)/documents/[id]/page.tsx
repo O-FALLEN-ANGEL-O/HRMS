@@ -5,6 +5,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { Download, ShieldCheck } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
+import { payAccess } from "@/lib/pay-access";
 import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { Avatar, Button, Panel, Pill, StatusPill } from "@/components/ui";
@@ -44,7 +45,9 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
     signerIds.includes(user.id) ||
     (!doc.employeeId && doc.audience === "everyone") ||
     (owner?.managerId === user.id && !!doc.employeeId);
-  if (!allowed) notFound();
+  // Letters with salary in them follow the pay rule, not the document rule.
+  const payOk = !doc.containsPay || !doc.employeeId || doc.employeeId === user.id || (await payAccess(user)).canSee(doc.employeeId);
+  if (!allowed || !payOk) notFound();
 
   const myRequest = requests.find((r) => r.r.signerId === user.id && r.r.status === "pending");
   // Re-hash text documents now, to show whether the content still matches what was signed.

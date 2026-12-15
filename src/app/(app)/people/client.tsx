@@ -160,7 +160,12 @@ export function AddEmployee({
   offices,
   managers,
   today,
+  canSetPay = true,
+  admin = false,
 }: {
+  /** Only people with compensation access set pay; others leave it for them. */
+  canSetPay?: boolean;
+  admin?: boolean;
   departments: { id: string; name: string }[];
   offices: { id: string; name: string; currency: string; isHq: boolean }[];
   managers: { id: string; name: string }[];
@@ -223,11 +228,13 @@ export function AddEmployee({
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("Access")} htmlFor="role">
               <select id="role" name="role" className="field" defaultValue="employee">
-                {Object.entries(ROLE_LABEL).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {t(l)}
-                  </option>
-                ))}
+                {Object.entries(ROLE_LABEL)
+                  .filter(([v]) => admin || v !== "admin")
+                  .map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {t(l)}
+                    </option>
+                  ))}
               </select>
             </Field>
             <Field label={t("Type")} htmlFor="employmentType">
@@ -253,13 +260,17 @@ export function AddEmployee({
               </select>
             </Field>
           </div>
-          <Field
-            label={t("Annual pay ({currency})", { currency })}
-            htmlFor="annualPay"
-            hint={t("Paid in the office's currency under that country's payroll rules.")}
-          >
-            <input id="annualPay" name="annualPay" type="number" inputMode="decimal" step="any" min={1} className="field tabular" required />
-          </Field>
+          {canSetPay ? (
+            <Field
+              label={t("Annual pay ({currency})", { currency })}
+              htmlFor="annualPay"
+              hint={t("Paid in the office's currency under that country's payroll rules.")}
+            >
+              <input id="annualPay" name="annualPay" type="number" inputMode="decimal" step="any" min={1} className="field tabular" required />
+            </Field>
+          ) : (
+            <p className="text-ink-3 text-xs">{t("Someone with compensation access will add their pay.")}</p>
+          )}
           <div className="flex justify-end pt-2">
             <SubmitButton variant="accent" pendingLabel={t("Adding")}>
               {t("Add employee")}

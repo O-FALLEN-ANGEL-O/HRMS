@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireUser, canRunPayroll } from "@/lib/auth";
+import { payAccess } from "@/lib/pay-access";
 import { Logo } from "@/components/logo";
 import { safeJson } from "@/lib/utils";
 import type { PayLine } from "@/db/schema";
@@ -68,7 +69,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
     .limit(1);
   const row = rows[0];
   if (!row) notFound();
-  if (row.e.id !== user.id && !canRunPayroll(user)) notFound();
+  if (row.e.id !== user.id && !(canRunPayroll(user) && (await payAccess(user)).canSee(row.e.id))) notFound();
   if (row.run.status !== "finalized" && !canRunPayroll(user)) notFound();
   const { p, run, e, office } = row;
   const earnings = safeJson<PayLine[]>(p.earnings, []);
