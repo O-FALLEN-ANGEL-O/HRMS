@@ -48,3 +48,16 @@ npm run deploy
 ## Vercel
 
 The old Vercel project (hrms-five-alpha.vercel.app) can't run this version, which needs Cloudflare's runtime. Disconnect the repo in Vercel (or delete the project) once the Cloudflare deploy is up.
+
+## Pay engine (Rust → WebAssembly)
+
+Compa-ratios, merit guidelines, budgets and fairness flags come from `rust/comp`, compiled to
+`src/lib/comp/comp.wasm` (server, imported by `worker.ts`) and `public/comp.wasm` (browser).
+The compiled file is committed, so Cloudflare builds don't need Rust. After changing the Rust code:
+
+```sh
+rustup target add wasm32-unknown-unknown   # once
+npm run test:rust
+npm run wasm
+```
+

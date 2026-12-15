@@ -82,6 +82,8 @@ export const employees = sqliteTable(
     compAccess: integer("comp_access", { mode: "boolean" }).notNull().default(false),
     /** Pay hidden from everyone but admins and the person (founders, HR head). */
     payConfidential: integer("pay_confidential", { mode: "boolean" }).notNull().default(false),
+    /** Pay band (see payBands): gives a compa-ratio and the range the person can see. */
+    bandId: text("band_id"),
     title: text("title").notNull(),
     departmentId: text("department_id").references(() => departments.id),
     managerId: text("manager_id"),
@@ -1012,4 +1014,101 @@ export const salaryRevisions = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index("salary_revisions_emp_idx").on(t.employeeId)],
+);
+
+/* ---------------- Compensation: bands, raises, review cycles ---------------- */
+
+/** A salary range for a level in one country. Mid is the market rate; compa-ratio = pay / mid. */
+export const payBands = sqliteTable("pay_bands", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(), // e.g. "Engineer II"
+  level: text("level").notNull(), // e.g. "L3"
+  country: text("country").notNull(),
+  currency: text("currency").notNull(),
+  min: real("min").notNull(),
+  mid: real("mid").notNull(),
+  max: real("max").notNull(),
+  createdAt: createdAt(),
+});
+
+export const PAY_CHANGE_KINDS = ["merit", "promotion", "adjustment", "market"] as const;
+export type PayStep = "skip" | "people" | "admin";
+
+/**
+ * A proposed raise or promotion. Approval route is fixed when it's proposed:
+ * the manager's manager, then HR with compensation access, then an admin when
+ * it's above 15% or the person's pay is confidential.
+ */
+export const payChanges = sqliteTable(
+  "pay_changes",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: PAY_CHANGE_KINDS }).notNull().default("merit"),
+    currentPay: real("current_pay").notNull(),
+    proposedPay: real("proposed_pay").notNull(),
+    currency: text("currency").notNull(),
+    pct: real("pct").notNull(),
+    effectiveFrom: text("effective_from").notNull(),
+    newTitle: text("new_title"),
+    newBandId: text("new_band_id"),
+    reason: text("reason").notNull(),
+    /** JSON array of PayStep still to go, in order; empty when fully approved. */
+    route: text("route").notNull().default("[]"),
+    status: text("status", { enum: ["pending", "approved", "rejected", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    proposedBy: text("proposed_by").notNull(),
+    lastApproverId: text("last_approver_id"),
+    /** JSON: [{by, step, at, note}] */
+    trail: text("trail").notNull().default("[]"),
+    decisionNote: text("decision_note"),
+    decidedAt: text("decided_at"),
+    cycleId: text("cycle_id"),
+    letterId: text("letter_id"),
+    /** When the new pay was written to the salary; approved changes wait for their effective date. */
+    appliedAt: text("applied_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("pay_changes_emp_idx").on(t.employeeId), index("pay_changes_status_idx").on(t.status)],
+);
+
+/** A company-wide merit review for one country: budget, guideline, manager proposals, one release date. */
+export const compCycles = sqliteTable("comp_cycles", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  country: text("country").notNull(),
+  currency: text("currency").notNull(),
+  budgetPct: real("budget_pct").notNull(),
+  effectiveFrom: text("effective_from").notNull(),
+  /** Rating x compa-ratio zone guideline, JSON [[below, at, above] x 5 ratings]. */
+  matrix: text("matrix").notNull(),
+  /** Which review cycle's ratings to use, e.g. "2026 H2". */
+  reviewCycle: text("review_cycle"),
+  status: text("status", { enum: ["draft", "open", "released"] })
+    .notNull()
+    .default("draft"),
+  createdBy: text("created_by").notNull(),
+  releasedAt: text("released_at"),
+  createdAt: createdAt(),
+});
+
+export const cycleEntries = sqliteTable(
+  "cycle_entries",
+  {
+    id: text("id").primaryKey(),
+    cycleId: text("cycle_id")
+      .notNull()
+      .references(() => compCycles.id, { onDelete: "cascade" }),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    proposedPct: real("proposed_pct"),
+    note: text("note"),
+    proposedBy: text("proposed_by"),
+    updatedAt: text("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [uniqueIndex("cycle_entries_unique").on(t.cycleId, t.employeeId)],
 );

@@ -1,0 +1,16 @@
+[package]
+name = "hrp-comp"
+version = "0.1.0"
+edition = "2021"
+description = "HR+ compensation engine: compa-ratio, merit guideline, cycle budget and fairness checks. Compiled to WebAssembly and shared by the server and the browser."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

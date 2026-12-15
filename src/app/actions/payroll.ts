@@ -12,6 +12,7 @@ import { payrollChecks, summarizePayroll } from "@/lib/ai";
 import { audit, holidaysFor, leaveBalances, notify } from "@/lib/queries";
 import { gratuity } from "@/lib/payroll/settlement";
 import { payAccess } from "@/lib/pay-access";
+import { applySalary } from "@/lib/pay-apply";
 import { getFmt, getOrg, todayFor } from "@/lib/org";
 import { parseWeekend } from "@/lib/countries";
 import { newId, safeJson, workingDays } from "@/lib/utils";
@@ -444,50 +445,19 @@ export async function saveSalary(_: unknown, fd: FormData) {
       const val = raw[`opt_${o.key}`];
       options[o.key] = o.type === "boolean" ? val === "on" : o.type === "number" ? Number(val ?? o.default) : String(val ?? o.default);
     }
-    const before = await db.query.salaryStructures.findFirst({ where: eq(salaryStructures.employeeId, emp.id) });
-    if (!before || before.annualPay !== v.annualPay || before.effectiveFrom !== v.effectiveFrom)
-      await db.insert(schema.salaryRevisions).values({
-        id: newId("rev"),
-        employeeId: emp.id,
-        effectiveFrom: v.effectiveFrom,
-        annualPay: v.annualPay,
-        previousPay: before?.annualPay ?? null,
-        currency,
-        reason: String(raw.reason ?? "").slice(0, 200) || null,
-        createdBy: user.id,
-      });
-    // Backdated raise: pay the difference for months already paid as arrears next payroll.
-    let arrearsNote = "";
-    if (before && v.annualPay > before.annualPay && before.currency === currency) {
-      const paidMonths = await db
-        .select({ month: payrollRuns.month })
-        .from(payslips)
-        .innerJoin(payrollRuns, eq(payslips.runId, payrollRuns.id))
-        .where(and(eq(payslips.employeeId, emp.id), eq(payrollRuns.status, "finalized"), gte(payrollRuns.month, v.effectiveFrom.slice(0, 7))));
-      if (paidMonths.length) {
-        const amount = Math.round(((v.annualPay - before.annualPay) / 12) * paidMonths.length * 100) / 100;
-        const next = (await todayFor(user)).slice(0, 7);
-        await db.insert(schema.payrollAdjustments).values({
-          id: newId("adj"),
-          employeeId: emp.id,
-          month: next,
-          kind: "arrears",
-          label: `Arrears (${paidMonths.length} month${paidMonths.length === 1 ? "" : "s"})`,
-          amount,
-          currency,
-          taxable: true,
-          createdBy: user.id,
-        });
-        arrearsNote = ` ${t("Arrears of {amount} added to {month} payroll.", { amount: (await getFmt()).money(amount, currency), month: next })}`;
-      }
-    }
-    await db
-      .insert(salaryStructures)
-      .values({ employeeId: emp.id, annualPay: v.annualPay, currency, options: JSON.stringify(options), effectiveFrom: v.effectiveFrom })
-      .onConflictDoUpdate({
-        target: salaryStructures.employeeId,
-        set: { annualPay: v.annualPay, currency, options: JSON.stringify(options), effectiveFrom: v.effectiveFrom },
-      });
+    const res = await applySalary({
+      employeeId: emp.id,
+      annualPay: v.annualPay,
+      currency,
+      effectiveFrom: v.effectiveFrom,
+      reason: String(raw.reason ?? "") || null,
+      byId: user.id,
+      nextMonth: (await todayFor(user)).slice(0, 7),
+      options: JSON.stringify(options),
+    });
+    const arrearsNote = res
+      ? ` ${t("Arrears of {amount} added to {month} payroll.", { amount: (await getFmt()).money(res.arrears, currency), month: (await todayFor(user)).slice(0, 7) })}`
+      : "";
     await audit(user.id, "salary.update", "employee", emp.id);
     revalidatePath(`/people/${emp.id}`);
     return { message: t("Salary saved.") + arrearsNote };

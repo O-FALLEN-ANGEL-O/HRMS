@@ -136,6 +136,15 @@ Last reviewed: 2026-12-13.
 - [x] Photos resized in the browser and served only to people who can see the post.
 - [x] Privacy text mentions read tracking.
 
+## 5a3. Raises, bands and merit reviews
+
+- [x] Raises and promotions go through a fixed route: manager's manager, HR with compensation access, admin above 15% or for confidential pay. Nobody approves twice or approves their own proposal.
+- [x] The person is told only after approval, privately (no amounts in push or email), with an increment or promotion letter that follows the pay visibility rule.
+- [x] Approved future-dated changes wait for their effective date; new raises build on approved-but-not-yet-effective pay.
+- [x] Pay bands per country with compa-ratio; people see their own band.
+- [x] Merit review: budget per country, rating x compa-ratio guideline, live budget meter, fairness flags (above/below band, off guideline, rating inversion), release on one date; >15% raises need an admin to release.
+- [x] One calculation engine (Rust → WASM) shared by browser and server; `npm run wasm` rebuilds it, `npm run test:rust` tests it, CI runs both test suites. CSP allows `'wasm-unsafe-eval'` only.
+
 ## 5b. Errors, verification and loading
 
 Every failure someone can hit gets a designed page, not a browser or host default.

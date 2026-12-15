@@ -21,3 +21,4 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: cargo test --manifest-path rust/comp/Cargo.toml

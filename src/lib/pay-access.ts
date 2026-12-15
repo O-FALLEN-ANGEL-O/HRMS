@@ -65,7 +65,9 @@ export function payRule(viewer: PayViewer, byId: Map<string, Node>, view: "none"
     if (p.payConfidential) return viewer.role === "admin";
     return hasCompAccess(viewer);
   };
-  return { canSee, canEdit, isConfidential: (id: string) => !!byId.get(id)?.payConfidential };
+  /** Propose a raise: people who can change it, or a manager above them who can see it. Never yourself. */
+  const canPropose = (id: string) => id !== viewer.id && (canEdit(id) || (above(id) !== null && canSee(id)));
+  return { canSee, canEdit, canPropose, isAbove: (id: string) => above(id) !== null, isConfidential: (id: string) => !!byId.get(id)?.payConfidential };
 }
 
 /** A checker for one viewer, loaded once per request. */
