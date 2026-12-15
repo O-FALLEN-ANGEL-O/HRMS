@@ -92,10 +92,20 @@ export async function resetTotpFor(employeeId: string) {
   return run(async (t) => {
     const user = await requireUser();
     assert(user.role === "admin", t("Only admins can do this."));
+    // Your own two-step sign-in is turned off from your account page, with a code.
+    if (employeeId === user.id) throw new UserError(t("Turn off your own two-step sign-in from your account page."));
     const db = await getDb();
+    const emp = await db.query.employees.findFirst({ where: eq(employees.id, employeeId) });
+    if (!emp || emp.status === "exited") throw new UserError(t("Employee not found."));
+    if (!emp.totpEnabled) throw new UserError(t("Two-step sign-in is already off for them."));
     await db.update(employees).set({ totpEnabled: false, totpSecret: null }).where(eq(employees.id, employeeId));
     await db.delete(schema.sessions).where(eq(schema.sessions.employeeId, employeeId));
     await audit(user.id, "security.totp_reset", "employee", employeeId);
+    // Always email them, so a reset they didn't ask for doesn't go unnoticed.
+    await notify(employeeId, "{name} reset your two-step sign-in. Set it up again from your account page.", { name: user.name }, "/account", {
+      forceEmail: true,
+    });
+    revalidatePath(`/people/${employeeId}`);
     return { message: t("Two-step sign-in reset. They can sign in with their password and set it up again.") };
   });
 }

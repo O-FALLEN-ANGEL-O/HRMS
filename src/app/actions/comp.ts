@@ -287,8 +287,18 @@ export async function setBand(employeeId: string, bandId: string | null) {
     const user = await requireUser();
     assert((await payAccess(user)).canEdit(employeeId), t("Only people with compensation access set pay bands."));
     const db = await getDb();
+    const emp = await db.query.employees.findFirst({ where: eq(schema.employees.id, employeeId) });
+    if (!emp || emp.status === "exited") throw new UserError(t("Employee not found."));
+    if (bandId) {
+      const band = await db.query.payBands.findFirst({ where: eq(schema.payBands.id, bandId) });
+      if (!band) throw new UserError(t("That band no longer exists."));
+      const org = await getOrg();
+      const country = (emp.officeId ? org.officeById.get(emp.officeId)?.country : undefined) ?? org.country;
+      if (band.country !== country) throw new UserError(t("Pick a band for the country they work in."));
+    }
+    if ((emp.bandId ?? null) === bandId) return { message: t("Band updated.") };
     await db.update(schema.employees).set({ bandId }).where(eq(schema.employees.id, employeeId));
-    await audit(user.id, "band.assign", "employee", employeeId, { bandId });
+    await audit(user.id, "band.assign", "employee", employeeId, { from: emp.bandId ?? null, to: bandId });
     refresh();
     revalidatePath(`/people/${employeeId}`);
     return { message: t("Band updated.") };

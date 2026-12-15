@@ -123,3 +123,8 @@ export function safeJson<T>(s: string | null | undefined, fallback: T): T {
     return fallback;
   }
 }
+
+/** Review cycle name for a date, e.g. "H2 2026". */
+export function halfLabel(date: string) {
+  return `${Number(date.slice(5, 7)) <= 6 ? "H1" : "H2"} ${date.slice(0, 4)}`;
+}

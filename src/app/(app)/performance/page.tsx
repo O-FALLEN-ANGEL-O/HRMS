@@ -1,19 +1,20 @@
 import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, count, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
-import { quarterLabel } from "@/lib/utils";
-import { PerformanceView, type Objective, type Review } from "./client";
+import { halfLabel, quarterLabel } from "@/lib/utils";
+import { PerformanceView, type CycleStat, type Objective, type Review } from "./client";
 
 export const metadata = { title: "Goals & reviews" };
 
 const reviewer = alias(schema.employees, "reviewer");
 
-export default async function PerformancePage() {
+export default async function PerformancePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
+  const sp = await searchParams;
   const t = await getT();
   const fmt = await getFmt();
   const db = await getDb();
@@ -22,7 +23,8 @@ export default async function PerformancePage() {
   const company = await db.select({ id: schema.employees.id }).from(schema.employees).where(eq(schema.employees.role, "admin"));
   const ownerIds = [user.id, ...teamIds, ...company.map((c) => c.id)];
 
-  const [objRows, krRows, reviewRows] = await Promise.all([
+  const hr = isPeopleTeam(user);
+  const [objRows, krRows, reviewRows, cycleRows, departments] = await Promise.all([
     db
       .select({ o: schema.objectives, owner: schema.employees.name, hue: schema.employees.hue, managerId: schema.employees.managerId })
       .from(schema.objectives)
@@ -35,6 +37,18 @@ export default async function PerformancePage() {
       .innerJoin(schema.employees, eq(schema.reviews.employeeId, schema.employees.id))
       .innerJoin(reviewer, eq(schema.reviews.reviewerId, reviewer.id))
       .where(or(eq(schema.reviews.reviewerId, user.id), and(eq(schema.reviews.employeeId, user.id), eq(schema.reviews.status, "submitted")))),
+    hr
+      ? db
+          .select({
+            cycle: schema.reviews.cycle,
+            total: count(),
+            submitted: sql<number>`sum(case when ${schema.reviews.status} = 'submitted' then 1 else 0 end)`,
+            startedAt: sql<string>`min(${schema.reviews.createdAt})`,
+          })
+          .from(schema.reviews)
+          .groupBy(schema.reviews.cycle)
+      : [],
+    hr ? db.select({ id: schema.departments.id, name: schema.departments.name }).from(schema.departments).orderBy(schema.departments.name) : [],
   ]);
 
   const objectives: Objective[] = objRows.map(({ o, owner, hue, managerId }) => ({
@@ -66,13 +80,23 @@ export default async function PerformancePage() {
     aboutMe: r.employeeId === user.id,
   }));
 
+  const cycles: CycleStat[] = cycleRows
+    .map((c) => ({ cycle: c.cycle, total: Number(c.total), submitted: Number(c.submitted ?? 0), startedAt: c.startedAt }))
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+
   return (
     <>
       <PageHeader
         title={t("Goals & reviews")}
         description={`${quarterLabel(fmt.today())} goals for you${teamIds.length ? ", your team" : ""} and the company, plus performance reviews.`}
       />
-      <PerformanceView objectives={objectives} reviews={reviews} hasTeam={teamIds.length > 0} />
+      <PerformanceView
+        objectives={objectives}
+        reviews={reviews}
+        hasTeam={teamIds.length > 0}
+        initialTab={sp.tab === "reviews" ? "reviews" : "goals"}
+        hr={hr ? { cycles, departments, suggested: halfLabel(fmt.today()) } : null}
+      />
     </>
   );
 }
