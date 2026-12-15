@@ -35,7 +35,9 @@ export const orgSettings = sqliteTable("org_settings", {
   /** When a second approval from the People team is needed. JSON, see lib/approvals.ts. */
   approvalRules: text("approval_rules").notNull().default("{}"),
   /** Which managers can see their people's pay: "none", "direct" reports, or the whole "chain" below them. */
-  managerPayView: text("manager_pay_view", { enum: ["none", "direct", "chain"] }).notNull().default("chain"),
+  managerPayView: text("manager_pay_view", { enum: ["none", "direct", "chain"] })
+    .notNull()
+    .default("chain"),
   createdAt: createdAt(),
 });
 
@@ -566,16 +568,116 @@ export const ticketComments = sqliteTable("ticket_comments", {
 
 /* ---------------- Engagement ---------------- */
 
-export const announcements = sqliteTable("announcements", {
+/**
+ * Everything on the company feed: social posts, announcements, polls and
+ * private heads-ups. Who it's for is `audience`; the people it actually went
+ * to (and who read or acknowledged it) are in `post_recipients`.
+ */
+export const POST_KINDS = ["post", "announcement", "poll", "heads_up"] as const;
+export type Audience = { all?: boolean; departments?: string[]; offices?: string[]; roles?: Role[]; people?: string[]; team?: boolean };
+
+export const announcements = sqliteTable(
+  "announcements",
+  {
+    id: text("id").primaryKey(),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => employees.id),
+    kind: text("kind", { enum: POST_KINDS }).notNull().default("announcement"),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
+    /** JSON `Audience`. */
+    audience: text("audience").notNull().default('{"all":true}'),
+    requiresAck: integer("requires_ack", { mode: "boolean" }).notNull().default(false),
+    /** Emails people even if they turned email alerts off. */
+    urgent: integer("urgent", { mode: "boolean" }).notNull().default(false),
+    allowComments: integer("allow_comments", { mode: "boolean" }).notNull().default(true),
+    /** Null: publish now. Otherwise sent at the first moment after this time. */
+    publishAt: text("publish_at"),
+    expiresAt: text("expires_at"),
+    /** Recipients and notifications created. */
+    delivered: integer("delivered", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("announcements_due_idx").on(t.delivered, t.publishAt)],
+);
+
+export const postRecipients = sqliteTable(
+  "post_recipients",
+  {
+    postId: text("post_id").notNull(),
+    employeeId: text("employee_id").notNull(),
+    readAt: text("read_at"),
+    ackAt: text("ack_at"),
+  },
+  (t) => [uniqueIndex("post_recipients_pk").on(t.postId, t.employeeId), index("post_recipients_emp_idx").on(t.employeeId)],
+);
+
+export const postReactions = sqliteTable(
+  "post_reactions",
+  {
+    postId: text("post_id").notNull(),
+    employeeId: text("employee_id").notNull(),
+    emoji: text("emoji").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("post_reactions_pk").on(t.postId, t.employeeId, t.emoji)],
+);
+
+export const postComments = sqliteTable(
+  "post_comments",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id").notNull(),
+    authorId: text("author_id").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("post_comments_post_idx").on(t.postId)],
+);
+
+export const pollOptions = sqliteTable("poll_options", {
   id: text("id").primaryKey(),
-  authorId: text("author_id")
-    .notNull()
-    .references(() => employees.id),
-  title: text("title").notNull(),
-  body: text("body").notNull(),
-  pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
-  createdAt: createdAt(),
+  postId: text("post_id").notNull(),
+  label: text("label").notNull(),
+  idx: integer("idx").notNull(),
 });
+
+export const pollVotes = sqliteTable(
+  "poll_votes",
+  {
+    postId: text("post_id").notNull(),
+    optionId: text("option_id").notNull(),
+    employeeId: text("employee_id").notNull(),
+  },
+  (t) => [uniqueIndex("poll_votes_pk").on(t.postId, t.employeeId)],
+);
+
+/** One photo per post, resized in the browser before upload. */
+export const postMedia = sqliteTable("post_media", {
+  id: text("id").primaryKey(),
+  postId: text("post_id").notNull(),
+  mime: text("mime").notNull(),
+  data: text("data").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+});
+
+/** Birthday, work-anniversary and welcome wishes. One per person, occasion and year. */
+export const wishes = sqliteTable(
+  "wishes",
+  {
+    id: text("id").primaryKey(),
+    fromId: text("from_id").notNull(),
+    toId: text("to_id").notNull(),
+    kind: text("kind", { enum: ["birthday", "anniversary", "welcome"] }).notNull(),
+    year: integer("year").notNull(),
+    message: text("message").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("wishes_once").on(t.fromId, t.toId, t.kind, t.year), index("wishes_to_idx").on(t.toId)],
+);
 
 export const KUDOS_VALUES = ["ownership", "craft", "kindness", "customers"] as const;
 

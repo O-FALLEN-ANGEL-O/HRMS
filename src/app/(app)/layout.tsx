@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { feedBadge, publishDue } from "@/lib/feed";
 import { requireUser } from "@/lib/auth";
 import { approvalsCount, directory, unreadNotifications } from "@/lib/queries";
 import { navFor } from "@/lib/nav";
@@ -23,7 +24,8 @@ export const metadata = { robots: { index: false, follow: false } };
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const db = await getDb();
-  const [org, approvals, notifications, people, toSign, fmt, lang, dict] = await Promise.all([
+  await publishDue().catch(() => 0);
+  const [org, approvals, notifications, people, toSign, fmt, lang, dict, feed] = await Promise.all([
     getOrg(),
     approvalsCount(user),
     unreadNotifications(user.id),
@@ -32,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getFmtConfig(),
     getLang(),
     getDict(),
+    feedBadge(user),
   ]);
   return (
     <LocaleProvider lang={lang} dict={dict} fmt={fmt}>
@@ -49,6 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             nav={navFor({ role: user.role, reportCount: user.reportCount, flags: org.flags, setupDone: org.setupDone }).map(({ show, ...rest }) => rest)}
             approvals={approvals}
             documents={toSign}
+            feed={feed.unread}
             orgName={org.name}
             notifications={notifications.map((n) => ({ id: n.id, title: n.title, vars: n.vars, href: n.href, read: !!n.readAt, createdAt: n.createdAt }))}
             people={people.map((p) => ({ id: p.id, name: p.name, title: p.title }))}
