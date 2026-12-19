@@ -2,14 +2,15 @@
 
 import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, schema } from "@/db/client";
+import { getDb, insertChunks, schema } from "@/db/client";
 import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
-import { run, UserError } from "@/lib/action";
+import { formObject, run, UserError } from "@/lib/action";
 import { draftReview } from "@/lib/ai";
-import { notify } from "@/lib/queries";
 import { newId, quarterLabel } from "@/lib/utils";
+import { byReviewer, planReviewCycle } from "@/lib/reviews";
+import { audit, notify } from "@/lib/queries";
 import { todayFor } from "@/lib/org";
 
 const { objectives, keyResults, reviews, employees, kudos } = schema;
@@ -133,5 +134,73 @@ export async function saveReview(input: z.input<typeof reviewSchema>) {
     if (v.submit) await notify(r.employeeId, "{name} shared your {cycle} review", { name: user.name.split(" ")[0]!, cycle: r.cycle }, "/performance");
     revalidatePath("/performance");
     return { message: v.submit ? "Review submitted and shared." : "Draft saved." };
+  });
+}
+
+/* ---------------- Review cycles ---------------- */
+
+const cycleSchema = z.object({
+  cycle: z
+    .string()
+    .min(2, "Name the cycle, e.g. H2 2026.")
+    .max(40, "Keep the name short, e.g. H2 2026.")
+    .regex(/^[\p{L}\p{N} ._/-]+$/u, "Use letters, numbers and spaces only."),
+  departmentId: z.string().optional(),
+});
+
+/**
+ * Starts a review cycle: one draft review per current person, written by their
+ * manager. Running it again with the same name adds anyone who was missed.
+ */
+export async function startReviewCycle(_: unknown, fd: FormData) {
+  return run<{ created: number; noManager: number }>(async (t) => {
+    const user = await requireUser();
+    assert(isPeopleTeam(user), t("Only the People team starts review cycles."));
+    const v = cycleSchema.parse(formObject(fd));
+    const cycle = v.cycle.replace(/\s+/g, " ").trim();
+    const db = await getDb();
+    const [people, existing] = await Promise.all([
+      db.select({ id: employees.id, managerId: employees.managerId, status: employees.status, departmentId: employees.departmentId }).from(employees),
+      db.select({ employeeId: reviews.employeeId }).from(reviews).where(eq(reviews.cycle, cycle)),
+    ]);
+    const plan = planReviewCycle(
+      people,
+      existing.map((e) => e.employeeId),
+      { departmentId: v.departmentId || null },
+    );
+    if (!plan.create.length) {
+      if (plan.existing) throw new UserError(t("Everyone here already has a {cycle} review.", { cycle }));
+      throw new UserError(t("Nobody to review: set who each person reports to first."));
+    }
+    const rows = plan.create.map((c) => ({ id: newId("rev"), employeeId: c.employeeId, reviewerId: c.reviewerId, cycle, status: "draft" as const }));
+    // One transaction, in chunks that stay under SQLite's limit on bound values.
+    await db.batch(insertChunks(db, reviews, rows) as [never, ...never[]]);
+    for (const [reviewerId] of byReviewer(plan.create))
+      await notify(reviewerId, "Time to write {cycle} reviews for your team", { cycle }, "/performance?tab=reviews");
+    await audit(user.id, "review.cycle_start", "review_cycle", cycle, { created: rows.length, departmentId: v.departmentId || null });
+    revalidatePath("/performance");
+    revalidatePath("/pay", "layout");
+    const skipped = plan.noManager.length
+      ? " " + t.plural(plan.noManager.length, "{n} person has no manager, so was left out.", "{n} people have no manager, so were left out.")
+      : "";
+    return {
+      data: { created: rows.length, noManager: plan.noManager.length },
+      message: t.plural(rows.length, "{n} review created.", "{n} reviews created.") + skipped,
+    };
+  });
+}
+
+/** Removes the reviews of a cycle nobody has submitted yet. Submitted ones stay. */
+export async function cancelReviewDrafts(cycle: string) {
+  return run(async (t) => {
+    const user = await requireUser();
+    assert(isPeopleTeam(user), t("Only the People team manages review cycles."));
+    const db = await getDb();
+    const drafts = await db.$count(reviews, and(eq(reviews.cycle, cycle), eq(reviews.status, "draft")));
+    if (!drafts) throw new UserError(t("No unwritten reviews left in this cycle."));
+    await db.delete(reviews).where(and(eq(reviews.cycle, cycle), eq(reviews.status, "draft")));
+    await audit(user.id, "review.cycle_cancel_drafts", "review_cycle", cycle, { removed: drafts });
+    revalidatePath("/performance");
+    return { message: t.plural(drafts, "{n} unwritten review removed.", "{n} unwritten reviews removed.") };
   });
 }

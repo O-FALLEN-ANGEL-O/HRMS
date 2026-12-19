@@ -2,7 +2,6 @@
 
 import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
@@ -266,8 +265,4 @@ export async function giveKudos(_: unknown, fd: FormData) {
     revalidatePath("/home");
     return { message: t("Kudos sent to {name}.", { name: first(to.name) }) };
   });
-}
-
-export async function goToProfile(id: string) {
-  redirect(`/people/${id}`);
 }

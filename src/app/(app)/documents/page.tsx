@@ -185,13 +185,13 @@ export default async function DocumentsPage() {
               <p className="text-ink-2 px-5 py-5 text-sm">{t("Signature requests you send show up here.")}</p>
             )}
           </Panel>
-          <Panel title={t("Templates")} bodyClassName="p-0" action={<TemplateEditor kinds={kinds} />}>
+          <Panel title={t("Templates")} bodyClassName="p-0" action={<TemplateEditor kinds={kinds} people={people} />}>
             <ul className="divide-line divide-y">
               {templates.map((x) => (
                 <li key={x.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                   <FileText className="text-ink-3 size-4" aria-hidden />
                   <span className="flex-1 font-medium">{t(x.name)}</span>
-                  <TemplateEditor kinds={kinds} template={{ id: x.id, name: x.name, kind: x.kind, body: x.body }} />
+                  <TemplateEditor kinds={kinds} people={people} template={{ id: x.id, name: x.name, kind: x.kind, body: x.body }} />
                 </li>
               ))}
             </ul>

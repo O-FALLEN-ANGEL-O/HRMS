@@ -3,13 +3,14 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Eraser, FilePlus2, PenLine, Pencil, Plus, Printer, Send, Trash2, Upload, X } from "lucide-react";
+import { Check, Eraser, Eye, FilePlus2, Loader2, PenLine, Pencil, Plus, Printer, Send, Trash2, Upload, X } from "lucide-react";
 import {
   acknowledge,
   declineSignature,
   deleteDocument,
   deleteTemplate,
   generateDocument,
+  previewTemplate,
   requestSignature,
   saveTemplate,
   signDocument,
@@ -147,7 +148,68 @@ export function NewFromTemplate({ templates, people }: { templates: { id: string
   );
 }
 
-export function TemplateEditor({ kinds, template }: { kinds: Kind[]; template?: { id: string; name: string; kind: string; body: string } }) {
+/** Shows the template text in the editor filled with one person's details, before saving. */
+function TemplatePreview({ people }: { people: { id: string; name: string }[] }) {
+  const t = useT();
+  const [who, setWho] = useState("");
+  const [out, setOut] = useState<{ body: string; missing: string[] } | null>(null);
+  const [pending, start] = useTransition();
+  const ref = useRef<HTMLDivElement>(null);
+  const preview = () => {
+    const body = ref.current?.closest("form")?.querySelector<HTMLTextAreaElement>('textarea[name="body"]')?.value ?? "";
+    if (!body.trim()) return toast.error(t("Write the template text."));
+    start(async () => {
+      const r = await previewTemplate({ body, employeeId: who || undefined });
+      if (r.ok && r.data) setOut(r.data);
+      else if (!r.ok) toast.error(r.error);
+    });
+  };
+  return (
+    <div ref={ref} className="bg-surface-2 space-y-3 rounded-[10px] p-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label={t("Preview as")} htmlFor="tpl-preview-who" className="min-w-40 flex-1">
+          <select id="tpl-preview-who" className="field" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">{t("Me")}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Button type="button" variant="outline" onClick={preview} disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Eye aria-hidden />} {t("Preview")}
+        </Button>
+        {out ? (
+          <Button type="button" variant="ghost" onClick={() => setOut(null)}>
+            {t("Hide")}
+          </Button>
+        ) : null}
+      </div>
+      {out ? (
+        <>
+          {out.missing.length ? (
+            <p className="text-ink-2 text-xs">{t("Filled in when the document is made, or unknown: {fields}", { fields: out.missing.join(", ") })}</p>
+          ) : null}
+          <div aria-live="polite" className="bg-surface border-line max-h-80 overflow-auto rounded-lg border p-4 text-sm leading-relaxed whitespace-pre-wrap">
+            {out.body}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export function TemplateEditor({
+  kinds,
+  template,
+  people = [],
+}: {
+  kinds: Kind[];
+  template?: { id: string; name: string; kind: string; body: string };
+  /** People to preview the template as. */
+  people?: { id: string; name: string }[];
+}) {
   const t = useT();
   const [pending, start] = useTransition();
   return (
@@ -195,6 +257,7 @@ export function TemplateEditor({ kinds, template }: { kinds: Kind[]; template?: 
                 required
               />
             </Field>
+            <TemplatePreview people={people} />
             <div className="flex justify-end">
               <SubmitButton pendingLabel={t("Saving")}>{t("Save template")}</SubmitButton>
             </div>

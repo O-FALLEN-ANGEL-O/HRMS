@@ -401,15 +401,21 @@ export async function deleteDocument(id: string) {
   });
 }
 
-/** Template preview with sample values for the editor. */
-export async function previewTemplate(templateId: string, employeeId: string) {
-  return run<{ body: string }>(async (t) => {
+/**
+ * Fills template text with one person's details so the editor can show what a
+ * document will look like. Works on unsaved text. Salary fields stay hidden
+ * unless the viewer may see that person's pay.
+ */
+export async function previewTemplate(input: { body: string; employeeId?: string }) {
+  return run<{ body: string; missing: string[] }>(async (t) => {
     const user = await requireUser();
     assert(isPeopleTeam(user), t("Only the People team creates documents from templates."));
-    const db = await getDb();
-    const tpl = await db.query.documentTemplates.findFirst({ where: eq(documentTemplates.id, templateId) });
-    if (!tpl) throw new UserError(t("Template not found."));
+    const body = z.string().max(20_000).parse(input.body);
+    const employeeId = input.employeeId || user.id;
     const { vars } = await mergeFields(employeeId, {});
-    return { data: { body: fill(tpl.body, vars) } };
+    if (!(await payAccess(user)).canSee(employeeId)) for (const k of Object.keys(vars)) if (k.startsWith("salary.")) vars[k] = t("[salary hidden]");
+    const filled = fill(body, vars);
+    const missing = [...new Set([...filled.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1]!))];
+    return { data: { body: filled, missing } };
   });
 }

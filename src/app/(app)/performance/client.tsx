@@ -5,9 +5,10 @@ import { useT } from "@/lib/i18n/client";
 import { useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { Plus, Loader2, Trash2, Star, Target, PenLine } from "lucide-react";
-import { aiDraftReview, createObjective, deleteObjective, saveReview, updateKeyResult } from "@/app/actions/performance";
-import { Avatar, Button, Dialog, DialogContent, DialogTrigger, EmptyState, Field, Pill, Progress, Segmented } from "@/components/ui";
+import { Plus, Loader2, Trash2, Star, Target, PenLine, CalendarRange } from "lucide-react";
+import { aiDraftReview, cancelReviewDrafts, createObjective, deleteObjective, saveReview, startReviewCycle, updateKeyResult } from "@/app/actions/performance";
+import { FormDialog } from "@/components/form-dialog";
+import { Avatar, Button, Dialog, DialogContent, DialogTrigger, EmptyState, Field, Pill, Progress, Segmented, SubmitButton } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 export type KR = { id: string; title: string; start: number; target: number; current: number; unit: string };
@@ -36,6 +37,9 @@ export type Review = {
   status: "draft" | "submitted";
   aboutMe: boolean;
 };
+
+export type CycleStat = { cycle: string; total: number; submitted: number; startedAt: string };
+export type HrCycles = { cycles: CycleStat[]; departments: { id: string; name: string }[]; suggested: string };
 
 const progress = (k: KR) => (k.target === k.start ? 1 : Math.max(0, Math.min(1, (k.current - k.start) / (k.target - k.start))));
 const tone = (p: number): "teal" | "marigold" | "rose" => (p >= 0.7 ? "teal" : p >= 0.4 ? "marigold" : "rose");
@@ -387,9 +391,99 @@ function ReviewEditor({ r }: { r: Review }) {
   );
 }
 
-export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: Objective[]; reviews: Review[]; hasTeam: boolean }) {
+function StartCycle({ departments, suggested, existing }: { departments: HrCycles["departments"]; suggested: string; existing: string[] }) {
   const t = useT();
-  const [tab, setTab] = useState<"goals" | "reviews">("goals");
+  return (
+    <FormDialog
+      title={t("Start a review cycle")}
+      description={t("Gives each person a review for their manager to write. Run it again with the same name to add anyone who joined since.")}
+      action={startReviewCycle}
+      trigger={
+        <Button variant="accent">
+          <CalendarRange aria-hidden /> {t("Start a review cycle")}
+        </Button>
+      }
+    >
+      {() => (
+        <>
+          <Field label={t("Cycle name")} htmlFor="rc-cycle" hint={t("People see this on their review, e.g. H2 2026.")}>
+            <input id="rc-cycle" name="cycle" className="field" defaultValue={suggested} required maxLength={40} list="rc-known" />
+            <datalist id="rc-known">
+              {existing.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </Field>
+          <Field label={t("Who")} htmlFor="rc-dept">
+            <select id="rc-dept" name="departmentId" className="field" defaultValue="">
+              <option value="">{t("Everyone")}</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p className="text-ink-3 text-xs">{t("Each manager gets a notification. People without a manager are left out.")}</p>
+          <div className="flex justify-end">
+            <SubmitButton pendingLabel={t("Starting")}>{t("Start cycle")}</SubmitButton>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+function CycleRow({ c }: { c: CycleStat }) {
+  const t = useT();
+  const [pending, start] = useTransition();
+  const p = c.total ? c.submitted / c.total : 0;
+  const open = c.total - c.submitted;
+  return (
+    <li className="grid gap-2 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_200px_auto] sm:items-center">
+      <div className="min-w-0 text-sm">
+        <p className="font-medium">{c.cycle}</p>
+        <p className="text-ink-2 tabular">{t("{done} of {total} shared", { done: c.submitted, total: c.total })}</p>
+      </div>
+      <Progress value={p} tone={tone(p)} label={c.cycle} />
+      {open ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={pending}
+          onClick={() =>
+            confirm(t("Remove the {n} reviews in {cycle} that nobody has written yet? Shared reviews stay.", { n: open, cycle: c.cycle })) &&
+            start(async () => {
+              const r = await cancelReviewDrafts(c.cycle);
+              r.ok ? toast.success(r.message) : toast.error(r.error);
+            })
+          }
+        >
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />} {t("Remove unwritten")}
+        </Button>
+      ) : (
+        <Pill t="good">{t("Done")}</Pill>
+      )}
+    </li>
+  );
+}
+
+export function PerformanceView({
+  objectives,
+  reviews,
+  hasTeam,
+  initialTab = "goals",
+  hr = null,
+}: {
+  objectives: Objective[];
+  reviews: Review[];
+  hasTeam: boolean;
+  initialTab?: "goals" | "reviews";
+  /** Cycle tools for the People team. */
+  hr?: HrCycles | null;
+}) {
+  const t = useT();
+  const [tab, setTab] = useState<"goals" | "reviews">(initialTab);
   const [scope, setScope] = useState<"mine" | "team" | "company">("mine");
   const shown = objectives.filter((o) => o.group === scope);
   const toWrite = reviews.filter((r) => !r.aboutMe);
@@ -407,7 +501,11 @@ export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: 
             { value: "reviews", label: "Reviews", count: toWrite.filter((r) => r.status === "draft").length || undefined },
           ]}
         />
-        {tab === "goals" ? <NewObjective /> : null}
+        {tab === "goals" ? (
+          <NewObjective />
+        ) : hr ? (
+          <StartCycle departments={hr.departments} suggested={hr.suggested} existing={hr.cycles.map((c) => c.cycle)} />
+        ) : null}
       </div>
 
       {tab === "goals" ? (
@@ -439,49 +537,67 @@ export function PerformanceView({ objectives, reviews, hasTeam }: { objectives: 
           )}
         </>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="panel">
-            <h2 className="border-line font-display border-b px-5 py-3.5 font-semibold">Reviews you&apos;re writing</h2>
-            {toWrite.length ? (
-              <ul className="divide-line divide-y">
-                {toWrite.map((r) => (
-                  <li key={r.id} className="flex items-center gap-3 px-5 py-3">
-                    <Avatar name={r.employee} hue={r.hue} size={34} />
-                    <div className="min-w-0 flex-1 text-sm">
-                      <p className="font-medium">{r.employee}</p>
-                      <p className="text-ink-2">
-                        {r.cycle}
-                        {r.rating ? `, rated ${r.rating}/5` : ""}
-                      </p>
-                    </div>
-                    {r.status === "draft" ? <Pill t="warn">{t("Due")}</Pill> : <Pill t="good">{t("Shared")}</Pill>}
-                    <ReviewEditor r={r} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-ink-2 px-5 py-6 text-sm">{t("You have no reviews to write this cycle.")}</p>
-            )}
-          </section>
-          <section className="panel">
-            <h2 className="border-line font-display border-b px-5 py-3.5 font-semibold">{t("Your reviews")}</h2>
-            {aboutMe.length ? (
-              <ul className="divide-line divide-y">
-                {aboutMe.map((r) => (
-                  <li key={r.id} className="px-5 py-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="font-medium">{r.cycle}</p>
-                      <Stars value={r.rating} readOnly />
-                    </div>
-                    <p className="text-ink-2 mt-2 text-sm">{r.summary}</p>
-                    <p className="text-ink-3 mt-1 text-xs">From {r.reviewer}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-ink-2 px-5 py-6 text-sm">{t("Shared reviews about you will appear here.")}</p>
-            )}
-          </section>
+        <div className="space-y-6">
+          {hr ? (
+            <section className="panel">
+              <h2 className="border-line font-display border-b px-5 py-3.5 font-semibold">{t("Review cycles")}</h2>
+              {hr.cycles.length ? (
+                <ul className="divide-line divide-y">
+                  {hr.cycles.map((c) => (
+                    <CycleRow key={c.cycle} c={c} />
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState icon={<CalendarRange />} title={t("No review cycles yet")}>
+                  {t("Start one to give every manager a review to write for each person in their team.")}
+                </EmptyState>
+              )}
+            </section>
+          ) : null}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className="panel">
+              <h2 className="border-line font-display border-b px-5 py-3.5 font-semibold">{t("Reviews you're writing")}</h2>
+              {toWrite.length ? (
+                <ul className="divide-line divide-y">
+                  {toWrite.map((r) => (
+                    <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                      <Avatar name={r.employee} hue={r.hue} size={34} />
+                      <div className="min-w-0 flex-1 text-sm">
+                        <p className="font-medium">{r.employee}</p>
+                        <p className="text-ink-2">
+                          {r.cycle}
+                          {r.rating ? `, rated ${r.rating}/5` : ""}
+                        </p>
+                      </div>
+                      {r.status === "draft" ? <Pill t="warn">{t("Due")}</Pill> : <Pill t="good">{t("Shared")}</Pill>}
+                      <ReviewEditor r={r} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-ink-2 px-5 py-6 text-sm">{t("You have no reviews to write this cycle.")}</p>
+              )}
+            </section>
+            <section className="panel">
+              <h2 className="border-line font-display border-b px-5 py-3.5 font-semibold">{t("Your reviews")}</h2>
+              {aboutMe.length ? (
+                <ul className="divide-line divide-y">
+                  {aboutMe.map((r) => (
+                    <li key={r.id} className="px-5 py-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="font-medium">{r.cycle}</p>
+                        <Stars value={r.rating} readOnly />
+                      </div>
+                      <p className="text-ink-2 mt-2 text-sm">{r.summary}</p>
+                      <p className="text-ink-3 mt-1 text-xs">From {r.reviewer}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-ink-2 px-5 py-6 text-sm">{t("Shared reviews about you will appear here.")}</p>
+              )}
+            </section>
+          </div>
         </div>
       )}
     </div>

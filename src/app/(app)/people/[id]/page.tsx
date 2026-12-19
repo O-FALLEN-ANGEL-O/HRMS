@@ -18,7 +18,7 @@ import type { T } from "@/lib/i18n/core";
 import { country as countryInfo } from "@/lib/countries";
 import { Avatar, Panel, Pill, Progress, StatusPill } from "@/components/ui";
 import { daysBetween, safeJson } from "@/lib/utils";
-import { AccessLink, AddLoan, AddPayItem, EditProfile, LocalTime, Offboard, RemovePayItem, SalaryEditor, SendDocument } from "./client";
+import { AccessLink, AddLoan, AddPayItem, EditProfile, LocalTime, Offboard, RemovePayItem, ResetTwoStep, SalaryEditor, SendDocument, SetBand } from "./client";
 
 const fromEmp = alias(schema.employees, "from_emp");
 
@@ -115,6 +115,13 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
   const balances = canSeePrivate ? await leaveBalances(emp.id, today.slice(0, 4), office?.country) : [];
   const rules = canSeePay ? await rulesFor(office?.country ?? org.country, office?.currency ?? org.currency) : null;
   const band = canSeePay && emp.bandId ? await db.query.payBands.findFirst({ where: eq(schema.payBands.id, emp.bandId) }) : undefined;
+  const bandChoices = canEditPay
+    ? await db
+        .select()
+        .from(schema.payBands)
+        .where(eq(schema.payBands.country, office?.country ?? org.country))
+        .orderBy(schema.payBands.level)
+    : [];
   const slip = salary && rules ? computePayslip(rules, { annualPay: salary.annualPay, daysInPeriod: 30, options: safeJson(salary.options, {}) }) : null;
 
   const objectives = new Map<string, { title: string; p: number[] }>();
@@ -184,6 +191,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
               />
             ) : null}
             {isPeopleTeam(user) && !self && emp.status !== "exited" ? <AccessLink id={emp.id} hasPassword={!!emp.passwordHash} /> : null}
+            {user.role === "admin" && !self && emp.totpEnabled && emp.status !== "exited" ? <ResetTwoStep id={emp.id} name={emp.name} /> : null}
             {isPeopleTeam(user) && !self && emp.status === "active" ? <Offboard id={emp.id} name={emp.name} today={today} /> : null}
           </div>
         </div>
@@ -346,11 +354,20 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
                     </div>
                   </div>
                 ) : null}
-                {pay.canPropose(emp.id) ? (
-                  <Link href={`/pay?propose=1&for=${emp.id}`} className="text-ink-2 hover:text-ink mt-3 inline-block text-sm underline">
-                    {t("Propose a raise or promotion")}
-                  </Link>
-                ) : null}
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {pay.canPropose(emp.id) ? (
+                    <Link href={`/pay?propose=1&for=${emp.id}`} className="text-ink-2 hover:text-ink inline-block text-sm underline">
+                      {t("Propose a raise or promotion")}
+                    </Link>
+                  ) : null}
+                  {canEditPay && emp.status !== "exited" ? (
+                    <SetBand
+                      employeeId={emp.id}
+                      current={emp.bandId}
+                      bands={bandChoices.map((b) => ({ id: b.id, name: b.name, level: b.level, min: b.min, max: b.max, currency: b.currency }))}
+                    />
+                  ) : null}
+                </div>
                 <p className="text-ink-3 mt-3 text-xs">{rules.name}</p>
                 {revisions.length ? (
                   <details className="mt-4 text-sm">

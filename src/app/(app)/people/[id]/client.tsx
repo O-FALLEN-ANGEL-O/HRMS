@@ -2,10 +2,12 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Pencil, DoorOpen, KeyRound, Wallet, FilePlus2, Plus, Landmark, X } from "lucide-react";
+import { Pencil, DoorOpen, KeyRound, Wallet, FilePlus2, Plus, Landmark, X, ShieldOff, Layers } from "lucide-react";
 import { startOffboarding, updateEmployee, accessLink } from "@/app/actions/people";
 import { addAdjustment, addLoan, closeLoan, deleteAdjustment, saveSalary } from "@/app/actions/payroll";
 import { generateDocument } from "@/app/actions/documents";
+import { resetTotpFor } from "@/app/actions/account";
+import { setBand } from "@/app/actions/comp";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Dialog, DialogContent, Field, SubmitButton } from "@/components/ui";
 import { CopyLink } from "@/components/copy-link";
@@ -484,5 +486,91 @@ export function RemovePayItem({ id, loan }: { id: string; loan?: boolean }) {
     >
       <X className="size-4" aria-hidden />
     </button>
+  );
+}
+
+/** Admins: turn off someone's two-step sign-in when they lose their phone. */
+export function ResetTwoStep({ id, name }: { id: string; name: string }) {
+  const t = useT();
+  const [pending, start] = useTransition();
+  const first = name.split(" ")[0]!;
+  return (
+    <Button
+      variant="outline"
+      disabled={pending}
+      onClick={() =>
+        confirm(
+          t("Turn off two-step sign-in for {name}? They'll be signed out everywhere and can sign in with just their password until they set it up again.", {
+            name: first,
+          }),
+        ) &&
+        start(async () => {
+          const r = await resetTotpFor(id);
+          r.ok ? toast.success(r.message) : toast.error(r.error);
+        })
+      }
+    >
+      <ShieldOff aria-hidden /> {t("Reset two-step sign-in")}
+    </Button>
+  );
+}
+
+type BandOption = { id: string; name: string; level: string; min: number; max: number; currency: string };
+
+/** People with compensation access put someone in a pay band directly, without a pay change. */
+export function SetBand({ employeeId, current, bands }: { employeeId: string; current: string | null; bands: BandOption[] }) {
+  const t = useT();
+  const fmt = useFmt();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(current ?? "");
+  const [pending, start] = useTransition();
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          setValue(current ?? "");
+          setOpen(true);
+        }}
+      >
+        <Layers aria-hidden /> {current ? t("Change band") : t("Set band")}
+      </Button>
+      <DialogContent title={t("Pay band")} description={t("Only the band changes. To change pay too, propose a raise or promotion.")}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            start(async () => {
+              const r = await setBand(employeeId, value || null);
+              if (r.ok) {
+                toast.success(r.message);
+                setOpen(false);
+              } else toast.error(r.error);
+            });
+          }}
+        >
+          <Field
+            label={t("Band")}
+            htmlFor={`band-${employeeId}`}
+            hint={bands.length ? undefined : t("No bands for their country yet. Add them on the Pay page.")}
+          >
+            <select id={`band-${employeeId}`} className="field" value={value} onChange={(e) => setValue(e.target.value)}>
+              <option value="">{t("No band")}</option>
+              {bands.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.level} · {b.name} ({fmt.money(b.min, b.currency)} to {fmt.money(b.max, b.currency)})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="flex justify-end">
+            <Button type="submit" variant="accent" disabled={pending || value === (current ?? "")}>
+              {t("Save")}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
