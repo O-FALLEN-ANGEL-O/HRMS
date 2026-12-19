@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
-import { orgDb, schema, validOrgId, type Db } from "@/db/client";
+import { orgDbIfExists, schema, validOrgId, type Db } from "@/db/client";
 import { sha256Hex } from "./password";
 
 /** Checks a `Bearer hrp_<org>_<secret>` key. Returns the company's database, or a 401 response. */
@@ -9,7 +9,8 @@ export async function apiAuth(req: Request): Promise<{ db: Db } | Response> {
   const orgId = key?.split("_")[1];
   const deny = () => Response.json({ error: "Invalid or missing API key." }, { status: 401, headers: { "www-authenticate": "Bearer" } });
   if (!key || !validOrgId(orgId)) return deny();
-  const db = await orgDb(orgId);
+  const db = await orgDbIfExists(orgId);
+  if (!db) return deny();
   const hash = await sha256Hex(new TextEncoder().encode(key));
   const row = await db.query.apiKeys.findFirst({ where: and(eq(schema.apiKeys.hash, hash), isNull(schema.apiKeys.revokedAt)) });
   if (!row) return deny();

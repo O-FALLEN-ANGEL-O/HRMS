@@ -35,9 +35,14 @@ async function hmac(secret: string, text: string) {
 export function isSafeWebhookUrl(url: string) {
   try {
     const u = new URL(url);
-    if (u.protocol !== "https:") return false;
-    // No private or local targets (SSRF).
-    return !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[?::1\]?|.*\.local$|.*\.internal$)/i.test(u.hostname);
+    if (u.protocol !== "https:" || u.username || u.password) return false;
+    const h = u.hostname.toLowerCase();
+    // No private, local or numeric-trick targets (SSRF): only real public host names or public IPv4.
+    if (/^\[|:/.test(h)) return false; // IPv6 literals
+    if (/^\d+$|^0x/i.test(h)) return false; // 2130706433, 0x7f000001
+    if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.)/.test(h)) return false;
+    if (/(^|\.)(local|internal|localhost|lan|home|corp)$/.test(h) || !h.includes(".")) return false;
+    return true;
   } catch {
     return false;
   }
@@ -54,7 +59,8 @@ export async function deliverWebhook(hook: typeof schema.webhooks.$inferSelect, 
     headers["x-hrplus-timestamp"] = at;
     headers["x-hrplus-signature"] = await hmac(hook.secret, `${at}.${body}`);
   }
-  const res = await fetch(hook.url, { method: "POST", headers, body, signal: AbortSignal.timeout(8000) });
+  // No redirects: a public URL must not bounce the request somewhere private.
+  const res = await fetch(hook.url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(8000) });
   return res.status;
 }
 

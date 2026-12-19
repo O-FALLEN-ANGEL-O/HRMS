@@ -43,6 +43,11 @@ export async function orgsForEmail(email: string): Promise<OrgRow[]> {
   return results;
 }
 
+export async function orgExists(id: string) {
+  const db = await control();
+  return !!(await db.prepare("SELECT 1 FROM orgs WHERE id = ?").bind(id).first());
+}
+
 export async function slugTaken(slug: string) {
   const db = await control();
   return !!(await db.prepare("SELECT 1 FROM orgs WHERE slug = ?").bind(slug).first());

@@ -23,10 +23,26 @@ export async function orgStub(orgId: string) {
 }
 
 let demoReady: Promise<unknown> | null = null;
+const knownOrgs = new Set<string>();
 
-/** A drizzle client for one company's database. */
-export async function orgDb(orgId: string) {
+export class UnknownOrganisationError extends Error {
+  constructor() {
+    super("Unknown organisation");
+  }
+}
+
+/**
+ * A drizzle client for one company's database. The company must be registered in
+ * the control plane, so a forged cookie or link can't spin up or poke at a
+ * database that doesn't belong to a real company. `creating` is for sign-up only.
+ */
+export async function orgDb(orgId: string, opts: { creating?: boolean } = {}) {
   if (!validOrgId(orgId)) throw new Error("Invalid organisation");
+  if (orgId !== DEMO_ORG_ID && !opts.creating && !knownOrgs.has(orgId)) {
+    const { orgExists } = await import("./control");
+    if (!(await orgExists(orgId))) throw new UnknownOrganisationError();
+    knownOrgs.add(orgId);
+  }
   const stub = await orgStub(orgId);
   if (orgId === DEMO_ORG_ID) {
     demoReady ??= stub.ensureDemo(DEMO_ORG_ID, todayIn("Asia/Kolkata")).catch((e) => {
@@ -42,12 +58,32 @@ export async function orgDb(orgId: string) {
   );
 }
 
+/** Like orgDb, but null for a company that doesn't exist (for ids that come from links and keys). */
+export async function orgDbIfExists(orgId: string) {
+  try {
+    return await orgDb(orgId);
+  } catch (e) {
+    if (e instanceof UnknownOrganisationError) return null;
+    throw e;
+  }
+}
+
 /** The company the signed-in person belongs to, from the session cookie (`orgId.sessionId`). */
 export const currentOrgId = cache(async (): Promise<string | null> => {
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   const id = raw?.split(".")[0];
-  return validOrgId(id) ? id : null;
+  if (!validOrgId(id)) return null;
+  if (id === DEMO_ORG_ID || knownOrgs.has(id)) return id;
+  const { orgExists } = await import("./control");
+  if (!(await orgExists(id))) return null;
+  knownOrgs.add(id);
+  return id;
 });
+
+/** Forget a company that was deleted (this isolate; others recheck on their next cold start). */
+export function forgetOrg(id: string) {
+  knownOrgs.delete(id);
+}
 
 export class NoOrganisationError extends Error {
   constructor() {

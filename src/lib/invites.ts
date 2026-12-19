@@ -49,7 +49,12 @@ export async function issueAccessLink(orgId: string, employeeId: string, opts: {
   return url;
 }
 
+/**
+ * Origin for links in emails. Never trusts the Host header blindly: a forged
+ * Host would put an attacker's domain in password-reset links.
+ */
 export async function baseUrl() {
-  const host = (await headers()).get("host") ?? "hr.praxel.space";
-  return `${host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https"}://${host}`;
+  const host = (await headers()).get("host") ?? "";
+  if (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return `http://${host}`;
+  return "https://hr.praxel.space";
 }
