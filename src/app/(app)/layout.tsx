@@ -14,6 +14,7 @@ import { MotionProvider } from "@/components/motion-provider";
 import { Toaster } from "sonner";
 import { AssistantWidget } from "@/components/assistant/widget";
 import { OfflineBanner } from "@/components/offline-banner";
+import { ScreenGuard } from "@/components/screen-guard";
 import { LiveSync } from "@/components/live-sync";
 import { VerifyBanner } from "@/components/verify-banner";
 import { personaFor } from "@/lib/assistant/intents";
@@ -64,6 +65,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </AppShell>
         </LiveSync>
         <OfflineBanner />
+        <ScreenGuard />
         <AssistantWidget userId={user.id} firstName={user.name.split(" ")[0]!} persona={personaFor(user.role, user.reportCount)} />
         <Toaster
           position="bottom-right"

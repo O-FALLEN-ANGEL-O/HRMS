@@ -636,3 +636,84 @@
     opacity: 0.8;
   }
 }
+
+/* Screenshot notice: six shutter blades close in, then the card drops in. */
+.shot-guard {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--brand-3) 55%, transparent);
+  backdrop-filter: blur(18px) saturate(0.6);
+  animation: shot-out 0.4s 2.8s ease-in forwards;
+}
+.shot-guard__blades {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.shot-guard__blades span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150vmax;
+  height: 150vmax;
+  background: var(--brand-3);
+  transform-origin: 0 0;
+  transform: rotate(calc(var(--i) * 60deg)) translate(8vmax, -2vmax);
+  animation: shot-blade 0.9s cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+.shot-guard__card {
+  position: relative;
+  max-width: 22rem;
+  margin: 1rem;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5);
+  animation: shot-card 0.5s 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.shot-guard__icon {
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shot-guard__slash {
+  stroke: #e5484d;
+  stroke-dasharray: 46;
+  stroke-dashoffset: 46;
+  animation: shot-slash 0.35s 0.75s ease-out forwards;
+}
+.shot-guard__title {
+  font-weight: 650;
+  font-size: 1.05rem;
+}
+.shot-guard__text {
+  margin-top: 0.4rem;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+@keyframes shot-blade {
+  0% { transform: rotate(calc(var(--i) * 60deg)) translate(8vmax, -2vmax); opacity: 0.95; }
+  55% { transform: rotate(calc(var(--i) * 60deg + 24deg)) translate(0, 0); opacity: 0.95; }
+  100% { transform: rotate(calc(var(--i) * 60deg + 40deg)) translate(10vmax, -4vmax); opacity: 0; }
+}
+@keyframes shot-card {
+  from { opacity: 0; transform: translateY(-14px) scale(0.96); }
+}
+@keyframes shot-slash {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes shot-out {
+  to { opacity: 0; visibility: hidden; }
+}
