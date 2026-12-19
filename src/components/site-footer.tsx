@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { OPERATOR } from "@/lib/legal";
 
 /** Footer for public pages: legal links, who runs HR+, and the current year. */
 export function SiteFooter({ t }: { t: (s: string, v?: Record<string, string | number>) => string }) {
@@ -25,6 +26,9 @@ export function SiteFooter({ t }: { t: (s: string, v?: Record<string, string | n
           <Link className="hover:text-ink" href="/security">
             {t("Security")}
           </Link>
+          <a className="hover:text-ink" href={`mailto:${OPERATOR.email}`}>
+            {OPERATOR.email}
+          </a>
         </nav>
       </div>
     </footer>

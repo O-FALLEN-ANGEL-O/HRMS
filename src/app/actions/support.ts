@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { eq, max } from "drizzle-orm";
 import { z } from "zod";
@@ -102,6 +103,7 @@ const ticketSchema = z.object({
 export async function createTicket(_: unknown, fd: FormData) {
   return run(async (tr) => {
     const user = await requireUser();
+    await throttle("slow", "createTicket", user.id);
     const v = ticketSchema.parse(formObject(fd));
     const db = await getDb();
     const triage = await triageTicket(v.subject, v.description);
@@ -132,6 +134,7 @@ export async function createTicket(_: unknown, fd: FormData) {
 export async function commentOnTicket(_: unknown, fd: FormData) {
   return run(async () => {
     const user = await requireUser();
+    await throttle("fast", "commentOnTicket", user.id);
     const v = z.object({ ticketId: z.string(), body: z.string().min(1, "Write a reply.").max(3000) }).parse(formObject(fd));
     const db = await getDb();
     const t = await db.query.tickets.findFirst({ where: eq(tickets.id, v.ticketId) });
@@ -190,6 +193,7 @@ export async function updateTicket(
 export async function answerSurvey(surveyId: string, score: number, comment: string) {
   return run(async () => {
     const user = await requireUser();
+    await throttle("fast", "answerSurvey", user.id);
     const db = await getDb();
     const s = await db.query.surveys.findFirst({ where: eq(surveys.id, surveyId) });
     if (!s || s.status !== "open") throw new UserError("This survey is closed.");

@@ -8,7 +8,7 @@ import { getDb, insertChunks, schema } from "@/db/client";
 import { directoryAddMany } from "@/db/control";
 import { assert, requireUser } from "@/lib/auth";
 import { formObject, run, UserError } from "@/lib/action";
-import { getOrg, todayFor } from "@/lib/org";
+import { getOrg, purgeOrgConfig, todayFor } from "@/lib/org";
 import { INDUSTRIES } from "@/lib/company-presets";
 import { ONBOARDING_TASKS } from "@/lib/company-presets";
 import { isLang } from "@/lib/i18n/core";
@@ -28,6 +28,7 @@ export async function setStep(step: number) {
   await admin();
   const db = await getDb();
   await db.update(schema.orgSettings).set({ setupStep: step }).where(eq(schema.orgSettings.id, "org"));
+  await purgeOrgConfig();
   redirect(`/setup?step=${step}`);
 }
 
@@ -56,6 +57,7 @@ export async function saveBasics(_: unknown, fd: FormData) {
         setupStep: 2,
       })
       .where(eq(schema.orgSettings.id, "org"));
+    await purgeOrgConfig();
     revalidatePath("/", "layout");
     return { message: t("Saved.") };
   });
@@ -280,6 +282,7 @@ export async function finishSetup() {
   await admin();
   const db = await getDb();
   await db.update(schema.orgSettings).set({ setupDone: true, setupStep: 99 }).where(eq(schema.orgSettings.id, "org"));
+  await purgeOrgConfig();
   revalidatePath("/", "layout");
   redirect("/home");
 }

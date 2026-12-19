@@ -39,6 +39,7 @@ async function deliver(db: Db, id: string, e: Email) {
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify({
         from: env.EMAIL_FROM,
+        reply_to: OPERATOR.email,
         to: [e.to],
         subject: e.subject,
         text: e.text + (e.action ? `\n\n${e.action.label}: ${e.action.url}` : ""),

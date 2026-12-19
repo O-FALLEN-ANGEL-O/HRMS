@@ -1,5 +1,6 @@
 "use server";
 
+import { purgeOrgConfig } from "@/lib/org";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -34,6 +35,7 @@ export async function saveApprovalRules(_: unknown, fd: FormData) {
     const v = flows.parse(raw);
     const db = await getDb();
     await db.update(schema.orgSettings).set({ approvalRules: JSON.stringify(v) });
+    await purgeOrgConfig();
     await audit(user.id, "company.approval_rules", "company", "org", v);
     revalidatePath("/settings/integrations");
     return { message: t("Approval rules saved.") };

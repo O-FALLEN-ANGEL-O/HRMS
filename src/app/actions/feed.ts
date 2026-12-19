@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -61,6 +62,7 @@ async function visiblePost(postId: string) {
 export async function createPost(_: unknown, fd: FormData) {
   return run<{ id: string }>(async (t) => {
     const user = await requireUser();
+    await throttle("slow", "createPost", user.id);
     const v = postSchema.parse(formObject(fd));
     let aud: Audience;
     try {
@@ -175,6 +177,7 @@ export async function react(postId: string, emoji: string) {
   return run(async (t) => {
     if (!(REACTIONS as readonly string[]).includes(emoji)) throw new UserError(t("Not a reaction."));
     const { user, db, post } = await visiblePost(postId);
+    await throttle("fast", "react", user.id);
     if (!post) throw new UserError(t("Not found."));
     const mine = await db.query.postReactions.findFirst({
       where: and(eq(postReactions.postId, postId), eq(postReactions.employeeId, user.id), eq(postReactions.emoji, emoji)),
@@ -191,6 +194,7 @@ export async function addComment(_: unknown, fd: FormData) {
   return run(async (t) => {
     const v = z.object({ postId: z.string(), body: z.string().trim().min(1, "Write a comment.").max(1000) }).parse(formObject(fd));
     const { user, db, post } = await visiblePost(v.postId);
+    await throttle("fast", "addComment", user.id);
     if (!post) throw new UserError(t("Not found."));
     if (!post.allowComments) throw new UserError(t("Comments are off for this post."));
     await db.insert(postComments).values({ id: newId("cmt"), postId: post.id, authorId: user.id, body: v.body });
@@ -221,6 +225,7 @@ export async function deleteComment(id: string) {
 export async function vote(postId: string, optionId: string) {
   return run(async (t) => {
     const { user, db, post } = await visiblePost(postId);
+    await throttle("fast", "vote", user.id);
     if (!post || post.kind !== "poll") throw new UserError(t("Not found."));
     const opt = await db.query.pollOptions.findFirst({ where: and(eq(pollOptions.id, optionId), eq(pollOptions.postId, postId)) });
     if (!opt) throw new UserError(t("Not an option."));
@@ -251,6 +256,7 @@ export async function acknowledge(postId: string) {
 export async function remindPending(postId: string) {
   return run(async (t) => {
     const user = await requireUser();
+    await throttle("slow", "remindPending", user.id);
     const db = await getDb();
     const post = await db.query.announcements.findFirst({ where: eq(posts.id, postId) });
     if (!post) throw new UserError(t("Not found."));
@@ -288,6 +294,7 @@ const wishSchema = z.object({
 export async function sendWish(_: unknown, fd: FormData) {
   return run(async (t) => {
     const user = await requireUser();
+    await throttle("fast", "sendWish", user.id);
     const v = wishSchema.parse(formObject(fd));
     if (v.toId === user.id) throw new UserError(t("That's you!"));
     const db = await getDb();

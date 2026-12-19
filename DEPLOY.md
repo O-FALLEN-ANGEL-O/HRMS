@@ -61,3 +61,17 @@ npm run test:rust
 npm run wasm
 ```
 
+## Rate limits and optional Redis
+
+Edge rate limits are configured in `wrangler.jsonc` under `ratelimits` (Cloudflare Rate Limiting bindings) and enforced in `src/edge/guard.ts`. Tune the numbers there.
+
+Redis is optional. To use it (global, exact counters and one shared cache across data centres), create an Upstash Redis database and add two secrets:
+
+```sh
+npx wrangler secret put UPSTASH_REDIS_REST_URL
+npx wrangler secret put UPSTASH_REDIS_REST_TOKEN
+```
+
+Without them HR+ uses Cloudflare's Cache API and Rate Limiting bindings, which need no setup.
+
+Contact address used across the app, legal pages, `security.txt`, email reply-to and error pages: contact@praxel.space (`OPERATOR.email` in `src/lib/legal.ts`).

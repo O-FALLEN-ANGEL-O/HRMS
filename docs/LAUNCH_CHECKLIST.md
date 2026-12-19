@@ -65,6 +65,15 @@ Last reviewed: 2026-12-13.
 | Selfie access | ✅ | `/api/selfie/[id]` checks self, manager or People team; stored as small JPEG (≤80 KB), content-type pinned. Camera allowed only for same origin (Permissions-Policy). |
 | Push keys | ✅ | VAPID key pair generated once and stored in D1; payloads encrypted (RFC 8291); dead subscriptions removed on 404/410. |
 
+## 2a. Rate limits, abuse and caching
+
+- [x] Edge guard in `worker.ts` (`src/edge/guard.ts`) runs before Next.js or any database: methods other than GET/HEAD/POST/OPTIONS refused (PUT/PATCH/DELETE only under /api), bodies over 10 MB → 413, URLs over 2 KB path / 4 KB query → 413, scanner probes (`.env`, `.git`, `wp-admin`, `*.php` and so on) → instant 404.
+- [x] Cloudflare Rate Limiting bindings (in-memory per location, free, no extra requests): per IP ceiling 2000/min; pages 600/min per session; form submits 120/min; sign-in, sign-up, demo and invite 60/min per IP (offices share an IP; brute force is stopped by the per-email and per-IP lockouts); public API 120/min per key; assistant, exports, CSV and selfies 20/min. Over the limit → branded 429 page with Retry-After.
+- [x] Per-person limits on spammable actions (`src/lib/ratelimit.ts`): posts, pay proposals, letters, tickets, course creation, reminders, AI drafts 6/min; comments, reactions, votes, wishes, kudos, uploads, signatures 30/min. Existing: sign-in 8 per email / 40 per IP per 15 min with lockout, sign-up 5/hour per IP, resets share the sign-in throttle, assistant hourly cap.
+- [x] Shared cache (`src/lib/cache.ts`) for company settings and offices (read on every page): 30 s, purged on every save. Redis optional.
+- [x] Redis optional (Upstash REST, `src/lib/redis.ts`): set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` secrets for global exact action limits and one shared cache; 800 ms timeout and fallback so Redis can't take the app down.
+- [ ] ⏳ Prajwal: on Cloudflare, turn on Bot Fight Mode and a WAF rate-limiting rule for `/login` as a second layer (dashboard → Security).
+
 ## 3. Performance
 
 | Item                               |     | Notes                                                                                                                                                                                                                                                                                                                         |

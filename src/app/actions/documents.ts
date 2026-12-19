@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { payAccess } from "@/lib/pay-access";
 
 import { revalidatePath } from "next/cache";
@@ -74,6 +75,7 @@ const uploadSchema = z.object({
 export async function uploadDocument(_: unknown, fd: FormData) {
   return run(async (t) => {
     const user = await requireUser();
+    await throttle("fast", "uploadDocument", user.id);
     const v = uploadSchema.parse(formObject(fd));
     const file = fd.get("file");
     if (!(file instanceof File) || file.size === 0) throw new UserError(t("Choose a file to upload."));
@@ -225,6 +227,7 @@ const generateSchema = z.object({
 export async function generateDocument(_: unknown, fd: FormData) {
   return run<{ id: string }>(async (t) => {
     const user = await requireUser();
+    await throttle("fast", "generateDocument", user.id);
     assert(isPeopleTeam(user), t("Only the People team creates documents from templates."));
     const raw = formObject(fd);
     const v = generateSchema.parse(raw);
@@ -279,6 +282,7 @@ export async function generateDocument(_: unknown, fd: FormData) {
 export async function requestSignature(documentId: string, signerId: string, message?: string) {
   return run(async (t) => {
     const user = await requireUser();
+    await throttle("fast", "requestSignature", user.id);
     assert(isPeopleTeam(user), t("Only the People team requests signatures."));
     const db = await getDb();
     const doc = await db.query.documents.findFirst({ where: eq(documents.id, documentId) });

@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
@@ -21,6 +22,7 @@ const first = (name: string) => name.split(" ")[0]!;
 export async function accessLink(employeeId: string) {
   return run<{ url: string }>(async (t) => {
     const user = await requireUser();
+    await throttle("slow", "accessLink", user.id);
     assert(canManagePeople(user), t("Only the People team can send access links."));
     const db = await getDb();
     const emp = await db.query.employees.findFirst({ where: eq(employees.id, employeeId) });
@@ -250,6 +252,7 @@ export async function toggleTask(id: string) {
 export async function giveKudos(_: unknown, fd: FormData) {
   return run(async (t) => {
     const user = await requireUser();
+    await throttle("fast", "giveKudos", user.id);
     const v = z
       .object({ toId: z.string().min(1, "Choose someone."), value: z.enum(KUDOS_VALUES), message: z.string().min(8, "Say what they did.").max(280) })
       .parse(formObject(fd));

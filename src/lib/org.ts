@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
-import { getDb, schema } from "@/db/client";
+import { currentOrgId, getDb, schema } from "@/db/client";
+import { cached, purge } from "./cache";
 import { parseWeekend } from "./countries";
 import { makeFmt, type FmtConfig } from "./format";
 import { getCurrentUser } from "./auth";
@@ -13,10 +14,12 @@ export type Office = typeof schema.offices.$inferSelect & { weekendDays: number[
 /** The signed-in company's settings and offices. Cached per request. */
 export const getOrg = cache(async () => {
   const db = await getDb();
-  const [settingsRows, officeRows] = await Promise.all([
-    db.select().from(schema.orgSettings).limit(1),
-    db.select().from(schema.offices).orderBy(schema.offices.name),
-  ]);
+  const orgId = (await currentOrgId()) ?? "none";
+  // Settings and offices are read on every page but change rarely: shared cache for 30 seconds,
+  // purged whenever an admin saves (purgeOrgConfig).
+  const [settingsRows, officeRows] = await cached(configKey(orgId), 30, () =>
+    Promise.all([db.select().from(schema.orgSettings).limit(1), db.select().from(schema.offices).orderBy(schema.offices.name)]),
+  );
   const s = settingsRows[0];
   if (!s) throw new Error("Company not found");
   const offices: Office[] = officeRows.map((o) => ({ ...o, weekendDays: parseWeekend(o.weekend) }));
@@ -68,4 +71,12 @@ export async function todayFor(user: { office: { timezone: string } | null }) {
 /** Currency a person is paid and reimbursed in. */
 export async function currencyOf(user: { office: { currency: string } | null }) {
   return user.office?.currency ?? (await getOrg()).currency;
+}
+
+const configKey = (orgId: string) => `org:${orgId}:config`;
+
+/** Call after changing company settings or offices so every page sees it at once. */
+export async function purgeOrgConfig() {
+  const orgId = await currentOrgId();
+  if (orgId) await purge(configKey(orgId));
 }

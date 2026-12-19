@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -37,6 +38,7 @@ const courseSchema = z.object({
 export async function createCourse(_: unknown, fd: FormData) {
   return run<{ id: string }>(async (t) => {
     const user = await requireUser();
+    await throttle("slow", "createCourse", user.id);
     assert(isPeopleTeam(user), t("Only the People team creates courses."));
     const v = courseSchema.parse(formObject(fd));
     const aud = parseAudience(v.audience);
@@ -101,6 +103,7 @@ export async function completeCourse(courseId: string, reflection?: string) {
 export async function remindOverdue(courseId: string) {
   return run(async (t) => {
     const user = await requireUser();
+    await throttle("slow", "remindOverdue", user.id);
     assert(isPeopleTeam(user), t("Only the People team sends course reminders."));
     const db = await getDb();
     const course = await db.query.courses.findFirst({ where: eq(schema.courses.id, courseId) });
