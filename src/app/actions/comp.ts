@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -53,6 +54,7 @@ const proposeSchema = z.object({
 export async function proposePayChange(_: unknown, fd: FormData) {
   return run<{ id: string }>(async (t) => {
     const user = await requireUser();
+    await throttle("slow", "proposePayChange", user.id);
     const v = proposeSchema.parse(formObject(fd));
     const access = await payAccess(user);
     assert(access.canPropose(v.employeeId), t("You can propose raises only for people in your team, or with compensation access."));

@@ -9,7 +9,7 @@ import { renameOrg, unregisterOrg } from "@/db/control";
 import { assert, destroySession, isPeopleTeam, requireUser } from "@/lib/auth";
 import { dateStr, formObject, run, UserError } from "@/lib/action";
 import { audit } from "@/lib/queries";
-import { getOrg } from "@/lib/org";
+import { getOrg, purgeOrgConfig } from "@/lib/org";
 import { officeStatements } from "@/lib/company";
 import { COUNTRIES } from "@/lib/countries";
 import { isLang } from "@/lib/i18n/core";
@@ -17,7 +17,8 @@ import { newId, todayIn } from "@/lib/utils";
 
 const { orgSettings, offices, holidays, leaveTypes, departments, employees, policies } = schema;
 
-function refreshSettings() {
+async function refreshSettings() {
+  await purgeOrgConfig();
   revalidatePath("/settings", "layout");
   revalidatePath("/", "layout");
 }
@@ -99,7 +100,7 @@ export async function updateCompany(_: unknown, fd: FormData) {
       .where(eq(orgSettings.id, "org"));
     await renameOrg(user.orgId, v.name);
     await audit(user.id, "company.update", "org", "org");
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Company settings saved.") };
   });
 }
@@ -122,7 +123,7 @@ export async function updateFxRates(_: unknown, fd: FormData) {
       .set({ fxRates: JSON.stringify(rates) })
       .where(eq(orgSettings.id, "org"));
     await audit(user.id, "company.fx", "org", "org", rates);
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Exchange rates saved.") };
   });
 }
@@ -179,14 +180,14 @@ export async function saveOffice(_: unknown, fd: FormData) {
         db.update(employees).set({ location: v.city }).where(eq(employees.officeId, v.id)),
       ]);
       await audit(user.id, "office.update", "office", v.id);
-      refreshSettings();
+      await refreshSettings();
       return { message: t("Office saved.") };
     }
     const newCountry = !org.offices.some((o) => o.country === v.country);
     const { id, statements } = officeStatements(db, { ...v, isHq: !!v.isHq }, { newCountry });
     await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
     await audit(user.id, "office.create", "office", id);
-    refreshSettings();
+    await refreshSettings();
     return {
       message: newCountry ? t("Office added with this country's leave types, public holidays and payroll rules.") : t("Office added."),
     };
@@ -203,7 +204,7 @@ export async function deleteOffice(id: string) {
     if (org.offices.length <= 1) throw new UserError(t("A company needs at least one office."));
     await db.batch([db.delete(holidays).where(eq(holidays.officeId, id)), db.delete(offices).where(eq(offices.id, id))]);
     await audit(user.id, "office.delete", "office", id);
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Office removed.") };
   });
 }
@@ -229,7 +230,7 @@ export async function addHoliday(_: unknown, fd: FormData) {
     const db = await getDb();
     await db.insert(holidays).values({ id: newId("hol"), date: v.date, name: v.name, optional: !!v.optional, country, officeId });
     await audit(user.id, "holiday.add", "holiday", v.date);
-    refreshSettings();
+    await refreshSettings();
     revalidatePath("/time-off");
     return { message: t("Holiday added.") };
   });
@@ -241,7 +242,7 @@ export async function deleteHoliday(id: string) {
     const db = await getDb();
     await db.delete(holidays).where(eq(holidays.id, id));
     await audit(user.id, "holiday.delete", "holiday", id);
-    refreshSettings();
+    await refreshSettings();
     revalidatePath("/time-off");
     return { message: t("Holiday removed.") };
   });
@@ -292,7 +293,7 @@ export async function saveLeaveType(_: unknown, fd: FormData) {
     if (v.id) await db.update(leaveTypes).set(values).where(eq(leaveTypes.id, v.id));
     else await db.insert(leaveTypes).values({ id: newId("lt"), ...values, hue: Math.floor(Math.random() * 360) });
     await audit(user.id, v.id ? "leave_type.update" : "leave_type.create", "leave_type", v.id ?? v.code);
-    refreshSettings();
+    await refreshSettings();
     revalidatePath("/time-off");
     return { message: t("Leave type saved.") };
   });
@@ -306,7 +307,7 @@ export async function deleteLeaveType(id: string) {
     if (used) throw new UserError(t("This leave type has requests on record, so it can't be deleted. Set its quota to 0 instead."));
     await db.delete(leaveTypes).where(eq(leaveTypes.id, id));
     await audit(user.id, "leave_type.delete", "leave_type", id);
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Leave type removed.") };
   });
 }
@@ -321,7 +322,7 @@ export async function saveDepartment(_: unknown, fd: FormData) {
     if (v.id) await db.update(departments).set({ name: v.name }).where(eq(departments.id, v.id));
     else await db.insert(departments).values({ id: newId("dep"), name: v.name, hue: Math.floor(Math.random() * 360) });
     await audit(user.id, "department.save", "department", v.id ?? v.name);
-    refreshSettings();
+    await refreshSettings();
     revalidatePath("/people");
     return { message: t("Team saved.") };
   });
@@ -335,7 +336,7 @@ export async function deleteDepartment(id: string) {
     if (people) throw new UserError(t("Move the {n} people in this team first.", { n: people }));
     await db.delete(departments).where(eq(departments.id, id));
     await audit(user.id, "department.delete", "department", id);
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Team removed.") };
   });
 }
@@ -352,7 +353,7 @@ export async function updatePolicy(_: unknown, fd: FormData) {
     if (v.id) await db.update(policies).set({ title: v.title, body: v.body }).where(eq(policies.id, v.id));
     else await db.insert(policies).values({ id: newId("pol"), title: v.title, body: v.body });
     await audit(user.id, "policy.update", "policy", v.id ?? v.title);
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Policy saved. The HR assistant uses the new text from now on.") };
   });
 }
@@ -363,7 +364,7 @@ export async function deletePolicy(id: string) {
     const db = await getDb();
     await db.delete(policies).where(eq(policies.id, id));
     await audit(user.id, "policy.delete", "policy", id);
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Policy removed.") };
   });
 }
@@ -378,7 +379,7 @@ export async function savePayPrivacy(_: unknown, fd: FormData) {
     const db = await getDb();
     await db.update(orgSettings).set({ managerPayView: v.managerPayView }).where(eq(orgSettings.id, "org"));
     await audit(user.id, "pay.visibility", "org", "org", v);
-    refreshSettings();
+    await refreshSettings();
     return { message: t("Pay privacy saved.") };
   });
 }

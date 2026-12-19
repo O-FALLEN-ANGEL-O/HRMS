@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
@@ -27,6 +28,7 @@ function refresh() {
 export async function requestLetter(_: unknown, fd: FormData) {
   return run<{ documentId?: string }>(async (t) => {
     const user = await requireUser();
+    await throttle("slow", "requestLetter", user.id);
     const v = schemaReq.parse(formObject(fd));
     const db = await getDb();
     // Ten a day is plenty; stops accidental loops.

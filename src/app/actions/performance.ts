@@ -1,5 +1,6 @@
 "use server";
 
+import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -90,6 +91,7 @@ async function loadReview(id: string) {
 export async function aiDraftReview(id: string, notes: { strengths: string; growth: string }) {
   return run(async () => {
     const { db, r } = await loadReview(id);
+    await throttle("slow", "aiDraftReview", (await requireUser()).id);
     if (r.status === "submitted") throw new UserError("This review is already submitted.");
     const emp = await db.query.employees.findFirst({ where: eq(employees.id, r.employeeId) });
     const goals = await db

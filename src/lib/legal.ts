@@ -9,6 +9,7 @@ export const OPERATOR = {
   place: "Mangaluru, Karnataka, India",
   site: "https://praxel.space/",
   contactUrl: "https://praxel.space/",
+  email: "contact@praxel.space",
   appUrl: "https://hr.praxel.space",
 };
 
@@ -17,7 +18,7 @@ export const EFFECTIVE = "2026-12-13";
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { slug: string; title: string; summary: string; sections: LegalSection[] };
 
-const contact = `Contact us through ${OPERATOR.contactUrl}.`;
+const contact = `Email ${OPERATOR.email} or use ${OPERATOR.contactUrl}.`;
 
 export const TERMS: LegalDoc = {
   slug: "terms",
@@ -203,6 +204,7 @@ export const SECURITY: LegalDoc = {
       heading: "In the app",
       body: [
         "HTTPS everywhere with HSTS, a strict content security policy, secure HTTP-only same-site cookies, CSRF protection on every form, validated input on every action, uploads limited to known file types and checked by content, and files served in a sandbox. Payroll is calculated on the server only.",
+        "Every request passes edge rate limits (per person, per network and tighter for sign-in, the API and exports), oversize requests and probes for other software are refused before reaching the app, and actions people could spam (posts, comments, letters, uploads) have per-person limits.",
         "The assistant only sees data the asker's role is allowed to see, treats documents as data rather than instructions, is rate limited, and never acts on your behalf.",
         "Important actions (approvals, payroll, signatures, exports, settings) are recorded in an audit log admins can read.",
       ],
@@ -210,7 +212,7 @@ export const SECURITY: LegalDoc = {
     {
       heading: "Reporting a vulnerability",
       body: [
-        `Please report security issues privately through ${OPERATOR.contactUrl} rather than publicly. Give us reasonable time to fix them before disclosure; we won't take action against good-faith research that avoids other people's data and service disruption.`,
+        `Please report security issues privately to ${OPERATOR.email} (subject "Security") rather than publicly. Give us reasonable time to fix them before disclosure; we won't take action against good-faith research that avoids other people's data and service disruption.`,
       ],
     },
   ],

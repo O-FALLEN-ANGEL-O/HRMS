@@ -13,6 +13,7 @@ import compWasm from "./src/lib/comp/comp.wasm";
 (globalThis as { __HRP_COMP_WASM?: WebAssembly.Module }).__HRP_COMP_WASM = compWasm;
 
 export { OrgDatabase } from "./src/db/org-do";
+import { guard } from "./src/edge/guard";
 
 const SESSION_COOKIE = "hrp_session";
 
@@ -48,6 +49,23 @@ export default {
         });
       }
       if (!key || !cookie.split(/;\s*/).includes(`hrp_bypass=${key}`)) return errorPage(env, request, "maintenance", 503, { "Retry-After": "900" });
+    }
+    // Edge guard: unsupported methods, oversize bodies, scanner probes and rate limits,
+    // answered here before Next.js or a database is woken.
+    const verdict = await guard(request, env);
+    if (!verdict.ok) {
+      if (verdict.status === 404) return new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=3600" } });
+      const html = request.headers.get("Accept")?.includes("text/html") && !request.headers.get("next-action");
+      const headers: Record<string, string> = verdict.retryAfter ? { "Retry-After": String(verdict.retryAfter) } : {};
+      if (verdict.status === 429) console.warn(`rate limited: ${verdict.reason} ${new URL(request.url).pathname}`);
+      if (html) return errorPage(env, request, verdict.status === 429 ? "cf-rate-limit" : String(verdict.status), verdict.status, headers);
+      return new Response(
+        verdict.status === 429 ? "Too many requests. Wait a minute and try again." : verdict.status === 413 ? "Too large." : "Method not allowed.",
+        {
+          status: verdict.status,
+          headers: { "content-type": "text/plain; charset=utf-8", ...headers },
+        },
+      );
     }
     // Real-time sync: hand the WebSocket to the signed-in company's database object.
     if (new URL(request.url).pathname === "/api/live") {

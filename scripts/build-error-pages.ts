@@ -25,6 +25,8 @@ const PAGES: Page[] = [
   { file: "errors/cf-challenge.html", code: "challenge", captcha: true, note: "Cloudflare custom page: managed challenge" },
   { file: "errors/maintenance.html", code: "503", note: "Served by the worker when MAINTENANCE=true" },
   { file: "errors/500.html", code: "500", note: "Served by the worker when the app throws" },
+  { file: "errors/413.html", code: "413", note: "Served by the worker when a request body is too big" },
+  { file: "errors/405.html", code: "405", note: "Served by the worker for unsupported methods" },
   { file: "errors/preview.html", code: "404", note: "Preview any error with ?code=" },
   { file: "offline.html", code: "offline", note: "Service worker offline page" },
 ];
@@ -64,7 +66,7 @@ ${p.captcha ? `<div class="captcha rise r3">::CAPTCHA_BOX::</div>` : ""}
 ${p.box ? `<details class="rise r4"><summary>Technical details</summary><div id="cf-details">${p.box}</div></details>` : ""}
 </main>
 ${PIP}
-<div class="foot"><span class="hint" id="e-hint">${esc(info.hint)}</span><span data-token>Ray ::RAY_ID::</span></div>
+<div class="foot"><span class="hint" id="e-hint">${esc(info.hint)}</span><span data-token>Ray ::RAY_ID::</span><a class="hint" href="mailto:contact@praxel.space">contact@praxel.space</a></div>
 <script>${js}</script>
 </body>
 </html>
