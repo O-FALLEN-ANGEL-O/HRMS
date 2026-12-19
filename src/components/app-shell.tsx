@@ -2,7 +2,7 @@
 
 import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
+import { createContext, Suspense, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Command } from "cmdk";
 import * as Popover from "@radix-ui/react-popover";
@@ -21,6 +21,7 @@ import { LanguageMenu } from "./language-menu";
 import type { NavItem } from "@/lib/nav";
 import type { Persona } from "@/lib/assistant/intents";
 import { Mascot, OUTFITS } from "./assistant/mascot";
+import { PendingMain } from "./nav-pending";
 
 type ShellNav = Omit<NavItem, "show">;
 type ShellUser = { id: string; name: string; title: string; role: string; hue: number; isDemo: boolean };
@@ -651,7 +652,9 @@ export function AppShell({
             </div>
           </header>
           <main id="main" className="mx-auto max-w-[1280px] px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 lg:px-8 lg:pb-8">
-            {children}
+            <Suspense fallback={children}>
+              <PendingMain>{children}</PendingMain>
+            </Suspense>
           </main>
         </div>
 

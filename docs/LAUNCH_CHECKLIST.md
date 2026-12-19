@@ -181,6 +181,10 @@ Every failure someone can hit gets a designed page, not a browser or host defaul
 | Same look everywhere                                  | ✅  | Static and in-app pages share one engine, catalog and stylesheet; colours follow the active scheme.                                                              |
 | Preview every page                                    | ✅  | `/errors/` lists them all; `/errors/preview?code=522` shows one. Regenerate with `npm run errors:build`.                                                         |
 
+- [x] Navigation feedback (`src/components/nav-pending.tsx`): links don't prefetch (Workers request budget), so a click shows a progress bar within 80 ms and the destination's page-shaped skeleton within ~220 ms; the 3D team loader joins after ~1 s. Same-page changes (tabs, weeks) show only the bar.
+- [x] Page-shaped skeletons (`src/components/skeletons.tsx`) for feed, attendance calendar, timesheets/shifts/merit planner tables, compensation/learning/letters/approvals lists, and a generic one for the rest; public pages get a full-screen loader after 250 ms.
+- [x] Lazy loading: per-route code splitting; the assistant chat panel downloads only when opened; feed photos and selfies use `loading="lazy"`.
+
 ## 6. Accessibility
 
 | Item                             |     | Notes                                                               |

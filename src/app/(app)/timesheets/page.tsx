@@ -48,7 +48,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         title={t("Timesheets")}
         description={t("Log time against projects each week. Your manager approves it; clocked hours show underneath for reference.")}
       />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 2xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           <Panel
             title={range}

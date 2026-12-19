@@ -8,7 +8,18 @@ import { X } from "lucide-react";
 import { assistantIntro } from "@/app/actions/assistant";
 import { useT } from "@/lib/i18n/client";
 import type { Persona } from "@/lib/assistant/intents";
-import { ChatPanel } from "./chat-panel";
+import dynamic from "next/dynamic";
+import { TeamLoader } from "@/components/busy";
+
+// The chat panel (and the markdown/answer code behind it) only downloads when someone opens Pip.
+const ChatPanel = dynamic(() => import("./chat-panel").then((m) => m.ChatPanel), {
+  ssr: false,
+  loading: () => (
+    <div className="grid h-full min-h-64 place-items-center" aria-busy="true">
+      <TeamLoader size={56} />
+    </div>
+  ),
+});
 import { Mascot, OUTFITS, type Mood } from "./mascot";
 
 const HIDDEN_KEY = "pip:hidden";

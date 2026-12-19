@@ -28,6 +28,10 @@ export function AuthFrame({ title, intro, children, footer }: { title: string; i
         <Link href="/" className="hover:text-ink">
           HR+
         </Link>
+        {" · "}
+        <a href="mailto:contact@praxel.space" className="hover:text-ink">
+          contact@praxel.space
+        </a>
       </footer>
     </div>
   );
