@@ -608,3 +608,28 @@
     display: none;
   }
 }
+
+/* Navigation progress: eases out towards 85% and waits there for the page. */
+.nav-progress {
+  width: 85%;
+  transform-origin: left;
+  animation: nav-progress 2.4s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+[dir="rtl"] .nav-progress {
+  transform-origin: right;
+  margin-inline-start: auto;
+}
+@keyframes nav-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress {
+    animation: none;
+    opacity: 0.8;
+  }
+}

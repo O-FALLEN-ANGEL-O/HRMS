@@ -212,6 +212,9 @@ export function LiquidAuth({ initial, signup }: { initial: Mode; signup: SignupO
         <Link href="/security" className="hover:text-white">
           {t("Security")}
         </Link>
+        <a href="mailto:contact@praxel.space" className="hover:text-white">
+          contact@praxel.space
+        </a>
       </nav>
     </div>
   );
