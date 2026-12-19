@@ -599,6 +599,12 @@ function insert(table: string, rows: Row[]): string[] {
 }
 
 export const TABLES_IN_DELETE_ORDER = [
+  "course_assignments",
+  "courses",
+  "time_entries",
+  "timesheets",
+  "projects",
+  "letter_requests",
   "cycle_entries",
   "comp_cycles",
   "pay_changes",
@@ -1757,6 +1763,184 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
       },
     ]),
   );
+
+  /* Timesheets: projects, last week approved, this week in progress, one week waiting for Kavya */
+  const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const thisWeek = monday(today);
+  const lastWeek = addDays(thisWeek, -7);
+  out.push(
+    ...insert("projects", [
+      {
+        id: "prj_atlas",
+        name: "Atlas mobile app",
+        code: "ATLAS",
+        client: "Harbor Bank",
+        billable: 1,
+        active: 1,
+        owner_id: empId("E003"),
+        hue: 210,
+        created_at: created(200),
+      },
+      {
+        id: "prj_nova",
+        name: "Nova analytics",
+        code: "NOVA",
+        client: "Grove Retail",
+        billable: 1,
+        active: 1,
+        owner_id: empId("E003"),
+        hue: 150,
+        created_at: created(150),
+      },
+      { id: "prj_int", name: "Internal tools", code: "INT", client: null, billable: 0, active: 1, owner_id: empId("E002"), hue: 30, created_at: created(300) },
+      {
+        id: "prj_mtg",
+        name: "Meetings and admin",
+        code: "ADMIN",
+        client: null,
+        billable: 0,
+        active: 1,
+        owner_id: empId("E002"),
+        hue: 280,
+        created_at: created(300),
+      },
+    ]),
+  );
+  const sheet = (id: string, code: string, week: string, status: string, plan: [string, number[]][]) => {
+    out.push(
+      ...insert("timesheets", [
+        {
+          id,
+          employee_id: empId(code),
+          week_start: week,
+          status,
+          submitted_at: status === "draft" ? null : created(2),
+          decided_by: status === "approved" ? empId("E003") : null,
+          decided_at: status === "approved" ? created(1) : null,
+          note: null,
+          created_at: created(9),
+        },
+      ]),
+    );
+    const rows = plan.flatMap(([prj, mins], pi) =>
+      mins
+        .map((m, di) => (m ? { id: `${id}_${pi}_${di}`, timesheet_id: id, project_id: prj, date: addDays(week, di), minutes: m, note: null } : null))
+        .filter((x) => x !== null),
+    );
+    if (rows.length) out.push(...insert("time_entries", rows));
+  };
+  sheet("ts_rohan_last", "E004", lastWeek, "approved", [
+    ["prj_atlas", [360, 390, 300, 420, 330, 0, 0]],
+    ["prj_mtg", [90, 60, 120, 60, 90, 0, 0]],
+  ]);
+  sheet("ts_vikram_last", "E006", lastWeek, "submitted", [
+    ["prj_nova", [420, 450, 400, 480, 300, 0, 0]],
+    ["prj_int", [60, 30, 60, 0, 120, 0, 0]],
+  ]);
+  const elapsed = Math.min(5, (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7);
+  sheet("ts_rohan_now", "E004", thisWeek, "draft", [["prj_atlas", [390, 420, 360, 400, 380, 0, 0].map((m, i) => (i < elapsed ? m : 0))]]);
+
+  /* Letters */
+  out.push(
+    ...insert("letter_requests", [
+      {
+        id: "ltr_priya",
+        employee_id: empId("E013"),
+        kind: "salary",
+        addressed_to: "The Manager, HDFC Bank",
+        purpose: "Home loan application",
+        status: "pending",
+        document_id: null,
+        decided_by: null,
+        note: null,
+        decided_at: null,
+        created_at: created(1),
+      },
+      {
+        id: "ltr_rohan",
+        employee_id: empId("E004"),
+        kind: "visa",
+        addressed_to: "Consulate General of Japan",
+        purpose: "Holiday in Japan, 12 to 26 April",
+        status: "pending",
+        document_id: null,
+        decided_by: null,
+        note: null,
+        decided_at: null,
+        created_at: created(0),
+      },
+    ]),
+  );
+
+  /* Learning */
+  const courseRows = [
+    {
+      id: "crs_posh",
+      title: "Prevention of sexual harassment (POSH)",
+      description: "What harassment is, how to report it, and what happens next. Required by law every year for everyone in India.",
+      url: "https://www.youtube.com/results?search_query=POSH+awareness+training",
+      minutes: 40,
+      mandatory: 1,
+      audience: JSON.stringify({ all: true }),
+      due_days: 30,
+      auto_assign: 1,
+      renew_months: 12,
+      created_by: empId("E002"),
+      archived: 0,
+      created_at: created(60),
+    },
+    {
+      id: "crs_sec",
+      title: "Security awareness: phishing and passwords",
+      description: "Spot phishing, use the password manager, report suspicious emails in one click.",
+      url: "https://www.cisa.gov/secure-our-world",
+      minutes: 25,
+      mandatory: 1,
+      audience: JSON.stringify({ all: true }),
+      due_days: 21,
+      auto_assign: 1,
+      renew_months: 12,
+      created_by: empId("E002"),
+      archived: 0,
+      created_at: created(40),
+    },
+    {
+      id: "crs_a11y",
+      title: "Accessibility basics for engineers",
+      description: "WCAG in practice: keyboard, contrast, labels, screen readers.",
+      url: "https://www.w3.org/WAI/fundamentals/accessibility-intro/",
+      minutes: 60,
+      mandatory: 0,
+      audience: JSON.stringify({ departments: ["dep_eng"] }),
+      due_days: 45,
+      auto_assign: 1,
+      renew_months: 0,
+      created_by: empId("E002"),
+      archived: 0,
+      created_at: created(20),
+    },
+  ];
+  out.push(...insert("courses", courseRows));
+  const learners = DEMO_PEOPLE.filter((p) => !p.status);
+  const assignments = courseRows.flatMap((c, ci) =>
+    learners
+      .filter((p) => c.id !== "crs_a11y" || p.dept === "dep_eng")
+      .map((p, i) => {
+        const roll = (i * 7 + ci * 3) % 10;
+        const assignedAgo = c.id === "crs_posh" ? 50 : c.id === "crs_sec" ? 35 : 18;
+        return {
+          id: `ca_${c.id}_${p.code.toLowerCase()}`,
+          course_id: c.id,
+          employee_id: empId(p.code),
+          assigned_at: created(assignedAgo),
+          due_on: addDays(today, c.due_days - assignedAgo),
+          started_at: roll < 8 ? created(assignedAgo - 2) : null,
+          completed_at: roll < 6 && p.code !== "E004" ? created(assignedAgo - 5) : null,
+          reflection: null,
+        };
+      }),
+  );
+  out.push(...insert("course_assignments", assignments));
 
   /* Helpdesk */
   const tix = [

@@ -1,6 +1,6 @@
 import { clockPolicy } from "@/lib/attendance";
 import Link from "@/components/link";
-import { and, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import {
   BriefcaseBusiness,
   CalendarClock,
@@ -21,6 +21,7 @@ import {
   Users,
   Wallet,
   Bot,
+  GraduationCap,
 } from "lucide-react";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db/client";
@@ -534,6 +535,19 @@ export default async function HomePage() {
   const trendTitle =
     trend.scope === "company" ? t("Attendance, last two weeks") : trend.scope === "team" ? t("Your team, last two weeks") : t("Your hours, last two weeks");
   const docsWaiting = toSign.length + toAck.length;
+  const trainingDue = await db
+    .select({ id: schema.courseAssignments.id, due: schema.courseAssignments.dueOn })
+    .from(schema.courseAssignments)
+    .innerJoin(schema.courses, eq(schema.courseAssignments.courseId, schema.courses.id))
+    .where(
+      and(
+        eq(schema.courseAssignments.employeeId, user.id),
+        isNull(schema.courseAssignments.completedAt),
+        eq(schema.courses.archived, false),
+        lte(schema.courseAssignments.dueOn, addDays(today, 7)),
+      ),
+    );
+  const trainingLate = trainingDue.filter((d) => d.due < today).length;
 
   return (
     <Bento>
@@ -575,6 +589,14 @@ export default async function HomePage() {
                   {toSign.length
                     ? t.plural(toSign.length, "{n} document to sign", "{n} documents to sign")
                     : t("Please read: {title}", { title: toAck[0]!.title })}
+                </HeroChip>
+              ) : null}
+              {trainingDue.length ? (
+                <HeroChip href="/learning" tone={trainingLate ? "marigold" : undefined}>
+                  <GraduationCap aria-hidden />{" "}
+                  {trainingLate
+                    ? t.plural(trainingLate, "{n} training overdue", "{n} trainings overdue")
+                    : t.plural(trainingDue.length, "{n} training due this week", "{n} trainings due this week")}
                 </HeroChip>
               ) : null}
               {shiftToday?.name ? (

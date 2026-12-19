@@ -38,7 +38,18 @@ export function CompanyForm({
   locales,
   languages,
 }: {
-  org: { name: string; currency: string; timezone: string; locale: string; language: string; weekStart: number; shifts: boolean; documents: boolean };
+  org: {
+    name: string;
+    currency: string;
+    timezone: string;
+    locale: string;
+    language: string;
+    weekStart: number;
+    shifts: boolean;
+    documents: boolean;
+    timesheets: boolean;
+    learning: boolean;
+  };
   currencies: string[];
   timezones: string[];
   locales: string[];
@@ -101,6 +112,12 @@ export function CompanyForm({
         <legend className="label">{t("Features")}</legend>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="shifts" defaultChecked={org.shifts} className="size-4 accent-[var(--ink)]" /> {t("Shifts and rosters")}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="timesheets" defaultChecked={org.timesheets} className="size-4 accent-[var(--ink)]" /> {t("Timesheets and projects")}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="learning" defaultChecked={org.learning} className="size-4 accent-[var(--ink)]" /> {t("Learning and training")}
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="documents" defaultChecked={org.documents} className="size-4 accent-[var(--ink)]" /> {t("Documents and e-signatures")}

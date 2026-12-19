@@ -175,5 +175,24 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "CREATE INDEX `pay_changes_status_idx` ON `pay_changes` (`status`);",
       "ALTER TABLE `employees` ADD `band_id` text;"
     ]
+  },
+  {
+    "name": "0006_letters_time_learning.sql",
+    "statements": [
+      "CREATE TABLE `course_assignments` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`course_id` text NOT NULL,\n\t`employee_id` text NOT NULL,\n\t`assigned_at` text NOT NULL,\n\t`due_on` text NOT NULL,\n\t`started_at` text,\n\t`completed_at` text,\n\t`reflection` text,\n\tFOREIGN KEY (`course_id`) REFERENCES `courses`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE UNIQUE INDEX `course_assignments_unique` ON `course_assignments` (`course_id`,`employee_id`);",
+      "CREATE INDEX `course_assignments_emp_idx` ON `course_assignments` (`employee_id`);",
+      "CREATE TABLE `courses` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`title` text NOT NULL,\n\t`description` text DEFAULT '' NOT NULL,\n\t`url` text,\n\t`minutes` integer DEFAULT 30 NOT NULL,\n\t`mandatory` integer DEFAULT false NOT NULL,\n\t`audience` text DEFAULT '{\"all\":true}' NOT NULL,\n\t`due_days` integer DEFAULT 30 NOT NULL,\n\t`auto_assign` integer DEFAULT true NOT NULL,\n\t`renew_months` integer DEFAULT 0 NOT NULL,\n\t`created_by` text NOT NULL,\n\t`archived` integer DEFAULT false NOT NULL,\n\t`created_at` text NOT NULL\n);",
+      "CREATE TABLE `letter_requests` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`employee_id` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`addressed_to` text,\n\t`purpose` text NOT NULL,\n\t`status` text DEFAULT 'pending' NOT NULL,\n\t`document_id` text,\n\t`decided_by` text,\n\t`note` text,\n\t`decided_at` text,\n\t`created_at` text NOT NULL,\n\tFOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE INDEX `letter_requests_emp_idx` ON `letter_requests` (`employee_id`);",
+      "CREATE INDEX `letter_requests_status_idx` ON `letter_requests` (`status`);",
+      "CREATE TABLE `projects` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL,\n\t`code` text NOT NULL,\n\t`client` text,\n\t`billable` integer DEFAULT true NOT NULL,\n\t`active` integer DEFAULT true NOT NULL,\n\t`owner_id` text,\n\t`hue` integer DEFAULT 210 NOT NULL,\n\t`created_at` text NOT NULL\n);",
+      "CREATE TABLE `time_entries` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`timesheet_id` text NOT NULL,\n\t`project_id` text NOT NULL,\n\t`date` text NOT NULL,\n\t`minutes` integer NOT NULL,\n\t`note` text,\n\tFOREIGN KEY (`timesheet_id`) REFERENCES `timesheets`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE UNIQUE INDEX `time_entries_cell` ON `time_entries` (`timesheet_id`,`project_id`,`date`);",
+      "CREATE INDEX `time_entries_project_idx` ON `time_entries` (`project_id`,`date`);",
+      "CREATE TABLE `timesheets` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`employee_id` text NOT NULL,\n\t`week_start` text NOT NULL,\n\t`status` text DEFAULT 'draft' NOT NULL,\n\t`submitted_at` text,\n\t`decided_by` text,\n\t`decided_at` text,\n\t`note` text,\n\t`created_at` text NOT NULL,\n\tFOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+      "CREATE UNIQUE INDEX `timesheets_emp_week` ON `timesheets` (`employee_id`,`week_start`);",
+      "CREATE INDEX `timesheets_status_idx` ON `timesheets` (`status`);"
+    ]
   }
 ];

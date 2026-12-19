@@ -21,7 +21,7 @@ export function parseAudience(raw: string | null | undefined): Audience {
 
 type Person = { id: string; managerId: string | null; departmentId: string | null; officeId: string | null; role: Role; name: string };
 
-async function activePeople(): Promise<Person[]> {
+export async function activePeople(): Promise<Person[]> {
   const db = await getDb();
   return db
     .select({

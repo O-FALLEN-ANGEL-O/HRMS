@@ -59,7 +59,7 @@ Last reviewed: 2026-12-13.
 | Monitoring and logs                                                      | ✅  | Workers observability is on. ⏳ Prajwal: set up Cloudflare notifications for error spikes.                                                                                         |
 | Backups and restore                                                      | ✅  | Durable Object SQLite has 30-day point-in-time recovery. Full export is also available.                                                                                            |
 | Encryption at rest                                                       | ✅  | Provided by Cloudflare.                                                                                                                                                            |
-| Dependency scan                                                          | ⏳  | `npm audit` was blocked in this session. Run it locally or turn on Dependabot.                                                                                                     |
+| Dependency scan                                                          | ✅  | Dependabot on (npm weekly, cargo and Actions monthly) in `.github/dependabot.yml`. ⏳ Prajwal: enable Dependabot alerts in the repo's security settings.                           |
 | Email verification                                                       | ✅  | Admins confirm their email from a link (banner until done). Delivery needs RESEND_API_KEY + EMAIL_FROM; until then emails sit in the outbox (Settings → Approvals & integrations). |
 
 | Selfie access | ✅ | `/api/selfie/[id]` checks self, manager or People team; stored as small JPEG (≤80 KB), content-type pinned. Camera allowed only for same origin (Permissions-Policy). |
@@ -67,16 +67,16 @@ Last reviewed: 2026-12-13.
 
 ## 3. Performance
 
-| Item                               |     | Notes                                                                                                                   |
-| ---------------------------------- | --- | ----------------------------------------------------------------------------------------------------------------------- |
-| Edge and CDN                       | ✅  | Workers with Smart Placement. Static assets come from Cloudflare's CDN.                                                 |
-| Database close to compute, indexed | ✅  | The Durable Object sits next to its data. Hot columns are indexed.                                                      |
-| No N+1 queries                     | ✅  | Joins and batch queries are used.                                                                                       |
-| Loading skeletons                  | ✅  | `(app)/loading.tsx`.                                                                                                    |
-| Code splitting and minification    | ✅  | Handled by Next and Turbopack.                                                                                          |
-| Images compressed                  | ➖  | The app has no raster images except the OG image, which is a 115 KB PNG.                                                |
-| Pagination of large lists          | ⏳  | People and activity lists load fully. This is fine below roughly 1,000 people; paginate before larger customers arrive. |
-| Lighthouse and Core Web Vitals     | ⏳  | Run Lighthouse against the live site.                                                                                   |
+| Item                               |     | Notes                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Edge and CDN                       | ✅  | Workers with Smart Placement. Static assets come from Cloudflare's CDN.                                                                                                                                                                                                                                                       |
+| Database close to compute, indexed | ✅  | The Durable Object sits next to its data. Hot columns are indexed.                                                                                                                                                                                                                                                            |
+| No N+1 queries                     | ✅  | Joins and batch queries are used.                                                                                                                                                                                                                                                                                             |
+| Loading skeletons                  | ✅  | `(app)/loading.tsx`.                                                                                                                                                                                                                                                                                                          |
+| Code splitting and minification    | ✅  | Handled by Next and Turbopack.                                                                                                                                                                                                                                                                                                |
+| Images compressed                  | ➖  | The app has no raster images except the OG image, which is a 115 KB PNG.                                                                                                                                                                                                                                                      |
+| Pagination of large lists          | ✅  | Directory renders in pages with "Show more"; activity log, feed and payroll lists are paged on the server.                                                                                                                                                                                                                    |
+| Lighthouse and Core Web Vitals     | ⏳  | Local run on /login (Dec 2026): performance 89, accessibility 95 → contrast fixed (muted text darkened to ≥4.5:1 in all light themes), best practices 100, SEO 100; CLS 0, TBT 190 ms, simulated-mobile LCP 3.4 s (display font). Re-run on hr.praxel.space; consider subsetting the display font if field LCP is over 2.5 s. |
 
 ## 4. SEO
 
@@ -144,6 +144,14 @@ Last reviewed: 2026-12-13.
 - [x] Pay bands per country with compa-ratio; people see their own band.
 - [x] Merit review: budget per country, rating x compa-ratio guideline, live budget meter, fairness flags (above/below band, off guideline, rating inversion), release on one date; >15% raises need an admin to release.
 - [x] One calculation engine (Rust → WASM) shared by browser and server; `npm run wasm` rebuilds it, `npm run test:rust` tests it, CI runs both test suites. CSP allows `'wasm-unsafe-eval'` only.
+
+## 5a4. Timesheets, learning and letters
+
+- [x] Timesheets: weekly project grid (phone: one day at a time), hours typed as 7.5 / 7:30 / 7h30, 24h-per-day cap on the server, copy last week, submit/recall, manager or HR approval (never your own), clocked hours shown alongside, locked once approved.
+- [x] Projects: managers and HR create them; owners or HR edit and close; month hours per project.
+- [x] Learning: courses with audience, due date, required flag, yearly renewal, auto-assign to joiners; completion with optional reflection; HR completion report and overdue reminders; managers see their team's overdue required training; home chip when training is due.
+- [x] Letters: employment and address letters generated instantly from records (request text never changes the facts); salary, visa, NOC and experience letters issued by HR; salary letters need compensation access and follow pay visibility; 10 requests a day cap.
+- [x] All three in Approvals and the nav badge, with feature switches in Settings (timesheets, learning).
 
 ## 5b. Errors, verification and loading
 

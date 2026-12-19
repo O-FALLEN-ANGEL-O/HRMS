@@ -1112,3 +1112,124 @@ export const cycleEntries = sqliteTable(
   },
   (t) => [uniqueIndex("cycle_entries_unique").on(t.cycleId, t.employeeId)],
 );
+
+/* ---------------- Self-service HR letters ---------------- */
+
+export const LETTER_KINDS = ["employment", "salary", "experience", "address", "visa", "noc"] as const;
+export type LetterKind = (typeof LETTER_KINDS)[number];
+
+/** An employee asks for a letter; ones without pay or judgement are issued instantly, the rest by HR. */
+export const letterRequests = sqliteTable(
+  "letter_requests",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: LETTER_KINDS }).notNull(),
+    addressedTo: text("addressed_to"),
+    purpose: text("purpose").notNull(),
+    status: text("status", { enum: ["pending", "issued", "rejected", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    documentId: text("document_id"),
+    decidedBy: text("decided_by"),
+    note: text("note"),
+    decidedAt: text("decided_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("letter_requests_emp_idx").on(t.employeeId), index("letter_requests_status_idx").on(t.status)],
+);
+
+/* ---------------- Timesheets ---------------- */
+
+export const projects = sqliteTable("projects", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  code: text("code").notNull(),
+  client: text("client"),
+  billable: integer("billable", { mode: "boolean" }).notNull().default(true),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  ownerId: text("owner_id"),
+  hue: integer("hue").notNull().default(210),
+  createdAt: createdAt(),
+});
+
+/** One person's week (weekStart = first day of the org's week). */
+export const timesheets = sqliteTable(
+  "timesheets",
+  {
+    id: text("id").primaryKey(),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    weekStart: text("week_start").notNull(),
+    status: text("status", { enum: ["draft", "submitted", "approved", "rejected"] })
+      .notNull()
+      .default("draft"),
+    submittedAt: text("submitted_at"),
+    decidedBy: text("decided_by"),
+    decidedAt: text("decided_at"),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("timesheets_emp_week").on(t.employeeId, t.weekStart), index("timesheets_status_idx").on(t.status)],
+);
+
+export const timeEntries = sqliteTable(
+  "time_entries",
+  {
+    id: text("id").primaryKey(),
+    timesheetId: text("timesheet_id")
+      .notNull()
+      .references(() => timesheets.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    minutes: integer("minutes").notNull(),
+    note: text("note"),
+  },
+  (t) => [uniqueIndex("time_entries_cell").on(t.timesheetId, t.projectId, t.date), index("time_entries_project_idx").on(t.projectId, t.date)],
+);
+
+/* ---------------- Learning ---------------- */
+
+export const courses = sqliteTable("courses", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  url: text("url"),
+  minutes: integer("minutes").notNull().default(30),
+  mandatory: integer("mandatory", { mode: "boolean" }).notNull().default(false),
+  /** Audience JSON, same shape as feed audiences. */
+  audience: text("audience").notNull().default('{"all":true}'),
+  /** Days after assignment it is due. */
+  dueDays: integer("due_days").notNull().default(30),
+  /** Assign automatically to people who join later and match the audience. */
+  autoAssign: integer("auto_assign", { mode: "boolean" }).notNull().default(true),
+  /** Re-take every N months (0 = once). */
+  renewMonths: integer("renew_months").notNull().default(0),
+  createdBy: text("created_by").notNull(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const courseAssignments = sqliteTable(
+  "course_assignments",
+  {
+    id: text("id").primaryKey(),
+    courseId: text("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    assignedAt: text("assigned_at").notNull().$defaultFn(now),
+    dueOn: text("due_on").notNull(),
+    startedAt: text("started_at"),
+    completedAt: text("completed_at"),
+    reflection: text("reflection"),
+  },
+  (t) => [uniqueIndex("course_assignments_unique").on(t.courseId, t.employeeId), index("course_assignments_emp_idx").on(t.employeeId)],
+);

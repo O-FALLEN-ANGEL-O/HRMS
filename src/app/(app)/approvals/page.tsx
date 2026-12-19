@@ -9,6 +9,8 @@ import { PageHeader, Panel } from "@/components/ui";
 import { ProfileChangeButtons } from "./profile-change";
 import Link from "@/components/link";
 import { payDecisionsFor, KIND_LABEL } from "@/lib/comp";
+import { pendingTimesheets, fmtMinutes } from "@/lib/timesheets";
+import { pendingLetters } from "@/lib/queries";
 import { ApprovalsBoard, type ApprovalRow } from "./board";
 
 export const metadata = { title: "Approvals" };
@@ -155,7 +157,11 @@ export default async function ApprovalsPage() {
         .innerJoin(schema.employees, eq(schema.profileChanges.employeeId, schema.employees.id))
         .where(eq(schema.profileChanges.status, "pending"))
     : [];
-  const payDecisions = await payDecisionsFor(user);
+  const [payDecisions, sheets, letterCount] = await Promise.all([
+    payDecisionsFor(user),
+    pendingTimesheets(user),
+    isPeopleTeam(user) ? pendingLetters(user) : 0,
+  ]);
   const mask = (v: unknown) => (typeof v === "string" && v.length > 4 ? `••••${v.slice(-4)}` : String(v ?? "—"));
 
   return (
@@ -168,6 +174,30 @@ export default async function ApprovalsPage() {
             : t("Leave, attendance corrections, shift swaps and expense claims from your team.")
         }
       />
+      {sheets.length || letterCount ? (
+        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+          {sheets.length ? (
+            <Link href="/timesheets" className="panel hover:border-ink-3 flex items-center justify-between px-5 py-4">
+              <span>
+                <span className="font-medium">{t("Timesheets")}</span>
+                <span className="text-ink-2 block text-sm">
+                  {t("{n} weeks to approve · {h} h", { n: sheets.length, h: fmtMinutes(sheets.reduce((a, s) => a + s.total, 0)) })}
+                </span>
+              </span>
+              <span className="text-sm font-medium underline">{t("Review")}</span>
+            </Link>
+          ) : null}
+          {letterCount ? (
+            <Link href="/letters" className="panel hover:border-ink-3 flex items-center justify-between px-5 py-4">
+              <span>
+                <span className="font-medium">{t("Letters")}</span>
+                <span className="text-ink-2 block text-sm">{t("{n} waiting to be issued", { n: letterCount })}</span>
+              </span>
+              <span className="text-sm font-medium underline">{t("Review")}</span>
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       {payDecisions.length ? (
         <Panel title={t("Pay changes")} className="mb-6" bodyClassName="p-0">
           <ul className="divide-line divide-y">
