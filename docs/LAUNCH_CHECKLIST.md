@@ -89,18 +89,22 @@ Last reviewed: 2026-12-13.
 
 ## 4. SEO
 
-| Item                                    |     | Notes                                                   |
-| --------------------------------------- | --- | ------------------------------------------------------- |
-| Titles and descriptions on public pages | ✅  |                                                         |
-| og:image and Twitter card               | ✅  | `/og.png`.                                              |
-| `sitemap.xml` and `robots.txt`          | ✅  |                                                         |
-| Canonical URLs                          | ✅  |                                                         |
-| App pages noindex                       | ✅  | `(app)` layout and invite pages.                        |
-| Schema markup                           | ✅  | SoftwareApplication JSON-LD on the landing page.        |
-| One h1 per page                         | ✅  |                                                         |
-| Favicon and apple-touch-icon            | ✅  |                                                         |
-| Custom 404                              | ✅  |                                                         |
-| Search Console                          | ⏳  | Prajwal: verify hr.praxel.space and submit the sitemap. |
+| Item                                    |     | Notes                                                                                                                                                                                                                                                                            |
+| --------------------------------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Titles and descriptions on public pages | ✅  |                                                                                                                                                                                                                                                                                  |
+| og:image and Twitter card               | ✅  | `/og.png`.                                                                                                                                                                                                                                                                       |
+| `sitemap.xml` and `robots.txt`          | ✅  | Sitemap has `lastModified` per page. robots.txt allows public pages and blocks the app, with explicit rules for AI crawlers (GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-SearchBot, Claude-User, PerplexityBot, Perplexity-User, Google-Extended, Applebot-Extended). |
+| Canonical URLs                          | ✅  |                                                                                                                                                                                                                                                                                  |
+| App pages noindex                       | ✅  | `(app)` layout and invite pages.                                                                                                                                                                                                                                                 |
+| Schema markup                           | ✅  | One JSON-LD graph on the landing page: Person (maker), WebSite, SoftwareApplication (featureList, dateModified, offer), FAQPage. Validated by parsing the rendered page.                                                                                                         |
+| One h1 per page                         | ✅  |                                                                                                                                                                                                                                                                                  |
+| Favicon and apple-touch-icon            | ✅  |                                                                                                                                                                                                                                                                                  |
+| Custom 404                              | ✅  |                                                                                                                                                                                                                                                                                  |
+| `llms.txt` and `llms-full.txt`          | ✅  | Markdown summaries for AI assistants (llmstxt.org): what HR+ is, key pages, policies, contact, full feature list and FAQ.                                                                                                                                                        |
+| GEO (answers for AI search)             | ✅  | One source of public facts (`src/lib/site-facts.ts`) feeds the visible FAQ, the JSON-LD and llms.txt, so every answer engine sees the same specific, checkable statements (countries, pricing, who sees pay, where data lives). Update it when features change.                  |
+| Visible FAQ on the landing page         | ✅  | 8 questions people actually ask, in plain sentences, matching the FAQPage markup.                                                                                                                                                                                                |
+| Lighthouse SEO on `/`                   | ✅  | SEO 100, accessibility 100 (demo buttons now use their visible text; in-text links underlined), best practices 100.                                                                                                                                                              |
+| Search Console and Bing Webmaster Tools | ⏳  | Prajwal: verify hr.praxel.space in both, submit the sitemap, and request indexing of `/`.                                                                                                                                                                                        |
 
 ## 5. Product readiness
 

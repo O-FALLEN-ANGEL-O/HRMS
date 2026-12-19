@@ -319,12 +319,15 @@
     color: var(--ink-2);
     margin-bottom: 0.35rem;
   }
+  /* Links inside text are underlined, not told apart by colour alone. */
   .link {
     color: var(--sky);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
     text-underline-offset: 3px;
   }
   .link:hover {
-    text-decoration: underline;
+    text-decoration-color: currentColor;
   }
 }
 

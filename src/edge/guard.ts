@@ -19,7 +19,7 @@ const HEAVY = [/^\/api\/assistant/, /^\/api\/export/, /^\/api\/csv\//, /^\/api\/
 /** Probes for other software. Answer instantly instead of waking the app. */
 const SCANNER =
   /(^|\/)(\.env|\.git|\.svn|\.hg|\.DS_Store|wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|cgi-bin|vendor\/phpunit|actuator|server-status|\.aws|\.ssh|id_rsa|config\.json|web\.config|backup|dump\.sql)(\/|$)|\.(php|asp|aspx|jsp|cgi|sql|bak|old|swp)$/i;
-const STATIC = /^\/(_next\/static|errors\/|icons\/|fonts\/|comp\.wasm|favicon|apple-icon|icon\.svg|manifest|robots\.txt|sitemap\.xml|sw\.js|offline\.html)/;
+const STATIC = /^\/(_next\/static|errors\/|icons\/|fonts\/|comp\.wasm|favicon|apple-icon|icon\.svg|manifest|robots\.txt|sitemap\.xml|llms(-full)?\.txt|sw\.js|offline\.html)/;
 
 export function classify(method: string, path: string, headers: Headers): Tier | null {
   if (STATIC.test(path)) return null;
