@@ -9,7 +9,7 @@ import { safeJson } from "@/lib/utils";
 import type { PayLine } from "@/db/schema";
 import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
-import { rulesFor } from "@/app/actions/payroll";
+import { rulesFor } from "@/lib/payroll/rules";
 import { formBoxes, summarize, taxYearLabel, taxYearMonths, taxYearOf } from "@/lib/payroll/statement";
 import { PrintButton } from "../../client";
 

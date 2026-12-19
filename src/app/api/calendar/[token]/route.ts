@@ -1,5 +1,5 @@
 import { and, eq, gte, inArray, or } from "drizzle-orm";
-import { orgDb, schema, validOrgId } from "@/db/client";
+import { orgDbIfExists, schema, validOrgId } from "@/db/client";
 import { holidayScope } from "@/lib/queries";
 import { addDays, zonedIso } from "@/lib/utils";
 
@@ -11,7 +11,8 @@ import { addDays, zonedIso } from "@/lib/utils";
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const [orgId, token] = (await params).token.replace(/\.ics$/, "").split(".");
   if (!validOrgId(orgId) || !token || token.length < 20) return new Response("Not found", { status: 404 });
-  const db = await orgDb(orgId);
+  const db = await orgDbIfExists(orgId);
+  if (!db) return new Response("Not found", { status: 404 });
   const me = await db.query.employees.findFirst({ where: eq(schema.employees.calendarToken, token) });
   if (!me || me.status === "exited") return new Response("Not found", { status: 404 });
   const office = me.officeId ? await db.query.offices.findFirst({ where: eq(schema.offices.id, me.officeId) }) : undefined;

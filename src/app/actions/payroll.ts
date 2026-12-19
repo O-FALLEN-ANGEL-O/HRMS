@@ -7,6 +7,7 @@ import { getDb, insertChunks, schema } from "@/db/client";
 import { assert, canRunPayroll, requireUser } from "@/lib/auth";
 import { formObject, run, UserError } from "@/lib/action";
 import { computePayslip, daysInMonth, validateRules, type PayrollRules } from "@/lib/payroll/engine";
+import { rulesFor } from "@/lib/payroll/rules";
 import { presetFor } from "@/lib/payroll/presets";
 import { payrollChecks, summarizePayroll } from "@/lib/ai";
 import { audit, holidaysFor, leaveBalances, notify } from "@/lib/queries";
@@ -20,13 +21,6 @@ import { newId, safeJson, workingDays } from "@/lib/utils";
 const { payrollRuns, payslips, employees, salaryStructures, leaveRequests, leaveTypes, expenses, offices, payrollRules } = schema;
 
 const monthSchema = z.string().regex(/^\d{4}-\d{2}$/);
-
-/** The company's rules for a country: its saved copy, else the built-in preset. */
-export async function rulesFor(country: string, currency: string): Promise<PayrollRules> {
-  const db = await getDb();
-  const row = await db.query.payrollRules.findFirst({ where: eq(payrollRules.country, country) });
-  return row ? (JSON.parse(row.rules) as PayrollRules) : presetFor(country, currency);
-}
 
 /** Converts between currencies through the company's reporting currency. */
 function convert(amount: number, from: string, to: string, base: string, fx: Record<string, number>) {

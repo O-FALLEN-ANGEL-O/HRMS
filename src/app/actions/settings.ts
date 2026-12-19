@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { DEMO_ORG_ID, getDb, orgStub, schema } from "@/db/client";
+import { DEMO_ORG_ID, forgetOrg, getDb, orgStub, schema } from "@/db/client";
 import { renameOrg, unregisterOrg } from "@/db/control";
 import { assert, destroySession, isPeopleTeam, requireUser } from "@/lib/auth";
 import { dateStr, formObject, run, UserError } from "@/lib/action";
@@ -57,6 +57,7 @@ export async function deleteCompany(_: unknown, fd: FormData) {
   const stub = await orgStub(user.orgId);
   await stub.destroy();
   await unregisterOrg(user.orgId);
+  forgetOrg(user.orgId);
   await destroySession().catch(() => {});
   redirect("/?deleted=1");
 }

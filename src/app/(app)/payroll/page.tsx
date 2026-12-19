@@ -4,7 +4,7 @@ import { Wallet, FileText, Settings2 } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, canRunPayroll } from "@/lib/auth";
 import { computePayslip } from "@/lib/payroll/engine";
-import { rulesFor } from "@/app/actions/payroll";
+import { rulesFor } from "@/lib/payroll/rules";
 import { Button, EmptyState, PageHeader, Panel, Stat, StatusPill } from "@/components/ui";
 import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";

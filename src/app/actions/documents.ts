@@ -409,6 +409,9 @@ export async function previewTemplate(templateId: string, employeeId: string) {
     const db = await getDb();
     const tpl = await db.query.documentTemplates.findFirst({ where: eq(documentTemplates.id, templateId) });
     if (!tpl) throw new UserError(t("Template not found."));
+    // Same rule as creating it: a preview with salary in it shows that person's pay.
+    if (/\{\{\s*salary\./.test(tpl.body))
+      assert((await payAccess(user)).canEdit(employeeId), t("This template includes salary. Only people with compensation access can create it."));
     const { vars } = await mergeFields(employeeId, {});
     return { data: { body: fill(tpl.body, vars) } };
   });

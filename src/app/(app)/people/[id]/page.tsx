@@ -11,7 +11,7 @@ import { BandBar } from "@/app/(app)/pay/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { leaveBalances } from "@/lib/queries";
 import { computePayslip } from "@/lib/payroll/engine";
-import { rulesFor } from "@/app/actions/payroll";
+import { rulesFor } from "@/lib/payroll/rules";
 import { getFmt, getOrg } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/core";

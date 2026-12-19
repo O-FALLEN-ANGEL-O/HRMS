@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
-import { DEMO_ORG_ID, orgDb, orgStub, schema } from "@/db/client";
+import { DEMO_ORG_ID, orgDb, orgDbIfExists, orgStub, schema } from "@/db/client";
 import { clearSignInFailures, orgsForEmail, recordSignInFailure, registerOrg, signInLockedFor, signupAllowed, slugTaken } from "@/db/control";
 import { createSession, destroySession } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -43,6 +43,9 @@ const signInSchema = z.object({
   code: z.string().optional(),
 });
 
+let dummy: Promise<string> | null = null;
+const dummyHash = () => (dummy ??= hashPassword(crypto.randomUUID()));
+
 export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
   const parsed = signInSchema.safeParse(formObject(fd));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message };
@@ -52,10 +55,12 @@ export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
   if (locked)
     return { ok: false, error: `Too many attempts. Try again in ${locked} minute${locked === 1 ? "" : "s"}, or ask your HR team for a new access link.` };
   const orgs = await orgsForEmail(email);
+  let checked = false;
   for (const org of orgs) {
     const db = await orgDb(org.id);
     const emp = await db.query.employees.findFirst({ where: eq(schema.employees.email, email) });
     if (!emp || emp.status === "exited") continue;
+    checked = true;
     if (await verifyPassword(parsed.data.password, emp.passwordHash)) {
       if (emp.totpEnabled && emp.totpSecret) {
         const code = parsed.data.code?.trim();
@@ -72,7 +77,9 @@ export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
       redirect(settings && !settings.setupDone && emp.role === "admin" ? "/setup" : "/home");
     }
   }
-  // Same message and timing whether the email exists or not.
+  // Same message and timing whether the email exists or not: hash against a dummy
+  // so an unknown email takes as long as a wrong password.
+  if (!checked) await verifyPassword(parsed.data.password, await dummyHash());
   await recordSignInFailure(email, ip);
   await new Promise((r) => setTimeout(r, 300));
   return { ok: false, error: "That email and password don't match. Check them, or ask your HR team for a new invite link." };
@@ -109,7 +116,7 @@ export async function signUp(_: unknown, fd: FormData): Promise<FormResult> {
 
   const stub = await orgStub(orgId);
   if (await stub.exists()) return { ok: false, error: "Something went wrong creating your company. Please try again." };
-  const db = await orgDb(orgId);
+  const db = await orgDb(orgId, { creating: true });
   const statements = companyStatements(db, {
     orgId,
     name: v.company,
@@ -138,7 +145,8 @@ export async function acceptInvite(_: unknown, fd: FormData): Promise<FormResult
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message };
   if (parsed.data.password !== parsed.data.confirm) return { ok: false, error: "The two passwords don't match." };
   const [orgId, token] = parsed.data.token.split(".") as [string, string];
-  const db = await orgDb(orgId);
+  const db = await orgDbIfExists(orgId);
+  if (!db) return { ok: false, error: "This link has expired or was already used. Ask your HR team for a new one." };
   const emp = await db.query.employees.findFirst({
     where: and(eq(schema.employees.inviteToken, token), gt(schema.employees.inviteExpiresAt, new Date().toISOString())),
   });
@@ -190,7 +198,8 @@ export async function requestPasswordReset(_: unknown, fd: FormData): Promise<{ 
 export async function verifyEmail(token: string): Promise<boolean> {
   const [orgId, t] = token.split(".");
   if (!orgId || !t || !/^[a-z0-9-]{3,40}$/.test(orgId) || t.length < 10) return false;
-  const db = await orgDb(orgId);
+  const db = await orgDbIfExists(orgId);
+  if (!db) return false;
   const emp = await db.query.employees.findFirst({ where: eq(schema.employees.emailToken, t) });
   if (!emp) return false;
   await db.update(schema.employees).set({ emailVerifiedAt: new Date().toISOString(), emailToken: null }).where(eq(schema.employees.id, emp.id));
@@ -198,7 +207,8 @@ export async function verifyEmail(token: string): Promise<boolean> {
 }
 
 /** (Re)sends the verification email to the signed-in person. */
-export async function sendVerification(orgId: string, employeeId: string) {
+// Not exported: server actions are public endpoints, and this takes ids from the caller.
+async function sendVerification(orgId: string, employeeId: string) {
   const db = await orgDb(orgId);
   const emp = await db.query.employees.findFirst({ where: eq(schema.employees.id, employeeId) });
   if (!emp || emp.emailVerifiedAt) return;
