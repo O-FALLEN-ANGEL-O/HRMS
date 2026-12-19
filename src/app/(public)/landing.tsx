@@ -28,6 +28,7 @@ import { Logo } from "@/components/logo";
 import { useLang, useT } from "@/lib/i18n/client";
 import { LANGUAGES } from "@/lib/i18n/core";
 import { cn } from "@/lib/utils";
+import { FAQ } from "@/lib/site-facts";
 
 export type Persona = { code: string; role: string; name: string; title: string; does: string; hue: number; place: string };
 
@@ -41,7 +42,6 @@ function PersonCard({ p, i }: { p: Persona; i: number }) {
       <button
         type="submit"
         className="panel hover:border-ink/30 flex w-full items-start gap-3 p-4 text-start transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow)] focus-visible:outline-offset-4"
-        aria-label={t("Sign in as {name}, {role}", { name: p.name, role: t(ROLE_LABEL[p.role]!) })}
       >
         <Avatar name={p.name} hue={p.hue} size={42} />
         <span className="min-w-0 flex-1">
@@ -351,6 +351,25 @@ export function Landing({
               ) : null}
             </div>
           ) : null}
+        </section>
+
+        <section aria-labelledby="faq" className="border-line mt-16 border-t pt-12">
+          <h2 id="faq" className="text-3xl">
+            {t("Questions people ask")}
+          </h2>
+          <div className="divide-line border-line mt-6 divide-y border-y">
+            {FAQ.map((f) => (
+              <details key={f.q} className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium [&::-webkit-details-marker]:hidden">
+                  <h3 className="font-display text-[1.05rem] font-semibold">{t(f.q)}</h3>
+                  <span aria-hidden className="text-ink-3 text-xl transition-transform group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="text-ink-2 mt-2 max-w-[70ch] leading-relaxed">{t(f.a)}</p>
+              </details>
+            ))}
+          </div>
         </section>
 
         <section className="border-line mt-16 rounded-[var(--radius-panel)] border px-6 py-10 text-center">

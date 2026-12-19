@@ -2,6 +2,7 @@ import { eq, ne } from "drizzle-orm";
 import { DEMO_ORG_ID, orgDb, schema } from "@/db/client";
 import { getCurrentUser } from "@/lib/auth";
 import { Landing, type Persona } from "./landing";
+import { CONTACT, FAQ, FEATURES, SITE_UPDATED, SUMMARY } from "@/lib/site-facts";
 
 export const dynamic = "force-dynamic";
 
@@ -83,16 +84,33 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const [user, everyone, sp] = await Promise.all([getCurrentUser().catch(() => null), loadDemo(), searchParams]);
   const byCode = new Map(everyone.map((e) => [e.code, e]));
   const personas = PERSONAS.map((p) => ({ ...p, hue: byCode.get(p.code)?.hue ?? 210, place: byCode.get(p.code)?.place ?? "" }));
+  const app = CONTACT.app;
+  // One graph: who makes HR+, the site, the product and its FAQ (the FAQ is also visible on the page).
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: "HR+",
-    applicationCategory: "BusinessApplication",
-    operatingSystem: "Web",
-    url: "https://hr.praxel.space",
-    description: "HR software for companies in any country: people, shifts, time off, local payroll, documents with e-signatures, hiring and reviews.",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free while in preview" },
-    author: { "@type": "Person", name: "Prajwal DL", url: "https://praxel.space/" },
+    "@graph": [
+      { "@type": "Person", "@id": `${app}/#maker`, name: CONTACT.owner, url: CONTACT.site, email: `mailto:${CONTACT.email}` },
+      { "@type": "WebSite", "@id": `${app}/#site`, url: app, name: "HR+", inLanguage: ["en", "hi", "ar", "es", "fr"], publisher: { "@id": `${app}/#maker` } },
+      {
+        "@type": "SoftwareApplication",
+        "@id": `${app}/#app`,
+        name: "HR+",
+        applicationCategory: "BusinessApplication",
+        applicationSubCategory: "Human resources management",
+        operatingSystem: "Web, Android, iOS (installable web app)",
+        url: app,
+        description: SUMMARY,
+        featureList: FEATURES,
+        dateModified: SITE_UPDATED,
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free while in preview" },
+        author: { "@id": `${app}/#maker` },
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${app}/#faq`,
+        mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+      },
+    ],
   };
   return (
     <>
