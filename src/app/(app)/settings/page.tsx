@@ -35,6 +35,8 @@ export default async function CompanySettings() {
             language: org.language,
             weekStart: org.weekStart,
             shifts: !!org.flags.shifts,
+            timesheets: org.flags.timesheets !== false,
+            learning: org.flags.learning !== false,
             documents: org.flags.documents !== false,
           }}
           currencies={[...new Set(COUNTRIES.map((c) => c.currency))].sort()}

@@ -23,7 +23,7 @@ export const getOrg = cache(async () => {
   return {
     ...s,
     fx: safeJson<Record<string, number>>(s.fxRates, {}),
-    flags: safeJson<{ shifts?: boolean; documents?: boolean }>(s.features, {}),
+    flags: safeJson<{ shifts?: boolean; documents?: boolean; timesheets?: boolean; learning?: boolean }>(s.features, {}),
     offices,
     officeById: new Map(offices.map((o) => [o.id, o])),
     /** Countries with at least one office, HQ country first. */

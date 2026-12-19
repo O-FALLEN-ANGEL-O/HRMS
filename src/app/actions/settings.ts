@@ -71,6 +71,8 @@ const companySchema = z.object({
   weekStart: z.coerce.number().int().min(0).max(6),
   shifts: z.enum(["on"]).optional(),
   documents: z.enum(["on"]).optional(),
+  timesheets: z.enum(["on"]).optional(),
+  learning: z.enum(["on"]).optional(),
 });
 
 export async function updateCompany(_: unknown, fd: FormData) {
@@ -92,7 +94,7 @@ export async function updateCompany(_: unknown, fd: FormData) {
         locale: v.locale,
         language: v.language,
         weekStart: v.weekStart,
-        features: JSON.stringify({ shifts: !!v.shifts, documents: !!v.documents }),
+        features: JSON.stringify({ shifts: !!v.shifts, documents: !!v.documents, timesheets: !!v.timesheets, learning: !!v.learning }),
       })
       .where(eq(orgSettings.id, "org"));
     await renameOrg(user.orgId, v.name);

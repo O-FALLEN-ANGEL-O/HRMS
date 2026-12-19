@@ -98,8 +98,13 @@ export async function pendingApprovals(user: CurrentUser) {
 }
 
 export async function approvalsCount(user: CurrentUser) {
-  const [p, pay] = await Promise.all([pendingApprovals(user), import("./comp").then((m) => m.payDecisionsFor(user))]);
-  return p.leave.length + p.regularizations.length + p.expenses.length + p.swaps.length + pay.length;
+  const [p, pay, sheets, letters] = await Promise.all([
+    pendingApprovals(user),
+    import("./comp").then((m) => m.payDecisionsFor(user)),
+    import("./timesheets").then((m) => m.pendingTimesheets(user)),
+    isPeopleTeam(user) ? pendingLetters(user) : 0,
+  ]);
+  return p.leave.length + p.regularizations.length + p.expenses.length + p.swaps.length + pay.length + sheets.length + letters;
 }
 
 export async function unreadNotifications(userId: string) {
@@ -289,4 +294,16 @@ export async function officeCalendar(officeId: string | null) {
   const office = officeId ? (await db.select().from(offices).where(eq(offices.id, officeId)).limit(1))[0] : undefined;
   const holidays = await holidayDates(office ?? null);
   return { office: office ?? null, weekend: office ? parseWeekend(office.weekend) : [0, 6], holidays };
+}
+
+/** Letter requests HR can act on (salary letters only with compensation access). */
+export async function pendingLetters(user: CurrentUser) {
+  const db = await getDb();
+  const rows = await db
+    .select({ employeeId: schema.letterRequests.employeeId, kind: schema.letterRequests.kind })
+    .from(schema.letterRequests)
+    .where(eq(schema.letterRequests.status, "pending"));
+  if (!rows.length) return 0;
+  const access = await (await import("./pay-access")).payAccess(user);
+  return rows.filter((r) => r.employeeId !== user.id && (r.kind !== "salary" || access.canEdit(r.employeeId))).length;
 }

@@ -560,7 +560,8 @@ export async function addSettlementToPayroll(employeeId: string) {
           taxable: false,
           currency: l.currency,
         });
-    if (rows.length) await db.insert(schema.payrollAdjustments).values(rows);
+    // One row per statement: Durable Object SQLite caps bound variables at 100.
+    for (const row of rows) await db.insert(schema.payrollAdjustments).values(row);
     if (s.loans.length)
       await db
         .update(schema.loans)
