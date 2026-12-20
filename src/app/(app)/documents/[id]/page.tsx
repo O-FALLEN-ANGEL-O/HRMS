@@ -10,7 +10,8 @@ import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
 import { Avatar, Button, Panel, Pill, StatusPill } from "@/components/ui";
 import { sha256Hex } from "@/lib/password";
-import { AcknowledgeButton, DeleteDocument, PrintButton, RequestSignature, SignaturePad, SignatureView } from "../client";
+import { AcknowledgeButton, DeleteDocument, ExpiryEditor, PrintButton, RequestSignature, SignaturePad, SignatureView } from "../client";
+import { expiryState } from "@/lib/doc-expiry";
 
 export const metadata = { title: "Document" };
 
@@ -57,6 +58,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const isImage = doc.mime?.startsWith("image/");
   const isPdf = doc.mime === "application/pdf";
 
+  const expiry = expiryState(doc.expiresOn, fmt.today());
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <nav className="no-print text-ink-3 text-sm">
@@ -73,6 +76,18 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
             {owner ? ` · ${t("for {name}", { name: owner.name })}` : ""} ·{" "}
             {t("added {date} by {name}", { date: fmt.date(doc.createdAt, { day: "numeric", month: "long", year: "numeric" }), name: uploader?.name ?? "—" })}
           </p>
+          {expiry ? (
+            <Pill t={expiry.tone} className="mt-2">
+              {expiry.days < 0
+                ? t("Expired {date}", { date: fmt.date(doc.expiresOn!, { day: "numeric", month: "long", year: "numeric" }) })
+                : expiry.days === 0
+                  ? t("Expires today")
+                  : t("Valid until {date} · {n} days left", {
+                      date: fmt.date(doc.expiresOn!, { day: "numeric", month: "long", year: "numeric" }),
+                      n: expiry.days,
+                    })}
+            </Pill>
+          ) : null}
         </div>
         <div className="no-print flex flex-wrap gap-2">
           {doc.body === null ? (
@@ -119,6 +134,11 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         </article>
 
         <div className="no-print space-y-6">
+          {doc.employeeId && (hr || doc.employeeId === user.id) && doc.body === null ? (
+            <Panel title={t("Validity")}>
+              <ExpiryEditor id={doc.id} value={doc.expiresOn} />
+            </Panel>
+          ) : null}
           {myRequest ? (
             <Panel title={t("Sign this document")}>
               {myRequest.r.message ? <p className="bg-surface-2 mb-4 rounded-lg px-3 py-2 text-sm">{myRequest.r.message}</p> : null}

@@ -751,9 +751,11 @@ export const documents = sqliteTable(
     requiresAck: integer("requires_ack", { mode: "boolean" }).notNull().default(false),
     /** Has salary figures (offer or increment letters): follows the pay visibility rule. */
     containsPay: integer("contains_pay", { mode: "boolean" }).notNull().default(false),
+    /** Passports, visas, permits, licences, certificates: the day it stops being valid (YYYY-MM-DD). */
+    expiresOn: text("expires_on"),
     createdAt: createdAt(),
   },
-  (t) => [index("documents_employee_idx").on(t.employeeId)],
+  (t) => [index("documents_employee_idx").on(t.employeeId), index("documents_expires_idx").on(t.expiresOn)],
 );
 
 export const documentChunks = sqliteTable(

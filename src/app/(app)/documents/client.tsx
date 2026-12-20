@@ -12,6 +12,7 @@ import {
   generateDocument,
   requestSignature,
   saveTemplate,
+  setDocumentExpiry,
   signDocument,
   uploadDocument,
 } from "@/app/actions/documents";
@@ -66,6 +67,15 @@ export function UploadDocument({ kinds, people, hr }: { kinds: Kind[]; people: {
               </Field>
             ) : null}
           </div>
+          {!hr || forWhom ? (
+            <Field
+              label={t("Valid until")}
+              htmlFor="expiresOn"
+              hint={t("For passports, visas, permits and licences. HR+ reminds you and HR before it runs out.")}
+            >
+              <input id="expiresOn" name="expiresOn" type="date" className="field" min="2000-01-01" max="2100-12-31" />
+            </Field>
+          ) : null}
           {hr && !forWhom ? (
             <>
               <Field label={t("Who can see it")} htmlFor="audience">
@@ -454,6 +464,45 @@ export function SignaturePad({ requestId, name }: { requestId: string; name: str
         </Button>
       </div>
       <p className="text-ink-3 text-xs">{t("We record the time, your IP address and the document's fingerprint with your signature.")}</p>
+    </form>
+  );
+}
+
+/** Set or clear when a personal document runs out (passport, visa, permit, licence). */
+export function ExpiryEditor({ id, value }: { id: string; value: string | null }) {
+  const t = useT();
+  const router = useRouter();
+  const [date, setDate] = useState(value ?? "");
+  const [pending, start] = useTransition();
+  const save = (v: string | null) =>
+    start(async () => {
+      const r = await setDocumentExpiry(id, v);
+      if (r.ok) {
+        toast.success(r.message);
+        router.refresh();
+      } else toast.error(r.error);
+    });
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(date || null);
+      }}
+    >
+      <Field label={t("Valid until")} htmlFor="doc-expires" hint={t("HR+ reminds the person and HR 60, 30 and 7 days before, and on the day.")}>
+        <input id="doc-expires" type="date" className="field" value={date} min="2000-01-01" max="2100-12-31" onChange={(e) => setDate(e.target.value)} />
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={pending || date === (value ?? "")}>
+          {t("Save")}
+        </Button>
+        {value ? (
+          <Button type="button" variant="ghost" disabled={pending} onClick={() => (setDate(""), save(null))}>
+            {t("Remove date")}
+          </Button>
+        ) : null}
+      </div>
     </form>
   );
 }

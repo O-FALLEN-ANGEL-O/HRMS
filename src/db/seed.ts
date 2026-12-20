@@ -2345,6 +2345,41 @@ export function buildSeedStatements(orgId: string, today: string, opts: { includ
       })),
     ),
   );
+  // Scanned identity papers with expiry dates, so "Expiring soon" and the reminders have something to show.
+  const scans = [
+    { id: "doc_pass_e004", title: "Passport", who: "E004", file: "passport.txt", expires: addDays(today, 24), d: 300 },
+    { id: "doc_visa_e022", title: "UK work visa", who: "E022", file: "brp-visa.txt", expires: addDays(today, -3), d: 380 },
+    { id: "doc_dl_e010", title: "Driving licence", who: "E010", file: "driving-licence.txt", expires: addDays(today, 52), d: 200 },
+    { id: "doc_pass_e002", title: "Passport", who: "E002", file: "passport.txt", expires: addDays(today, 900), d: 500 },
+  ];
+  const scanText = (title: string) => `${title} (demo placeholder: the real scan would be here).`;
+  out.push(
+    ...insert(
+      "documents",
+      scans.map((x) => ({
+        id: x.id,
+        title: x.title,
+        kind: "identity",
+        employee_id: empId(x.who),
+        uploaded_by: empId(x.who),
+        file_name: x.file,
+        mime: "text/plain",
+        size: new TextEncoder().encode(scanText(x.title)).length,
+        chunks: 1,
+        body: null,
+        sha256: sha256HexSync(scanText(x.title)),
+        audience: "employee",
+        requires_ack: 0,
+        contains_pay: 0,
+        expires_on: x.expires,
+        created_at: created(x.d),
+      })),
+    ),
+    ...insert(
+      "document_chunks",
+      scans.map((x) => ({ document_id: x.id, idx: 0, data: btoa(scanText(x.title)) })),
+    ),
+  );
   const docHash = (id: string) => sha256HexSync(docRows.find((d) => d.id === id)!.body);
   const signature = "M10 40 C 30 10, 50 10, 60 35 S 90 60, 110 30 S 140 10, 160 38 M 60 45 L 150 45";
   out.push(

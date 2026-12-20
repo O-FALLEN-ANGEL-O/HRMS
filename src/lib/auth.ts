@@ -2,10 +2,11 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { currentOrgId, orgDb, schema, SESSION_COOKIE } from "@/db/client";
 import type { Role } from "@/db/schema";
 import { parseWeekend } from "./countries";
+import { sessionKey, sessionKeys } from "./session-key";
 
 const SESSION_DAYS = 14;
 
@@ -23,7 +24,7 @@ export async function createSession(orgId: string, employeeId: string, opts: { r
   const id = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
   const expiresAt = new Date(Date.now() + (remember ? SESSION_DAYS : 1) * 86_400_000).toISOString();
   await db.batch([
-    db.insert(schema.sessions).values({ id, employeeId, expiresAt }),
+    db.insert(schema.sessions).values({ id: await sessionKey(id), employeeId, expiresAt }),
     db.update(schema.employees).set({ lastSeenAt: new Date().toISOString() }).where(eq(schema.employees.id, employeeId)),
   ]);
   const jar = await cookies();
@@ -39,10 +40,11 @@ export async function createSession(orgId: string, employeeId: string, opts: { r
 export async function destroySession() {
   const jar = await cookies();
   const [orgId, id] = (jar.get(SESSION_COOKIE)?.value ?? "").split(".");
-  if (orgId && id) {
+  const keys = id ? await sessionKeys(id) : [];
+  if (orgId && keys.length) {
     try {
       const db = await orgDb(orgId);
-      await db.delete(schema.sessions).where(eq(schema.sessions.id, id));
+      await db.delete(schema.sessions).where(inArray(schema.sessions.id, keys));
     } catch {
       // The company may no longer exist; clearing the cookie is enough.
     }
@@ -55,7 +57,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const orgId = await currentOrgId();
   if (!orgId) return null;
   const id = (await cookies()).get(SESSION_COOKIE)?.value.split(".")[1];
-  if (!id) return null;
+  const keys = id ? await sessionKeys(id) : [];
+  if (!keys.length) return null;
   const db = await orgDb(orgId);
   // One round trip: session, employee, team, office and how many people report to them.
   const rows = await db
@@ -69,7 +72,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     .innerJoin(schema.employees, eq(schema.sessions.employeeId, schema.employees.id))
     .leftJoin(schema.departments, eq(schema.employees.departmentId, schema.departments.id))
     .leftJoin(schema.offices, eq(schema.employees.officeId, schema.offices.id))
-    .where(and(eq(schema.sessions.id, id), gt(schema.sessions.expiresAt, new Date().toISOString())))
+    .where(and(inArray(schema.sessions.id, keys), gt(schema.sessions.expiresAt, new Date().toISOString())))
     .limit(1);
   const row = rows[0];
   if (!row || row.e.status === "exited") return null;

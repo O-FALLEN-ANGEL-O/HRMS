@@ -70,6 +70,11 @@ const uploadSchema = z.object({
   employeeId: z.string().optional(),
   audience: z.enum(["everyone", "people_team", "employee"]).optional(),
   requiresAck: z.enum(["on"]).optional(),
+  expiresOn: z
+    .string()
+    .regex(/^(20\d\d|2100)-\d\d-\d\d$/)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
 });
 
 export async function uploadDocument(_: unknown, fd: FormData) {
@@ -107,6 +112,7 @@ export async function uploadDocument(_: unknown, fd: FormData) {
         sha256: sha,
         audience: owner ? "employee" : (v.audience ?? "everyone"),
         requiresAck: !owner && !!v.requiresAck,
+        expiresOn: owner ? (v.expiresOn ?? null) : null,
       }),
       // One chunk per statement keeps each row's parameter under the size limit.
       ...chunks.map((c) => db.insert(documentChunks).values(c)),
@@ -117,6 +123,28 @@ export async function uploadDocument(_: unknown, fd: FormData) {
     await audit(user.id, "document.upload", "document", id, { size: bytes.length });
     refresh();
     return { message: t("Uploaded {title}.", { title: v.title }) };
+  });
+}
+
+/** Sets or clears when a personal document runs out. The People team or the document's owner. */
+export async function setDocumentExpiry(id: string, expiresOn: string | null) {
+  return run(async (t) => {
+    const user = await requireUser();
+    await throttle("fast", "setDocumentExpiry", user.id);
+    const date = expiresOn
+      ? z
+          .string()
+          .regex(/^(20\d\d|2100)-\d\d-\d\d$/)
+          .parse(expiresOn)
+      : null;
+    const db = await getDb();
+    const doc = await db.query.documents.findFirst({ where: eq(documents.id, z.string().max(64).parse(id)) });
+    if (!doc?.employeeId) throw new UserError(t("Document not found."));
+    assert(isPeopleTeam(user) || doc.employeeId === user.id, t("You don't have access to that."));
+    await db.update(documents).set({ expiresOn: date }).where(eq(documents.id, doc.id));
+    await audit(user.id, "document.expiry", "document", doc.id, { expiresOn: date });
+    refresh(doc.id);
+    return { message: date ? t("Saved. HR+ will remind you before it runs out.") : t("Expiry date removed.") };
   });
 }
 

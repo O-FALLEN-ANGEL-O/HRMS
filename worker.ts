@@ -74,10 +74,18 @@ export default {
       if (origin && new URL(origin).host !== new URL(request.url).host) return new Response("Forbidden", { status: 403 });
       const raw = (request.headers.get("Cookie") ?? "").split(/;\s*/).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
       const [orgId, sessionId] = decodeURIComponent(raw?.slice(SESSION_COOKIE.length + 1) ?? "").split(".");
-      if (!orgId || !sessionId || !/^[a-z0-9-]{3,40}$/.test(orgId)) return new Response("Not signed in", { status: 401 });
+      if (!orgId || !/^[a-z0-9-]{3,40}$/.test(orgId) || !/^[0-9a-f]{64}$/.test(sessionId ?? "")) return new Response("Not signed in", { status: 401 });
+      // Only real companies: a made-up id would otherwise create an empty database object.
+      if (orgId !== "demo") {
+        const known = await env.DB.prepare("SELECT 1 FROM orgs WHERE id = ?")
+          .bind(orgId)
+          .first()
+          .catch(() => null);
+        if (!known) return new Response("Not signed in", { status: 401 });
+      }
       const stub = env.ORG.get(env.ORG.idFromName(orgId));
       const url = new URL(request.url);
-      url.searchParams.set("s", sessionId);
+      url.searchParams.set("s", sessionId!);
       return stub.fetch(new Request(url, request));
     }
     try {
@@ -100,8 +108,10 @@ export default {
         const { results } = await env.DB.prepare("SELECT id FROM orgs WHERE is_demo = 0").all<{ id: string }>();
         for (const { id } of results) {
           try {
-            const n = await env.ORG.get(env.ORG.idFromName(id)).remindStale();
-            if (n) console.log(`reminders ${id}: ${n}`);
+            const org = env.ORG.get(env.ORG.idFromName(id));
+            const n = await org.remindStale();
+            const x = await org.remindExpiring();
+            if (n || x) console.log(`reminders ${id}: ${n} approvals, ${x} expiring documents`);
           } catch (err) {
             console.warn(`reminders ${id} failed`, err);
           }
