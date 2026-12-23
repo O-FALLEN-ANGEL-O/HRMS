@@ -5,13 +5,13 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 const CSP = [
   "default-src 'self'",
   // Cloudflare Web Analytics (cookieless) is injected by the platform.
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.cloudflareinsights.com",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.cloudflareinsights.com https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self' https://cloudflareinsights.com",
   "media-src 'self' blob:",
-  "frame-src 'self'",
+  "frame-src 'self' https://challenges.cloudflare.com",
   "frame-ancestors 'self'",
   "object-src 'none'",
   "base-uri 'self'",

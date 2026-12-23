@@ -61,10 +61,10 @@ export default async function ApprovalsPage() {
         title: a.title,
         place: office?.city ?? null,
         mine: a.managerId === user.id,
-        headline: t("{n} day(s) of {type}", { n: a.r.days, type: t(a.type).toLowerCase() }),
+        headline: t(a.r.days === 1 ? "{n} day of {type}" : "{n} days of {type}", { n: a.r.days, type: t(a.type).toLowerCase() }),
         detail:
           `${day(a.r.startDate)}${a.r.endDate !== a.r.startDate ? ` – ${day(a.r.endDate)}` : ""}` +
-          (holidaysInside ? `, ${t("includes {n} holiday(s)", { n: holidaysInside })}` : ""),
+          (holidaysInside ? `, ${t(holidaysInside === 1 ? "includes {n} holiday" : "includes {n} holidays", { n: holidaysInside })}` : ""),
         reason: a.r.reason,
         createdAt: a.r.createdAt,
         context: [
@@ -181,7 +181,10 @@ export default async function ApprovalsPage() {
               <span>
                 <span className="font-medium">{t("Timesheets")}</span>
                 <span className="text-ink-2 block text-sm">
-                  {t("{n} weeks to approve · {h} h", { n: sheets.length, h: fmtMinutes(sheets.reduce((a, s) => a + s.total, 0)) })}
+                  {t(sheets.length === 1 ? "{n} week to approve · {h} h" : "{n} weeks to approve · {h} h", {
+                    n: sheets.length,
+                    h: fmtMinutes(sheets.reduce((a, s) => a + s.total, 0)),
+                  })}
                 </span>
               </span>
               <span className="text-sm font-medium underline">{t("Review")}</span>

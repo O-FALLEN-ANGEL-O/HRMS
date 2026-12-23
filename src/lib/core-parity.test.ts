@@ -57,3 +57,14 @@ describe("Rust core matches the TypeScript reference", () => {
     expect(workingDays("2026-12-25", "2026-12-21")).toBe(0);
   });
 });
+
+import { quoteTs } from "./plans";
+import { rustQuote } from "./core-wasm";
+
+describe("billing quotes", () => {
+  it("Rust and TypeScript agree", () => {
+    for (const n of [0, 1, 9, 10, 11, 25, 137, 999, 10.5])
+      for (const unit of [99, 2])
+        for (const yearly of [false, true]) for (const tax of [0, 18]) expect(rustQuote(n, unit, yearly, tax)).toEqual(quoteTs(n, unit, yearly, tax));
+  });
+});

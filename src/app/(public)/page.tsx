@@ -102,7 +102,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
         description: SUMMARY,
         featureList: FEATURES,
         dateModified: SITE_UPDATED,
-        offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free while in preview" },
+        offers: [
+          { "@type": "Offer", name: "Free", price: "0", priceCurrency: "INR", description: "Every feature for up to 10 people" },
+          {
+            "@type": "Offer",
+            name: "Growth",
+            price: "99",
+            priceCurrency: "INR",
+            description: "Per active person per month, plus GST. Yearly billing: 2 months free. 30-day free trial.",
+            url: "https://hr.praxel.space/pricing",
+          },
+        ],
         author: { "@id": `${app}/#maker` },
       },
       {

@@ -14,6 +14,24 @@ export function SiteFooter({ t }: { t: (s: string, v?: Record<string, string | n
           </a>
         </p>
         <nav aria-label={t("Legal")} className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link className="hover:text-ink" href="/features">
+            {t("Features")}
+          </Link>
+          <Link className="hover:text-ink" href="/pricing">
+            {t("Pricing")}
+          </Link>
+          <Link className="hover:text-ink" href="/help">
+            {t("Help")}
+          </Link>
+          <Link className="hover:text-ink" href="/changelog">
+            {t("What's new")}
+          </Link>
+          <Link className="hover:text-ink" href="/support">
+            {t("Contact")}
+          </Link>
+          <Link className="hover:text-ink" href="/status">
+            {t("Status")}
+          </Link>
           <Link className="hover:text-ink" href="/terms">
             {t("Terms")}
           </Link>

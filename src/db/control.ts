@@ -15,6 +15,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS login_failures (key TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures (key, at)`,
   `CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  // One row per company that has started paying (or tried to). No row = trial, then Free.
+  `CREATE TABLE IF NOT EXISTS billing (org_id TEXT PRIMARY KEY, plan TEXT NOT NULL DEFAULT 'free', status TEXT NOT NULL DEFAULT 'none', period TEXT NOT NULL DEFAULT 'monthly', currency TEXT NOT NULL DEFAULT 'INR', seats INTEGER NOT NULL DEFAULT 0, provider_sub_id TEXT, current_period_end TEXT, cancel_at_period_end INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS billing_sub ON billing (provider_sub_id)`,
 ];
 
 let ready: Promise<D1Database> | null = null;
@@ -145,4 +148,77 @@ export async function appSecret(key: string, create: () => Promise<string>): Pro
   await db.prepare("INSERT OR IGNORE INTO app_secrets (key, value) VALUES (?, ?)").bind(key, value).run();
   // Another request may have won the race; use whatever was stored.
   return (await db.prepare("SELECT value FROM app_secrets WHERE key = ?").bind(key).first<{ value: string }>())!.value;
+}
+
+export async function orgInfo(id: string): Promise<OrgRow | null> {
+  const db = await control();
+  return (await db.prepare("SELECT * FROM orgs WHERE id = ?").bind(id).first<OrgRow>()) ?? null;
+}
+
+export type BillingRow = {
+  org_id: string;
+  plan: "free" | "growth" | "enterprise";
+  status: "none" | "created" | "active" | "past_due" | "cancelled";
+  period: "monthly" | "yearly";
+  currency: "INR" | "USD";
+  seats: number;
+  provider_sub_id: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: number;
+  updated_at: string;
+};
+
+export async function getBilling(orgId: string): Promise<BillingRow | null> {
+  const db = await control();
+  return (await db.prepare("SELECT * FROM billing WHERE org_id = ?").bind(orgId).first<BillingRow>()) ?? null;
+}
+
+export async function billingBySubscription(subId: string): Promise<BillingRow | null> {
+  const db = await control();
+  return (await db.prepare("SELECT * FROM billing WHERE provider_sub_id = ?").bind(subId).first<BillingRow>()) ?? null;
+}
+
+export async function saveBilling(orgId: string, patch: Partial<Omit<BillingRow, "org_id" | "updated_at">>) {
+  const db = await control();
+  const cur = await getBilling(orgId);
+  const row = {
+    plan: "free",
+    status: "none",
+    period: "monthly",
+    currency: "INR",
+    seats: 0,
+    provider_sub_id: null,
+    current_period_end: null,
+    cancel_at_period_end: 0,
+    ...(cur ?? {}),
+    ...patch,
+  } as BillingRow;
+  await db
+    .prepare(
+      `INSERT INTO billing (org_id, plan, status, period, currency, seats, provider_sub_id, current_period_end, cancel_at_period_end, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(org_id) DO UPDATE SET plan = excluded.plan, status = excluded.status, period = excluded.period, currency = excluded.currency,
+         seats = excluded.seats, provider_sub_id = excluded.provider_sub_id, current_period_end = excluded.current_period_end,
+         cancel_at_period_end = excluded.cancel_at_period_end, updated_at = excluded.updated_at`,
+    )
+    .bind(
+      orgId,
+      row.plan,
+      row.status,
+      row.period,
+      row.currency,
+      row.seats,
+      row.provider_sub_id,
+      row.current_period_end,
+      row.cancel_at_period_end,
+      new Date().toISOString(),
+    )
+    .run();
+}
+
+/** Companies with a live subscription, for the nightly seat sync. */
+export async function activeSubscriptions(): Promise<BillingRow[]> {
+  const db = await control();
+  const { results } = await db.prepare("SELECT * FROM billing WHERE status IN ('active','past_due') AND provider_sub_id IS NOT NULL").all<BillingRow>();
+  return results;
 }

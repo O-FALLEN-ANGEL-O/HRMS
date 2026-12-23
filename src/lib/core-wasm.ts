@@ -12,6 +12,7 @@ type Core = {
   payslip(p: number, n: number): bigint;
   csv(p: number, n: number): bigint;
   working_days(start: number, end: number, holidays: number, n: number, weekendMask: number): number;
+  billing_quote(employees: number, unit: number, yearly: number, taxPct: number, out: number): void;
   hrp_alloc(n: number): number;
   hrp_free(p: number, n: number): void;
 };
@@ -65,4 +66,15 @@ export function rustWorkingDays(start: string, end: string, holidays: string[], 
   const n = c.working_days(dayNum(start), dayNum(end), p, hs.length, mask);
   if (hs.length) c.hrp_free(p, Math.ceil(hs.length / 2));
   return n >>> 0;
+}
+
+/** Subscription quote through Rust, or null if the core isn't loaded yet. */
+export function rustQuote(employees: number, unit: number, yearly: boolean, taxPct: number): [number, number, number, number] | null {
+  const c = rustCore();
+  if (!c) return null;
+  const p = c.hrp_alloc(4);
+  c.billing_quote(employees, unit, yearly ? 1 : 0, taxPct, p);
+  const q = Array.from(new Float64Array(c.memory.buffer, p, 4)) as [number, number, number, number];
+  c.hrp_free(p, 4);
+  return q;
 }

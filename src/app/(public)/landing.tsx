@@ -162,6 +162,12 @@ export function Landing({
           <a href="#try" className="text-ink-2 hover:text-ink hidden px-2 text-sm font-medium sm:inline">
             {t("Live demo")}
           </a>
+          <Link href="/features" className="text-ink-2 hover:text-ink hidden px-2 text-sm font-medium md:inline">
+            {t("Features")}
+          </Link>
+          <Link href="/pricing" className="text-ink-2 hover:text-ink hidden px-2 text-sm font-medium sm:inline">
+            {t("Pricing")}
+          </Link>
           {continueAs ? (
             <Button asChild variant="outline" size="sm">
               <a href={continueAs.href}>{t("Continue as {name}", { name: continueAs.name.split(" ")[0]! })}</a>
@@ -201,7 +207,7 @@ export function Landing({
               </Button>
             </div>
             <p style={{ ["--delay" as string]: "500ms" }} className="rise-in text-ink-3 mt-4 text-sm">
-              {t("Free while in preview. No card needed.")}
+              {t("Free for up to 10 people. No card needed.")}
             </p>
             {error ? (
               <p className="bg-rose-soft text-rose mt-4 rounded-lg px-3 py-2 text-sm">{t("That person couldn't be signed in. Pick someone from the list.")}</p>

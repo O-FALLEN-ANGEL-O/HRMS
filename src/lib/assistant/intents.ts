@@ -220,7 +220,47 @@ export const GUIDE: GuideEntry[] = [
     personas: STAFF,
     body: "Settings → Assistant shows the questions people ask most, the ones it couldn't answer, and how helpful answers were rated, so you can add missing policies.",
   },
+  {
+    title: "Getting started as an admin",
+    href: "/setup",
+    personas: STAFF,
+    body: "After sign-up, the setup steps walk you through company basics, offices (each with its own country, currency, time zone and weekend), departments and importing people from a spreadsheet. Then check Settings → Leave & holidays and Payroll rules for each country, and invite your team; each person gets a link to set their password.",
+  },
+  {
+    title: "Importing people from a spreadsheet",
+    href: "/setup",
+    personas: STAFF,
+    body: "Paste rows with name, email and title; team, office, manager_email, joined_on, annual_pay and role are optional. HR+ checks every row first and lists problems by line number, then adds the valid ones and sends invite links.",
+  },
+  {
+    title: "Plans and billing",
+    href: "/settings/billing",
+    personas: ["admin"],
+    body: "Free covers every feature for up to 10 active people. Growth is per active person a month, with 2 months free on yearly billing, paid through Razorpay with a GST invoice. Settings → Plan & billing shows your plan, trial days left, headcount and invoices, and lets you upgrade or cancel. Cancelling keeps Growth until the end of the paid period, and nothing is ever locked.",
+  },
+  {
+    title: "Passports, visas and expiry reminders",
+    href: "/documents",
+    body: "When you upload an identity document, add its Valid until date (or set it later on the document page). HR+ reminds you and HR 60, 30 and 7 days before, and on the day. HR sees everything expiring soon on Documents.",
+  },
+  {
+    title: "Two-step sign-in",
+    href: "/account",
+    body: "Turn it on in My profile → Two-step sign-in with any authenticator app. Each 6-digit code works once. If you lose your phone, an admin can reset it for you.",
+  },
+  {
+    title: "Exporting your data",
+    href: "/account",
+    body: "Anyone can download their own records from My profile. Admins can export the whole company from Settings → Company, and HR can download CSVs (people, attendance, leave, payroll) from each page's Export button.",
+  },
 ];
+
+/** URL-friendly name for a guide entry (help centre pages). */
+export const guideSlug = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 export function guideFor(persona: Persona): GuideEntry[] {
   return GUIDE.filter((g) => !g.personas || g.personas.includes(persona));

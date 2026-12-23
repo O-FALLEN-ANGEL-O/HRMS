@@ -50,6 +50,102 @@ function withCachePolicy(request: Request, res: Response): Response {
   return out;
 }
 
+/**
+ * Nightly: each paying company's Razorpay quantity follows its active headcount (never below 11),
+ * changing at the next renewal so nobody is charged mid-period.
+ */
+async function syncSeats(env: CloudflareEnv) {
+  const e = env as unknown as { RAZORPAY_KEY_ID?: string; RAZORPAY_KEY_SECRET?: string };
+  if (!e.RAZORPAY_KEY_ID || !e.RAZORPAY_KEY_SECRET) return;
+  const { results } = await env.DB.prepare(
+    "SELECT org_id, seats, provider_sub_id FROM billing WHERE status = 'active' AND provider_sub_id IS NOT NULL AND cancel_at_period_end = 0",
+  )
+    .all<{ org_id: string; seats: number; provider_sub_id: string }>()
+    .catch(() => ({ results: [] as { org_id: string; seats: number; provider_sub_id: string }[] }));
+  for (const b of results) {
+    const active = await env.ORG.get(env.ORG.idFromName(b.org_id)).activeCount();
+    const want = Math.max(11, active);
+    if (want === b.seats) continue;
+    const res = await fetch(`https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(b.provider_sub_id)}`, {
+      method: "PATCH",
+      headers: { authorization: `Basic ${btoa(`${e.RAZORPAY_KEY_ID}:${e.RAZORPAY_KEY_SECRET}`)}`, "content-type": "application/json" },
+      body: JSON.stringify({ quantity: want, schedule_change_at: "cycle_end" }),
+    });
+    if (res.ok) await env.DB.prepare("UPDATE billing SET seats = ?, updated_at = ? WHERE org_id = ?").bind(want, new Date().toISOString(), b.org_id).run();
+    else console.warn(`seat sync ${b.org_id}: ${res.status}`);
+  }
+}
+
+/**
+ * A short email series for new companies' admins, each sent once and only when it still helps:
+ * day 1 invite your team, day 7 run your first payroll, 7 days before the trial ends (if over Free's 10 people).
+ */
+async function onboardingEmails(env: CloudflareEnv) {
+  const e = env as unknown as { RESEND_API_KEY?: string; EMAIL_FROM?: string };
+  if (!e.RESEND_API_KEY || !e.EMAIL_FROM) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS nudges (org_id TEXT NOT NULL, kind TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (org_id, kind))").run();
+  const since = new Date(Date.now() - 40 * 86_400_000).toISOString();
+  const { results } = await env.DB.prepare(
+    "SELECT o.id, o.name, o.created_at FROM orgs o LEFT JOIN billing b ON b.org_id = o.id WHERE o.is_demo = 0 AND o.created_at >= ? AND (b.status IS NULL OR b.status NOT IN ('active','past_due'))",
+  )
+    .bind(since)
+    .all<{ id: string; name: string; created_at: string }>()
+    .catch(async () =>
+      env.DB.prepare("SELECT id, name, created_at FROM orgs WHERE is_demo = 0 AND created_at >= ?")
+        .bind(since)
+        .all<{ id: string; name: string; created_at: string }>(),
+    );
+  const app = "https://hr.praxel.space";
+  for (const org of results) {
+    const age = Math.floor((Date.now() - Date.parse(org.created_at)) / 86_400_000);
+    const facts = await env.ORG.get(env.ORG.idFromName(org.id)).onboardingFacts();
+    const pick =
+      age >= 1 && age < 4 && facts.active < 3
+        ? {
+            kind: "invite",
+            subject: `Bring your team into ${org.name} on HR+`,
+            text: "HR+ gets useful once your team is in: leave requests, approvals and payslips all need people.\n\nAdd them one by one, or paste a spreadsheet (name, email, title) and HR+ sends each person a link to set their password.",
+            label: "Add your people",
+            path: "/people",
+          }
+        : age >= 7 && age < 12 && facts.payrollRuns === 0 && facts.active >= 3
+          ? {
+              kind: "payroll",
+              subject: "Try a payroll run (nothing is paid until you finalise)",
+              text: `Payroll in HR+ works out gross, deductions, tax and net for everyone in ${org.name} from your country rules, and shows the lot before anything is final.\n\nStart a draft run for this month to check the numbers.`,
+              label: "Open payroll",
+              path: "/payroll",
+            }
+          : age >= 23 && age < 30 && facts.active > 10
+            ? {
+                kind: "trial",
+                subject: "Your HR+ Growth trial ends in a week",
+                text: `${org.name} has ${facts.active} people in HR+. The Free plan covers 10, so after the trial you'll keep everything but won't be able to add people until you upgrade.\n\nGrowth is per active person a month, with 2 months free on yearly billing.`,
+                label: "See plans",
+                path: "/settings/billing",
+              }
+            : null;
+    if (!pick) continue;
+    const fresh = await env.DB.prepare("INSERT OR IGNORE INTO nudges (org_id, kind, sent_at) VALUES (?, ?, ?)")
+      .bind(org.id, pick.kind, new Date().toISOString())
+      .run();
+    if (!fresh.meta.changes) continue;
+    for (const a of facts.admins) {
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { authorization: `Bearer ${e.RESEND_API_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          from: e.EMAIL_FROM,
+          reply_to: "contact@praxel.space",
+          to: [a.email],
+          subject: pick.subject,
+          text: `Hi ${a.name.split(" ")[0]},\n\n${pick.text}\n\n${pick.label}: ${app}${pick.path}\n\nReply to this email if anything is unclear; a person reads it.\n\nPrajwal, HR+\n\nYou get this because you're an admin of ${org.name} on HR+. Turn off emails in My profile.`,
+        }),
+      }).catch(() => null);
+    }
+  }
+}
+
 export default {
   async fetch(request: Request, env: CloudflareEnv, ctx: ExecutionContext) {
     // Maintenance mode: set the MAINTENANCE variable to "true" in the Cloudflare
@@ -135,5 +231,7 @@ export default {
         }
       })().catch((err) => console.warn("reminders failed", err)),
     );
+    ctx.waitUntil(syncSeats(env).catch((err) => console.warn("seat sync failed", err)));
+    ctx.waitUntil(onboardingEmails(env).catch((err) => console.warn("onboarding emails failed", err)));
   },
 } satisfies ExportedHandler<CloudflareEnv>;

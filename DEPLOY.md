@@ -87,3 +87,29 @@ Contact address used across the app, legal pages, `security.txt`, email reply-to
 ## Leaked or old keys
 
 Secrets live only in Cloudflare (`wrangler secret put`), never in the repo. If one leaks: create a new key at the provider (Resend, Upstash), `npx wrangler secret put NAME`, then delete the old key at the provider. Company API keys are hashed in the database; an admin can revoke one in Settings → Integrations and make a new one.
+
+## Billing (Razorpay)
+
+Paid plans stay off until these are set. Until then "Upgrade" tells admins to email contact@praxel.space.
+
+1. Create a Razorpay account and complete KYC (needed for live payments and GST invoices).
+2. In Razorpay → Subscriptions → Plans, create per-unit plans (the quantity is the number of people):
+   - `₹99` monthly, and `₹990` yearly (12 months for the price of 10), currency INR, GST 18% added.
+   - Optional for companies outside India: `$2` monthly and `$20` yearly in USD (needs international payments switched on).
+3. Razorpay → Settings → Webhooks: add `https://hr.praxel.space/api/billing/razorpay` with a secret, events `subscription.*`.
+4. Add the keys to the Worker:
+   ```bash
+   npx wrangler secret put RAZORPAY_KEY_ID
+   npx wrangler secret put RAZORPAY_KEY_SECRET
+   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
+   npx wrangler secret put RAZORPAY_PLAN_INR_MONTHLY   # plan_...
+   npx wrangler secret put RAZORPAY_PLAN_INR_YEARLY
+   # optional: RAZORPAY_PLAN_USD_MONTHLY, RAZORPAY_PLAN_USD_YEARLY
+   ```
+5. Test with Razorpay's test keys first: upgrade from Settings → Plan & billing, pay with a test card, and check the plan turns to Growth.
+
+Seats follow each company's active headcount every night (never below 11), changing at the next renewal.
+
+## Human check (Turnstile)
+
+Cloudflare dashboard → Turnstile → add hr.praxel.space. Then `npx wrangler secret put TURNSTILE_SECRET` and add `"TURNSTILE_SITE_KEY": "0x..."` under `vars` in `wrangler.jsonc`. Sign-up and the contact form show the check once both are set.

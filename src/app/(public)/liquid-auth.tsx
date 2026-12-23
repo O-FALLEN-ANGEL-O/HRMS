@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AtSign, Building2, KeyRound, Loader2, LockKeyhole, Play, UserRound } from "lucide-react";
 import { requestPasswordReset, signIn, signUp } from "@/app/actions/auth";
+import { Turnstile } from "@/components/turnstile";
 import { useT } from "@/lib/i18n/client";
 import { LanguageMenu } from "@/components/language-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -18,6 +19,8 @@ export type SignupOptions = {
   countries: { code: string; name: string; flag: string }[];
   industries: { key: string; label: string }[];
   sizes: string[];
+  /** Cloudflare Turnstile site key; null when the human check isn't switched on. */
+  turnstile: string | null;
 };
 
 const DURATION = 1050;
@@ -495,7 +498,7 @@ function SignUpForm({ opts, onSwitch, idp = "" }: { opts: SignupOptions; onSwitc
   return (
     <div>
       <Heading idp={idp}>{t("Set up your company")}</Heading>
-      <p className="text-ink-2 mt-1 text-sm">{t("Free while in preview. Offices, people and policies come next.")}</p>
+      <p className="text-ink-2 mt-1 text-sm">{t("Free for up to 10 people, with a 30-day Growth trial. Offices, people and policies come next.")}</p>
       <Shake on={state}>
         <form action={action} className="mt-6 space-y-3" noValidate>
           <Field
@@ -546,6 +549,7 @@ function SignUpForm({ opts, onSwitch, idp = "" }: { opts: SignupOptions; onSwitc
           <Field id={`${idp}name`} name="name" label={t("Your name")} icon={<UserRound />} autoComplete="name" required error={err("name")} />
           <Field id={`${idp}email`} name="email" type="email" label={t("Work email")} icon={<AtSign />} autoComplete="email" required error={err("email")} />
           <PasswordField id={`${idp}password`} label={t("Password (10+ characters)")} autoComplete="new-password" minLength={10} error={err("password")} />
+          <Turnstile siteKey={opts.turnstile} />
           {state && !state.ok && !state.fieldErrors ? (
             <p role="alert" className="bg-rose-soft text-rose rounded-[10px] px-3 py-2 text-sm">
               {t(state.error)}

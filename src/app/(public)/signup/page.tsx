@@ -4,7 +4,7 @@ import { signupOptions } from "../signup-options";
 
 export const metadata: Metadata = {
   title: "Set up your company",
-  description: "Create your company on HR+ in five minutes. Free while in preview.",
+  description: "Create your company on HR+ in five minutes. Free for up to 10 people.",
   alternates: { canonical: "/signup" },
 };
 

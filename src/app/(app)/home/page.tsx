@@ -463,7 +463,11 @@ export default async function HomePage() {
       name: a.name,
       hue: a.hue,
       kind: t("Leave"),
-      what: t("{n} day(s) {type}, from {date}", { n: a.r.days, type: t(a.type).toLowerCase(), date: fmt.date(a.r.startDate) }),
+      what: t(a.r.days === 1 ? "{n} day {type}, from {date}" : "{n} days {type}, from {date}", {
+        n: a.r.days,
+        type: t(a.type).toLowerCase(),
+        date: fmt.date(a.r.startDate),
+      }),
       when: a.r.createdAt,
     })),
     ...approvals.regularizations.map((a) => ({

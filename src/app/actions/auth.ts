@@ -9,6 +9,7 @@ import { clearSignInFailures, orgsForEmail, recordSignInFailure, registerOrg, si
 import { createSession, destroySession } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { matchTotp } from "@/lib/totp";
+import { humanCheck } from "@/lib/turnstile";
 import { companyStatements } from "@/lib/company";
 import { INDUSTRIES, type Industry } from "@/lib/company-presets";
 import { COUNTRIES } from "@/lib/countries";
@@ -107,6 +108,7 @@ export async function signUp(_: unknown, fd: FormData): Promise<FormResult> {
   const v = parsed.data;
   const ip = (await headers()).get("cf-connecting-ip") ?? "local";
   if (!(await signupAllowed(ip))) return { ok: false, error: "Too many new companies from your network in the last hour. Try again later." };
+  if (!(await humanCheck(fd.get("cf-turnstile-response"), ip))) return { ok: false, error: "Please complete the human check, then try again." };
 
   const orgId = randomToken(8)
     .toLowerCase()

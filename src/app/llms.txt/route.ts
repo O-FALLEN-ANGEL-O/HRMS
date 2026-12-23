@@ -9,7 +9,7 @@ export function GET() {
 
 > ${SUMMARY}
 
-Free while in preview. Made by ${CONTACT.owner}, ${CONTACT.place}. Contact: ${CONTACT.email}
+Free for up to 10 people; Growth ₹99 per person a month in India ($2 elsewhere), see /pricing. Made by ${CONTACT.owner}, ${CONTACT.place}. Contact: ${CONTACT.email}
 
 ## Product
 

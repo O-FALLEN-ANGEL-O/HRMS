@@ -15,6 +15,7 @@ import { isLang } from "@/lib/i18n/core";
 import { baseUrl } from "@/lib/invites";
 import { addDays, newId, randomToken } from "@/lib/utils";
 import { sendEmail } from "@/lib/email";
+import { assertSeats } from "@/lib/billing";
 import { ROLES } from "@/db/schema";
 import { country as countryInfo } from "@/lib/countries";
 
@@ -190,6 +191,7 @@ export async function importPeople(csv: string, dryRun: boolean) {
     for (const v of valid) emailToId.set(v.email.toLowerCase(), v.id);
     if (dryRun) return { data: { added: valid.map((v) => ({ name: v.name, email: v.email, url: "" })), skipped } };
     if (!valid.length) throw new UserError(t("No rows could be imported. Fix the problems listed and try again."));
+    await assertSeats(user.orgId, valid.length, t);
 
     const count = await db.$count(schema.employees);
     const tokens = valid.map(() => randomToken(20));
