@@ -100,6 +100,47 @@ Everything below was tried against a local build as a hacker would, with `script
 | Session tokens stored hashed                                                                              | ✅  | The database keeps a SHA-256 of each session id (`h:` prefix), so a copy of it can't be used to sign in. Old raw rows still work until they expire (14 days). The live socket also checks the company exists before opening. Unit tested in `src/lib/session-key.test.ts`. |
 | Bot protection on sign-up                                                                                 | ⏳  | Rate limited. Add Turnstile if abuse shows up.                                                                                                                                                                                                                             |
 
+## 2c. Pen-test list (20 ways a stranger hacks a vibecoded app)
+
+| Attack                                    |     | Result in HR+                                                                                                                                       |
+| ----------------------------------------- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP/2 Rapid Reset                        | ✅  | Handled by Cloudflare's edge before the Worker.                                                                                                     |
+| Long usernames (bcrypt's 72-byte cut-off) | ✅  | PBKDF2, no truncation. Passwords capped at 200 characters on every form, sign-in included, so huge inputs can't burn CPU.                           |
+| SAML bypass                               | ➖  | No SAML.                                                                                                                                            |
+| nOAuth email spoof                        | ➖  | No "Sign in with Microsoft/Google". Emails are unique per company and set by HR.                                                                    |
+| GraphQL aliases                           | ➖  | No GraphQL.                                                                                                                                         |
+| 2FA code replay                           | ✅  | Fixed: the 30-second step of the last accepted code is stored (`employees.totp_last_step`, migration 0008), so a used code is refused. Unit tested. |
+| ReDoS                                     | ✅  | No user input goes through nested-quantifier regexes. Bodies are size-capped at the edge.                                                           |
+| JWT alg confusion                         | ➖  | No JWTs. Sessions are random ids stored hashed.                                                                                                     |
+| Request smuggling                         | ✅  | Cloudflare terminates HTTP. The Worker never parses raw HTTP.                                                                                       |
+| Cache poisoning                           | ✅  | Pages and APIs are `private, no-store` with `Vary: Cookie`. The app cache is keyed by internal names, never by request headers.                     |
+| Spoofed IP header                         | ✅  | Rate limits use `cf-connecting-ip`, set by Cloudflare. `X-Forwarded-For` is never trusted.                                                          |
+| Views bypass RLS                          | ➖  | No shared Postgres. Each company has its own database, and every query runs after a role check.                                                     |
+| `Math.random` tokens                      | ✅  | Tokens, session ids, invite and reset links use `crypto.getRandomValues`. `Math.random` only picks avatar colours.                                  |
+| Timing attack                             | ✅  | Unknown emails are hashed too. Tokens are looked up by hash.                                                                                        |
+| Padding oracle                            | ➖  | No CBC encryption.                                                                                                                                  |
+| Prototype pollution                       | ✅  | No deep merges of user JSON. Letter templates only fill their own fields (`Object.hasOwn`), so `{{constructor}}` stays as typed.                    |
+| Template injection                        | ✅  | Templates are plain `{{field}}` replacement, never evaluated.                                                                                       |
+| XXE file read                             | ➖  | No XML parsing.                                                                                                                                     |
+| WebSocket hijack                          | ✅  | The live socket checks `Origin`, needs a valid session and a registered company.                                                                    |
+| Unicode lookalike accounts                | ✅  | Emails are validated as ASCII and lower-cased everywhere they are stored (sign-up, invites, imports, hires).                                        |
+
+## 2d. Bad networks and odd timing
+
+| Case                        |     | What happens                                                                                                                                                       |
+| --------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Wi-Fi to data, signal drops | ✅  | Offline banner. A save that never reached the server shows "Couldn't reach HR+ … Nothing was saved" in the form, keeping what was typed. "Back online" toast.      |
+| Slow 3G                     | ✅  | After 6 seconds a form says "Still saving… please don't press Save again". Pages stream with skeletons.                                                            |
+| Hotel Wi-Fi blocks the API  | ✅  | Same as offline: clear message, form kept, network-specific error page ("Out of signal") instead of a generic crash.                                               |
+| API takes 30 seconds        | ✅  | Forms keep working and say so. The assistant gives up on the model after 12 s to start / 30 s total and answers from the rules.                                    |
+| AI provider down            | ✅  | Rules-based answers with sources.                                                                                                                                  |
+| Same request twice          | ✅  | Buttons disable while saving. Leave checks for overlaps, corrections for duplicates, expenses refuse an identical claim within 10 minutes, approvals check status. |
+| Login expires mid-form      | ✅  | The form says "You were signed out. Sign in again in another tab, then save", instead of jumping to sign-in and losing the text.                                   |
+| Image never loads           | ✅  | Avatars are drawn from initials. Photos have alt text.                                                                                                             |
+| Error, blank screen         | ✅  | Every route has an error page with "Try again".                                                                                                                    |
+| Push to a deleted post      | ✅  | Friendly 404 world, not a crash.                                                                                                                                   |
+| No signal after paying      | ➖  | No payments in the app.                                                                                                                                            |
+
 ## 2a. Rate limits, abuse and caching
 
 - [x] Edge guard in `worker.ts` (`src/edge/guard.ts`) runs before Next.js or any database: methods other than GET/HEAD/POST/OPTIONS refused (PUT/PATCH/DELETE only under /api), bodies over 10 MB → 413, URLs over 2 KB path / 4 KB query → 413, scanner probes (`.env`, `.git`, `wp-admin`, `*.php` and so on) → instant 404.
@@ -244,3 +285,63 @@ Every failure someone can hit gets a designed page, not a browser or host defaul
 | Em dashes in UI copy                                     | ✅  | Removed from UI strings.                                                    |
 | Glossy orbs on sign-in                                   | ➖  | Deliberate; requested from a reference design.                              |
 | Lucide icons                                             | ⏳  | Kept for consistency. Swap to a custom set later if wanted.                 |
+
+## 7a. Interaction craft (no AI-slop defaults)
+
+| Pattern                                  |     | Where                                                                                                                                     |
+| ---------------------------------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Dark mode wipe                           | ✅  | Appearance menu: the new theme spreads in a circle from the button (View Transitions). Instant with reduced motion.                       |
+| Number odometer                          | ✅  | Dashboard and analytics stats roll up digit by digit when they scroll into view. Numbers already on screen at load don't flicker.         |
+| Checkmark draw                           | ✅  | Approve/decline stamps a drawn check or cross before the row folds away.                                                                  |
+| Delete collapse                          | ✅  | Approved rows and dismissed items collapse instead of vanishing.                                                                          |
+| Toast stack                              | ✅  | Sonner stack, above the phone tab bar.                                                                                                    |
+| Shrinks on scroll                        | ✅  | The phone tab bar tucks to icons while scrolling down, labels return on scroll up.                                                        |
+| Floating pill and animated icons         | ✅  | The active tab has a sliding pill and the icon pops when it becomes active.                                                               |
+| Doherty threshold (respond under 400 ms) | ✅  | Approvals, reactions and toggles update instantly and roll back if the server says no. Link clicks show the next page's skeleton at once. |
+| Fitts's and Hick's laws                  | ✅  | Full-height tab targets, big primary buttons. Four tabs plus Pip, everything else under More.                                             |
+| Rubber band past the edge                | ✅  | Bottom sheets drag with elastic resistance.                                                                                               |
+| Reduced motion                           | ✅  | Every animation above has a `prefers-reduced-motion` fallback.                                                                            |
+| Not done on purpose                      | ➖  | Swipe-between-tabs and swipe-back gestures conflict with the browser's own back swipe on phones. Left out.                                |
+
+## 7b. Rust core
+
+| Item                                     |     | Notes                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pay engine (compa-ratio, merit, budgets) | ✅  | `rust/comp/src/lib.rs`, unchanged.                                                                                                                                                                                                                                                                                            |
+| Payroll and income tax                   | ✅  | `rust/comp/src/payroll.rs`: every payslip on the server is computed in Rust. The TypeScript reference stays for the first moments in the browser before the WASM loads. `core-parity.test.ts` checks both give identical results for all 5 country presets × 9 pay levels × proration × options × one-off pay and deductions. |
+| CSV exports                              | ✅  | `rust/comp/src/csv.rs`: byte-identical to the reference, formula injection blocked, JavaScript number formatting matched.                                                                                                                                                                                                     |
+| Working days (leave, timesheets)         | ✅  | `rust/comp/src/days.rs`, any weekend pattern plus holidays.                                                                                                                                                                                                                                                                   |
+| Build                                    | ✅  | `npm run wasm`; `cargo test` runs in CI. One `.wasm` (≈160 KB) for server and browser.                                                                                                                                                                                                                                        |
+
+## 7c. Cache policy
+
+| Response                              | Cache-Control                                                                                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hashed build files `/_next/static/*`  | `public, max-age=31536000, immutable`                                                                                                                                          |
+| `/comp.wasm` (same name each deploy)  | `public, max-age=3600, stale-while-revalidate=86400`                                                                                                                           |
+| Images, icons, `og.png`               | `public, max-age=86400, stale-while-revalidate=604800`                                                                                                                         |
+| `robots.txt`, `sitemap.xml`, manifest | `public, max-age=3600, stale-while-revalidate=86400`                                                                                                                           |
+| `llms.txt`                            | `public, max-age=86400`                                                                                                                                                        |
+| `sw.js`                               | `no-cache` (browsers always check for a new service worker)                                                                                                                    |
+| Cloudflare error pages `/errors/*`    | `public, max-age=300`                                                                                                                                                          |
+| Every page and API                    | `private, no-store` + `Vary: Cookie` (set by `worker.ts` for anything that didn't choose a policy). Documents and exports `private, no-store`, media `private` with a max-age. |
+| Where it's set                        | `public/_headers` (static files), `next.config.ts` (generated public files), `worker.ts` (everything else).                                                                    |
+| SSL                                   | Cloudflare edge certificate, HSTS 2 years with preload. Dashboard: SSL "Full (strict)", minimum TLS 1.2, Always Use HTTPS (Prajwal to confirm).                                |
+
+## 8. Operations
+
+| Item                              |     | Notes                                                                                                                                                                        |
+| --------------------------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI                                | ✅  | Typecheck, unit tests, Rust tests on every PR and push.                                                                                                                      |
+| Smoke tests and uptime            | ✅  | `.github/workflows/smoke.yml` runs `scripts/smoke.mjs` against the live site after each deploy and every 6 hours. A failed run emails the owner.                             |
+| Regression tests                  | ✅  | Playwright suites (flows, e2e, pay privacy, networks, expiry) plus `scripts/security/attack.cjs`, run on a local build before each PR.                                       |
+| Multiple devices                  | ✅  | Every page × 4 roles × phone and desktop sweep: no errors, no sideways scroll.                                                                                               |
+| Logs, error tracking, alerting    | ✅  | Workers observability logs every request and `console.error`. Smoke failures alert by email.                                                                                 |
+| Spend caps                        | ✅  | Workers Free plan has hard limits (no surprise bills). Workers AI stays in the free daily allocation, and the assistant is rate limited to 20 requests a minute per address. |
+| Backups and a tested restore      | ⏳  | 30-day point-in-time recovery (Durable Objects) and D1 Time Travel. Prajwal: run one restore on a copy.                                                                      |
+| Rollback plan                     | ✅  | `DEPLOY.md` → "When a deploy goes wrong": roll back in the dashboard or with `wrangler rollback`. Migrations only add.                                                       |
+| Secrets out of the repo, rotation | ✅  | `wrangler secret put` only. Rotation steps in `DEPLOY.md`.                                                                                                                   |
+| Staging                           | ⏳  | PR previews on Workers Builds fail at the moment, so local `wrangler dev` builds are the staging step.                                                                       |
+| Email auth (SPF, DKIM, DMARC)     | ⏳  | Prajwal: in Resend, verify praxel.space (adds SPF and DKIM), then add `_dmarc.praxel.space` TXT `v=DMARC1; p=quarantine; rua=mailto:contact@praxel.space`.                   |
+| Evals and prompt injection        | ✅  | The assistant only sees the asker's own data and treats sources as data. Fallback answers are tested.                                                                        |
+| README                            | ✅  | `README.md` and `DEPLOY.md`.                                                                                                                                                 |

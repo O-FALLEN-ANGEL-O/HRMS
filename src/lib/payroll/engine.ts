@@ -12,6 +12,8 @@
  * needs local review.
  */
 
+import { callText, rustCore } from "../core-wasm";
+
 export type Condition = { option: string; equals: string | number | boolean };
 
 /** What a percentage is taken of. A component code (e.g. "basic") or one of these. */
@@ -214,7 +216,19 @@ export function annualIncomeTax(r: IncomeTaxRule, annualIncome: number): number 
   return tax * (1 + (r.surcharge ?? 0) / 100);
 }
 
+/**
+ * Payslip maths. Runs in the Rust core (rust/comp/src/payroll.rs) whenever it's loaded, which on the
+ * server is always; `computePayslipTs` is the reference the Rust port is tested against.
+ */
 export function computePayslip(rules: PayrollRules, input: PayInput): PayslipResult {
+  const c = rustCore();
+  if (!c) return computePayslipTs(rules, input);
+  const out = JSON.parse(callText(c, "payslip", JSON.stringify({ rules, input }))) as PayslipResult & { error?: string };
+  if (out.error) throw new Error(out.error);
+  return out;
+}
+
+export function computePayslipTs(rules: PayrollRules, input: PayInput): PayslipResult {
   const options = { ...Object.fromEntries(rules.options.map((o) => [o.key, o.default])), ...(input.options ?? {}) };
   const d = rules.decimals;
   const monthlyPay = input.annualPay / 12;

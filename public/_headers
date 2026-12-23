@@ -1,0 +1,33 @@
+# Cache policy for static files (Cloudflare Workers Static Assets reads this file).
+# Rule of thumb: build files with a content hash are cached for a year; files that keep their name
+# across deploys are cached briefly and refreshed in the background; anything personal is never here.
+
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The Rust engine for the browser. Same name every deploy, so short and revalidated.
+/comp.wasm
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Content-Type: application/wasm
+
+/og.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/pwa-192.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/pwa-512.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# The service worker must always be checked for updates.
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
+
+/offline.html
+  Cache-Control: public, max-age=86400
+
+# Error pages that Cloudflare itself shows: fetched rarely, keep them fresh-ish.
+/errors/*
+  Cache-Control: public, max-age=300
+
+/BingSiteAuth.xml
+  Cache-Control: public, max-age=86400
