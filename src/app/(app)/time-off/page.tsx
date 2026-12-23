@@ -12,15 +12,29 @@ import { ApplyLeave, Balances, MyRequests, TeamCalendar, ClaimCompOff } from "./
 
 export const metadata = { title: "Time off" };
 
-export default async function TimeOffPage() {
+/** Shifts a YYYY-MM month by n months. */
+function shiftMonth(month: string, n: number) {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+export default async function TimeOffPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const user = await requireUser();
   const db = await getDb();
-  const [fmt, t] = await Promise.all([getFmt(), getT()]);
+  const [fmt, t, sp] = await Promise.all([getFmt(), getT(), searchParams]);
   const today = fmt.today();
   const year = today.slice(0, 4);
-  const monthStart = `${today.slice(0, 7)}-01`;
+  const thisMonth = today.slice(0, 7);
+  // Any month from 5 years back to 2 years ahead; anything else shows this month.
+  const asked = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") ? sp.month! : thisMonth;
+  const month = asked >= shiftMonth(thisMonth, -60) && asked <= shiftMonth(thisMonth, 24) ? asked : thisMonth;
+  const monthStart = `${month}-01`;
+  const monthEnd = addDays(`${shiftMonth(month, 1)}-01`, -1);
   const calStart = startOfWeek(monthStart, fmt.cfg.weekStart);
-  const calEnd = addDays(calStart, 41);
+  // Whole weeks until the month's last day is shown: 5 or 6 rows.
+  const weeks = Math.ceil((Math.round((Date.parse(monthEnd) - Date.parse(calStart)) / 86_400_000) + 1) / 7);
+  const calEnd = addDays(calStart, weeks * 7 - 1);
 
   // Calendar scope: People team sees everyone, managers their reports, others their department.
   const scope = isPeopleTeam(user)
@@ -57,14 +71,20 @@ export default async function TimeOffPage() {
         and(
           scope,
           inArray(schema.leaveRequests.status, ["approved", "pending"]),
-          lte(schema.leaveRequests.startDate, addDays(calEnd, 28)),
-          gte(schema.leaveRequests.endDate, addDays(calStart, -28)),
+          lte(schema.leaveRequests.startDate, calEnd),
+          gte(schema.leaveRequests.endDate, calStart),
         ),
       ),
     db
       .select()
       .from(schema.holidays)
-      .where(and(holidayScope(user.office), gte(schema.holidays.date, addDays(calStart, -28)), lte(schema.holidays.date, addDays(today, 365))))
+      .where(
+        and(
+          holidayScope(user.office),
+          gte(schema.holidays.date, calStart < today ? calStart : today),
+          lte(schema.holidays.date, calEnd > addDays(today, 365) ? calEnd : addDays(today, 365)),
+        ),
+      )
       .orderBy(schema.holidays.date),
   ]);
 
@@ -75,7 +95,7 @@ export default async function TimeOffPage() {
         description={t("Your balances for this year, your requests, and who's away.")}
         actions={
           <Suspense>
-            {isPeopleTeam(user) || user.reportCount > 0 ? <ExportButton href={`/api/csv/leave?month=${today.slice(0, 7)}`} label={t("Export CSV")} /> : null}
+            {isPeopleTeam(user) || user.reportCount > 0 ? <ExportButton href={`/api/csv/leave?month=${month}`} label={t("Export CSV")} /> : null}
             <ClaimCompOff today={today} />
             <ApplyLeave
               types={types.map((x) => ({
@@ -119,8 +139,15 @@ export default async function TimeOffPage() {
             bodyClassName="p-3 sm:p-5"
           >
             <TeamCalendar
+              key={month}
               start={calStart}
-              month={today.slice(0, 7)}
+              weeks={weeks}
+              month={month}
+              prevHref={`/time-off?month=${shiftMonth(month, -1)}`}
+              nextHref={`/time-off?month=${shiftMonth(month, 1)}`}
+              canPrev={shiftMonth(month, -1) >= shiftMonth(thisMonth, -60)}
+              canNext={shiftMonth(month, 1) <= shiftMonth(thisMonth, 24)}
+              isThisMonth={month === thisMonth}
               today={today}
               leave={teamLeave}
               holidays={holidays.filter((h) => !h.optional).map((h) => ({ date: h.date, name: h.name }))}

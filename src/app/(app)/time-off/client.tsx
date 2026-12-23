@@ -9,6 +9,7 @@ import { applyLeave, cancelLeave, claimCompOff } from "@/app/actions/workday";
 import { FormDialog } from "@/components/form-dialog";
 import { Button, EmptyState, Field, StatusPill, SubmitButton } from "@/components/ui";
 import { addDays, cn, isWeekend, workingDays } from "@/lib/utils";
+import Link from "@/components/link";
 import { useFmt, useT } from "@/lib/i18n/client";
 
 export function ApplyLeave({
@@ -256,16 +257,29 @@ export function MyRequests({
 
 type CalLeave = { id: string; employeeId: string; name: string; hue: number; start: string; end: string; status: string; type: string };
 
+/** A month of who's away. The arrows change `?month=`, so any month can be opened, linked and reloaded. */
 export function TeamCalendar({
   start,
+  weeks,
   month,
+  prevHref,
+  nextHref,
+  canPrev,
+  canNext,
+  isThisMonth,
   today,
   leave,
   holidays,
   meId,
 }: {
   start: string;
+  weeks: number;
   month: string;
+  prevHref: string;
+  nextHref: string;
+  canPrev: boolean;
+  canNext: boolean;
+  isThisMonth: boolean;
   today: string;
   leave: CalLeave[];
   holidays: { date: string; name: string }[];
@@ -273,27 +287,42 @@ export function TeamCalendar({
 }) {
   const t = useT();
   const fmt = useFmt();
-  const [offset, setOffset] = useState(0); // weeks shown start at `start`; arrows move a week
-  const days = useMemo(() => Array.from({ length: 35 }, (_, i) => addDays(start, i + offset * 7)), [start, offset]);
+  const days = useMemo(() => Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i)), [start, weeks]);
   const hol = new Map(holidays.map((h) => [h.date, h.name]));
   const wk = fmt.cfg.weekend;
   const outOn = (d: string) => leave.filter((l) => l.start <= d && l.end >= d && !isWeekend(d, wk) && !hol.has(d));
-  const label = fmt.date(days[14]!, { month: "long", year: "numeric" });
+  const label = fmt.date(`${month}-01`, { month: "long", year: "numeric" });
+  const nav = (href: string, enabled: boolean, label: string, icon: React.ReactNode) =>
+    enabled ? (
+      <Button variant="ghost" size="icon" asChild>
+        <Link href={href} scroll={false} aria-label={label}>
+          {icon}
+        </Link>
+      </Button>
+    ) : (
+      <Button variant="ghost" size="icon" disabled aria-label={label}>
+        {icon}
+      </Button>
+    );
 
   return (
     <div>
       <div className="mb-3 flex items-center justify-between px-2">
         <p className="font-display font-semibold">{label}</p>
         <div className="flex gap-1">
-          <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o - 1)} disabled={offset <= -4} aria-label={t("Previous week")}>
-            <ChevronLeft className="rtl:-scale-x-100" />
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setOffset(0)} disabled={offset === 0}>
-            {t("Today")}
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o + 1)} disabled={offset >= 4} aria-label={t("Next week")}>
-            <ChevronRight className="rtl:-scale-x-100" />
-          </Button>
+          {nav(prevHref, canPrev, t("Previous month"), <ChevronLeft className="rtl:-scale-x-100" />)}
+          {isThisMonth ? (
+            <Button variant="ghost" size="sm" disabled>
+              {t("Today")}
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/time-off" scroll={false}>
+                {t("Today")}
+              </Link>
+            </Button>
+          )}
+          {nav(nextHref, canNext, t("Next month"), <ChevronRight className="rtl:-scale-x-100" />)}
         </div>
       </div>
       <div
