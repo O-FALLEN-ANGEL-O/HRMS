@@ -9,6 +9,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { MIGRATIONS } from "./migrations.gen";
 import { buildSeedStatements, TABLES_IN_DELETE_ORDER } from "./seed";
+import { sessionKeys } from "../lib/session-key";
+import { EXPIRY_REMIND_AT } from "../lib/doc-expiry";
 
 export type QueryMethod = "run" | "all" | "values" | "get";
 export type BatchItem = { sql: string; params: unknown[]; method: QueryMethod };
@@ -52,10 +54,13 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     const sessionId = new URL(request.url).searchParams.get("s") ?? "";
+    const keys = await sessionKeys(sessionId);
+    if (!keys.length) return new Response("Not signed in", { status: 401 });
     const row = this.sql
       .exec<{ employee_id: string; name: string; hue: number }>(
-        "SELECT s.employee_id, e.name, e.hue FROM sessions s JOIN employees e ON e.id = s.employee_id WHERE s.id = ? AND s.expires_at > ? AND e.status != 'exited'",
-        sessionId,
+        "SELECT s.employee_id, e.name, e.hue FROM sessions s JOIN employees e ON e.id = s.employee_id WHERE s.id IN (?, ?) AND s.expires_at > ? AND e.status != 'exited'",
+        keys[0],
+        keys[1],
         new Date().toISOString(),
       )
       .toArray()[0];
@@ -256,6 +261,62 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
       this.noteWrite("insert into notifications");
       sent++;
     }
+    return sent;
+  }
+
+  /**
+   * Daily: personal documents (passports, visas, permits, licences) that run
+   * out in 60, 30 or 7 days, or today, get a notification to the person and the
+   * People team. Each document and day at most once.
+   */
+  remindExpiring(now = new Date()): number {
+    if (!this.exists()) return 0;
+    const today = now.toISOString().slice(0, 10);
+    const day = (n: number) => new Date(Date.parse(today) + n * 86_400_000).toISOString().slice(0, 10);
+    const marks = EXPIRY_REMIND_AT.map(day);
+    const docs = this.sql
+      .exec<{ id: string; title: string; employee_id: string; expires_on: string; name: string }>(
+        `SELECT d.id, d.title, d.employee_id, d.expires_on, e.name FROM documents d JOIN employees e ON e.id = d.employee_id
+          WHERE d.expires_on IN (${marks.map(() => "?").join(",")}) AND e.status != 'exited'`,
+        ...marks,
+      )
+      .toArray();
+    if (!docs.length) return 0;
+    const team = this.sql
+      .exec<{ id: string }>("SELECT id FROM employees WHERE role IN ('hr','admin') AND status != 'exited'")
+      .toArray()
+      .map((r) => r.id);
+    let sent = 0;
+    for (const d of docs) {
+      const days = Math.round((Date.parse(d.expires_on) - Date.parse(today)) / 86_400_000);
+      const href = `/documents/${d.id}`;
+      for (const to of new Set([d.employee_id, ...team])) {
+        const mine = to === d.employee_id;
+        const title =
+          days === 0
+            ? mine
+              ? "Your {title} expires today"
+              : "{name}'s {title} expires today"
+            : mine
+              ? "Your {title} expires in {n} days"
+              : "{name}'s {title} expires in {n} days";
+        const already = this.sql
+          .exec("SELECT 1 FROM notifications WHERE employee_id = ? AND href = ? AND created_at >= ?", to, href, `${today}T00:00:00`)
+          .toArray().length;
+        if (already) continue;
+        this.sql.exec(
+          "INSERT INTO notifications (id, employee_id, title, vars, href, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+          `nt_${crypto.randomUUID().slice(0, 12)}`,
+          to,
+          title,
+          JSON.stringify({ title: d.title, name: d.name.split(" ")[0], n: days }),
+          href,
+          now.toISOString(),
+        );
+        sent++;
+      }
+    }
+    if (sent) this.noteWrite("insert into notifications");
     return sent;
   }
 

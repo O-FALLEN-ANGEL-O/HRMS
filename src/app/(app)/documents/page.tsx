@@ -1,24 +1,31 @@
 import Link from "@/components/link";
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { FileSignature, FileText, ShieldCheck } from "lucide-react";
 import { getDb, schema } from "@/db/client";
 import { requireUser, isPeopleTeam } from "@/lib/auth";
 import { getFmt } from "@/lib/org";
 import { getT } from "@/lib/i18n/server";
-import { Avatar, EmptyState, PageHeader, Panel, Pill, StatusPill } from "@/components/ui";
+import { addDays } from "@/lib/utils";
+import { Avatar, Button, EmptyState, PageHeader, Panel, Pill, StatusPill } from "@/components/ui";
 import { DOCUMENT_KINDS } from "@/db/schema";
 import { NewFromTemplate, TemplateEditor, UploadDocument } from "./client";
+import { EXPIRY_WARN_DAYS, expiryState, type ExpiryState } from "@/lib/doc-expiry";
 
 export const metadata = { title: "Documents" };
 
 const signer = alias(schema.employees, "signer");
 const owner = alias(schema.employees, "owner");
 
-export default async function DocumentsPage() {
+const PER_PAGE = 30;
+
+export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ q?: string; n?: string }> }) {
   const user = await requireUser();
   const db = await getDb();
-  const [t, fmt] = await Promise.all([getT(), getFmt()]);
+  const [t, fmt, sp] = await Promise.all([getT(), getFmt(), searchParams]);
+  // People's documents: search by person or title, and "Show more" pages back through older files.
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const shown = PER_PAGE * Math.max(1, Math.min(20, Number(sp.n) || 1));
   const hr = isPeopleTeam(user);
 
   const [toSign, toAck, mine, company, templates, people, requests, ackStats, headcount] = await Promise.all([
@@ -68,16 +75,34 @@ export default async function DocumentsPage() {
         .from(schema.documents)
         .innerJoin(owner, eq(schema.documents.employeeId, owner.id))
         .where(
-          or(
-            eq(schema.documents.kind, "contract"),
-            eq(schema.documents.kind, "offer"),
-            eq(schema.documents.kind, "identity"),
-            eq(schema.documents.kind, "payroll"),
+          and(
+            inArray(schema.documents.kind, ["contract", "offer", "identity", "payroll"]),
+            q ? or(like(owner.name, `%${q.replace(/[%_\\]/g, "\\$&")}%`), like(schema.documents.title, `%${q.replace(/[%_\\]/g, "\\$&")}%`)) : undefined,
           ),
         )
         .orderBy(desc(schema.documents.createdAt))
-        .limit(30)
+        .limit(shown + 1)
     : [];
+  const morePersonal = personal.length > shown;
+  const today = fmt.today();
+  // People team: anything expired or running out within the warning window.
+  const expiring = hr
+    ? await db
+        .select({ id: schema.documents.id, title: schema.documents.title, expiresOn: schema.documents.expiresOn, name: owner.name, hue: owner.hue })
+        .from(schema.documents)
+        .innerJoin(owner, eq(schema.documents.employeeId, owner.id))
+        .where(
+          and(
+            sql`${schema.documents.expiresOn} is not null`,
+            sql`${schema.documents.expiresOn} <= ${addDays(today, EXPIRY_WARN_DAYS)}`,
+            sql`${owner.status} != 'exited'`,
+          ),
+        )
+        .orderBy(schema.documents.expiresOn)
+        .limit(50)
+    : [];
+  const expiryLabel = (e: ExpiryState) =>
+    e.days < 0 ? t("Expired {n} days ago", { n: -e.days }) : e.days === 0 ? t("Expires today") : t("{n} days left", { n: e.days });
   const kinds = DOCUMENT_KINDS.map((k) => ({ value: k, label: t(k[0]!.toUpperCase() + k.slice(1)) }));
 
   return (
@@ -122,7 +147,18 @@ export default async function DocumentsPage() {
       <div className="grid gap-6 xl:grid-cols-2">
         <Panel title={t("Your documents")} bodyClassName="p-0">
           {mine.length ? (
-            <DocList rows={mine.map((d) => ({ id: d.id, title: d.title, kind: d.kind, date: fmt.date(d.createdAt), file: d.fileName }))} t={t} />
+            <DocList
+              rows={mine.map((d) => ({
+                id: d.id,
+                title: d.title,
+                kind: d.kind,
+                date: fmt.date(d.createdAt),
+                file: d.fileName,
+                expiry: expiryState(d.expiresOn, today),
+              }))}
+              t={t}
+              expiryLabel={expiryLabel}
+            />
           ) : (
             <EmptyState icon={<FileText />} title={t("Nothing here yet")}>
               {t("Offer letters, contracts and anything HR shares with you will appear here. You can also upload your own documents.")}
@@ -163,6 +199,30 @@ export default async function DocumentsPage() {
         </Panel>
       </div>
 
+      {hr && expiring.length ? (
+        <Panel title={t("Expiring soon")} className="mt-6" bodyClassName="p-0">
+          <ul className="divide-line divide-y">
+            {expiring.map((d) => {
+              const e = expiryState(d.expiresOn, today)!;
+              return (
+                <li key={d.id}>
+                  <Link href={`/documents/${d.id}`} className="hover:bg-surface-2 flex items-center gap-3 px-5 py-3">
+                    <Avatar name={d.name} hue={d.hue} size={28} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{d.title}</span>
+                      <span className="text-ink-3 text-xs">
+                        {d.name} · {fmt.date(d.expiresOn!, { day: "numeric", month: "short", year: "numeric" })}
+                      </span>
+                    </span>
+                    <Pill t={e.tone}>{expiryLabel(e)}</Pill>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      ) : null}
+
       {hr ? (
         <div className="mt-6 grid gap-6 xl:grid-cols-2">
           <Panel title={t("Signatures")} bodyClassName="p-0">
@@ -202,12 +262,43 @@ export default async function DocumentsPage() {
               }
             </p>
           </Panel>
-          {personal.length ? (
+          {personal.length || q ? (
             <Panel title={t("People's documents")} className="xl:col-span-2" bodyClassName="p-0">
-              <DocList
-                rows={personal.map((p) => ({ id: p.d.id, title: p.d.title, kind: p.d.kind, date: fmt.date(p.d.createdAt), file: p.d.fileName, who: p.name }))}
-                t={t}
-              />
+              <form action="/documents" className="border-line flex gap-2 border-b px-5 py-3" role="search">
+                <label htmlFor="doc-q" className="sr-only">
+                  {t("Search people's documents")}
+                </label>
+                <input id="doc-q" name="q" defaultValue={q} placeholder={t("Search by name or title")} className="field flex-1" maxLength={80} />
+                <Button variant="outline" type="submit">
+                  {t("Search")}
+                </Button>
+              </form>
+              {personal.length ? (
+                <DocList
+                  rows={personal.slice(0, shown).map((p) => ({
+                    id: p.d.id,
+                    title: p.d.title,
+                    kind: p.d.kind,
+                    date: fmt.date(p.d.createdAt),
+                    file: p.d.fileName,
+                    who: p.name,
+                    expiry: expiryState(p.d.expiresOn, today),
+                  }))}
+                  t={t}
+                  expiryLabel={expiryLabel}
+                />
+              ) : (
+                <p className="text-ink-3 px-5 py-6 text-sm">{t("No documents match “{q}”.", { q })}</p>
+              )}
+              {morePersonal ? (
+                <Link
+                  href={`/documents?${new URLSearchParams({ ...(q ? { q } : {}), n: String(shown / PER_PAGE + 1) })}#doc-q`}
+                  scroll={false}
+                  className="link border-line block border-t px-5 py-3 text-center text-sm"
+                >
+                  {t("Show older documents")}
+                </Link>
+              ) : null}
             </Panel>
           ) : null}
         </div>
@@ -219,9 +310,11 @@ export default async function DocumentsPage() {
 function DocList({
   rows,
   t,
+  expiryLabel,
 }: {
-  rows: { id: string; title: string; kind: string; date: string; file: string | null; who?: string }[];
+  rows: { id: string; title: string; kind: string; date: string; file: string | null; who?: string; expiry?: ExpiryState | null }[];
   t: (s: string) => string;
+  expiryLabel?: (e: ExpiryState) => string;
 }) {
   return (
     <ul className="divide-line divide-y">
@@ -237,6 +330,7 @@ function DocList({
                 {d.file ? ` · ${d.file}` : ""}
               </span>
             </span>
+            {d.expiry && d.expiry.tone !== "good" && expiryLabel ? <Pill t={d.expiry.tone}>{expiryLabel(d.expiry)}</Pill> : null}
           </Link>
         </li>
       ))}
