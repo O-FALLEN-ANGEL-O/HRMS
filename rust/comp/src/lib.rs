@@ -6,6 +6,7 @@
 //! The same `.wasm` runs in Cloudflare Workers (server-side checks) and in the
 //! browser (live budget while a manager types), so both always agree.
 
+pub mod billing;
 pub mod csv;
 pub mod days;
 pub mod payroll;
@@ -52,6 +53,20 @@ pub unsafe extern "C" fn payslip(p: *const u8, n: usize) -> u64 {
 #[no_mangle]
 pub unsafe extern "C" fn csv(p: *const u8, n: usize) -> u64 {
     give(csv::to_csv_json(take(p, n)))
+}
+
+/// # Safety
+/// `out` has room for 4 f64s: list, discount, tax, total.
+#[no_mangle]
+pub unsafe extern "C" fn billing_quote(
+    employees: f64,
+    unit: f64,
+    yearly: u32,
+    tax_pct: f64,
+    out: *mut f64,
+) {
+    let q = billing::quote(employees, unit, yearly != 0, tax_pct);
+    std::ptr::copy_nonoverlapping(q.as_ptr(), out, 4);
 }
 
 /// # Safety

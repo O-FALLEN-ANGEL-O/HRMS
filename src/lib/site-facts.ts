@@ -6,7 +6,7 @@ import { OPERATOR } from "./legal";
  * get the same, checkable answers. Keep every line true; update when features change.
  */
 
-export const SITE_UPDATED = "2026-12-19";
+export const SITE_UPDATED = "2026-12-24";
 
 export const SUMMARY =
   "HR+ is web-based HR software for companies of 5 to 5,000 people in any country. It covers people records, attendance with a colour-coded calendar, shifts, time off, local payroll, raises and pay bands, timesheets, learning, documents with e-signatures, HR letters, hiring, reviews, a company feed and an HR assistant.";
@@ -38,7 +38,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "How much does HR+ cost?",
-    a: "HR+ is free while it is in preview. No card is needed to set up a company.",
+    a: "Free for up to 10 people, with every feature. Growth is ₹99 per person a month in India (+ GST) or $2 elsewhere, with 2 months free on yearly billing and a 30-day free trial. No card needed to start.",
   },
   {
     q: "Which countries does HR+ payroll support?",
@@ -67,3 +67,32 @@ export const FAQ: { q: string; a: string }[] = [
 ];
 
 export const CONTACT = { email: OPERATOR.email, site: OPERATOR.site, app: OPERATOR.appUrl, owner: OPERATOR.name, place: OPERATOR.place };
+
+/** Shown on /pricing and in llms-full.txt. */
+export const PRICING_FAQ: { q: string; a: string }[] = [
+  {
+    q: "Who counts as a person?",
+    a: "Anyone active in HR+: employees, people joining and people on notice. Former employees, candidates and the people in the demo don't count.",
+  },
+  {
+    q: "What happens after the free trial?",
+    a: "If you have 10 people or fewer you stay on Free with every feature. With more, your data stays and nothing is locked; only adding people waits until you upgrade.",
+  },
+  { q: "Do I need a card to start?", a: "No. Sign up, set up your company and invite your team. You only pay when you choose Growth." },
+  {
+    q: "How do I pay?",
+    a: "Through Razorpay: UPI, cards and net banking in India, international cards elsewhere. Indian companies get a GST invoice for every payment.",
+  },
+  {
+    q: "What if our headcount changes?",
+    a: "Seats follow your active headcount at each renewal, never below 11 on Growth. You're never charged in the middle of a billing period.",
+  },
+  {
+    q: "Can we cancel?",
+    a: "Any time, in Settings → Plan & billing. Growth stays on until the end of the period you paid for, then you move to Free. You can export everything whenever you like.",
+  },
+  {
+    q: "Refunds?",
+    a: "If HR+ doesn't work for you in your first 30 days of paying, email us and we'll refund that payment in full. After that, cancelling stops the next renewal.",
+  },
+];

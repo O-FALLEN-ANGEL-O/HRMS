@@ -161,7 +161,12 @@ export async function applyLeave(_: unknown, fd: FormData) {
     const halfDay = v.halfDay === "on";
     if (halfDay && v.startDate !== v.endDate) throw new UserError(t("A half day must start and end on the same date."));
     if (type.noticeDays && v.startDate < addDays(today, type.noticeDays))
-      throw new UserError(t("{type} needs {n} day(s) of notice. Pick a later start date.", { type: t(type.name), n: type.noticeDays }));
+      throw new UserError(
+        t(type.noticeDays === 1 ? "{type} needs {n} day of notice. Pick a later start date." : "{type} needs {n} days of notice. Pick a later start date.", {
+          type: t(type.name),
+          n: type.noticeDays,
+        }),
+      );
     if (!type.duringProbation && user.probationEndsOn && v.startDate <= user.probationEndsOn)
       throw new UserError(t("{type} can be taken after your probation ends on {date}.", { type: t(type.name), date: fmt.date(user.probationEndsOn) }));
     const working = workingDays(v.startDate, v.endDate, cal.holidays, cal.weekend);
@@ -183,7 +188,12 @@ export async function applyLeave(_: unknown, fd: FormData) {
       const bal = (await leaveBalances(user.id, v.startDate.slice(0, 4), user.office?.country)).find((b) => b.id === type.id);
       if (bal && bal.remaining < days)
         throw new UserError(
-          t("You have {n} day(s) of {type} left. Choose unpaid leave or fewer days.", { n: bal.remaining, type: t(type.name).toLowerCase() }),
+          t(
+            bal.remaining === 1
+              ? "You have {n} day of {type} left. Choose unpaid leave or fewer days."
+              : "You have {n} days of {type} left. Choose unpaid leave or fewer days.",
+            { n: bal.remaining, type: t(type.name).toLowerCase() },
+          ),
         );
     }
 
@@ -191,10 +201,14 @@ export async function applyLeave(_: unknown, fd: FormData) {
     await db
       .insert(leaveRequests)
       .values({ id, employeeId: user.id, leaveTypeId: type.id, startDate: v.startDate, endDate: v.endDate, days, halfDay, reason: v.reason });
-    await notifyApprovers(user, "{name} requested {n} day(s) of {type}", { name: first(user.name), n: days, type: type.name.toLowerCase() });
+    await notifyApprovers(user, days === 1 ? "{name} requested {n} day of {type}" : "{name} requested {n} days of {type}", {
+      name: first(user.name),
+      n: days,
+      type: type.name.toLowerCase(),
+    });
     await audit(user.id, "leave.apply", "leave_request", id, { days });
     refresh("/time-off");
-    return { message: t("Requested {n} day(s) of {type}.", { n: days, type: t(type.name).toLowerCase() }) };
+    return { message: t(days === 1 ? "Requested {n} day of {type}." : "Requested {n} days of {type}.", { n: days, type: t(type.name).toLowerCase() }) };
   });
 }
 
@@ -248,7 +262,9 @@ export async function claimCompOff(_: unknown, fd: FormData) {
       );
     await audit(user.id, "leave.compoff", "leave_credit", v.workedOn, { days });
     refresh("/time-off");
-    return { message: t("{n} day(s) of comp-off added. Use them within 90 days.", { n: days }) };
+    return {
+      message: t(days === 1 ? "{n} day of comp-off added. Use it within 90 days." : "{n} days of comp-off added. Use them within 90 days.", { n: days }),
+    };
   });
 }
 
@@ -383,7 +399,13 @@ export async function decide(kind: ApprovalKind, input: { id: string; decision: 
       if (next) {
         const who = approverAt("leave", rules, next);
         await db.update(leaveRequests).set({ step: next, firstApproverId: user.id }).where(eq(leaveRequests.id, v.id));
-        await notifyStep(emp, who as ApproverKind, "{name}'s {n} day(s) of leave need your approval", { name: first(emp.name), n: r.days }, "/approvals");
+        await notifyStep(
+          emp,
+          who as ApproverKind,
+          r.days === 1 ? "{name}'s {n} day of leave needs your approval" : "{name}'s {n} days of leave need your approval",
+          { name: first(emp.name), n: r.days },
+          "/approvals",
+        );
         await notify(
           emp.id,
           "{name} approved your leave from {date}; it now goes to {who}",

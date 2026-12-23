@@ -10,6 +10,7 @@ import { matchResume } from "@/lib/ai";
 import { audit, notify } from "@/lib/queries";
 import { CANDIDATE_STAGES } from "@/db/schema";
 import { addDays, newId } from "@/lib/utils";
+import { assertSeats } from "@/lib/billing";
 import { getOrg, todayFor } from "@/lib/org";
 import { directoryAdd } from "@/db/control";
 import { ONBOARDING_TASKS } from "@/lib/company-presets";
@@ -113,7 +114,7 @@ export async function scoreCandidate(id: string) {
 }
 
 export async function moveCandidate(id: string, stage: (typeof CANDIDATE_STAGES)[number]) {
-  return run(async () => {
+  return run(async (t) => {
     const next = z.enum(CANDIDATE_STAGES).parse(stage);
     const db = await getDb();
     const c = await db.query.candidates.findFirst({ where: eq(candidates.id, id) });
@@ -131,6 +132,7 @@ export async function moveCandidate(id: string, stage: (typeof CANDIDATE_STAGES)
       const email = c.email.toLowerCase();
       const taken = await db.query.employees.findFirst({ where: eq(employees.email, email) });
       if (taken) throw new UserError(`${taken.name} already uses ${email}. Change the candidate's email first.`);
+      await assertSeats(user.orgId, 1, t);
       const count = await db.$count(employees);
       const empId = newId("emp");
       const joinedOn = addDays(await todayFor(user), 30);

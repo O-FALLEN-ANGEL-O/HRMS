@@ -1,7 +1,23 @@
 import type { MetadataRoute } from "next";
 import { OPERATOR } from "@/lib/legal";
 
-const PUBLIC = ["/", "/terms", "/privacy", "/cookies", "/security", "/login", "/signup", "/llms.txt", "/llms-full.txt"];
+const PUBLIC = [
+  "/",
+  "/pricing",
+  "/features",
+  "/help",
+  "/changelog",
+  "/support",
+  "/status",
+  "/terms",
+  "/privacy",
+  "/cookies",
+  "/security",
+  "/login",
+  "/signup",
+  "/llms.txt",
+  "/llms-full.txt",
+];
 const PRIVATE = ["/api/", "/home", "/invite/", "/verify/", "/demo"];
 
 /**

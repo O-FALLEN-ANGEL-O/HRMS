@@ -11,6 +11,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
       ? [
           { href: "/settings", label: t("Company") },
           { href: "/settings/offices", label: t("Offices") },
+          { href: "/settings/billing", label: t("Plan & billing") },
         ]
       : []),
     { href: "/settings/time-off", label: t("Leave & holidays") },

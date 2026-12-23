@@ -13,7 +13,7 @@ export const OPERATOR = {
   appUrl: "https://hr.praxel.space",
 };
 
-export const EFFECTIVE = "2026-12-13";
+export const EFFECTIVE = "2026-12-24";
 
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { slug: string; title: string; summary: string; sections: LegalSection[] };
@@ -33,10 +33,12 @@ export const TERMS: LegalDoc = {
       ],
     },
     {
-      heading: "Preview and price",
+      heading: "Plans, payment and cancelling",
       body: [
-        "HR+ is free while it is in preview. We don't take payment details and nothing renews automatically.",
-        "If we introduce paid plans, we'll tell company admins at least 30 days ahead, show the price, billing period, renewal and cancellation terms before anyone is charged, and you can export your data and leave at any time.",
+        "Free covers every feature for up to 10 active people. Growth costs ₹99 per active person a month plus GST in India, or US$2 elsewhere; yearly billing charges 10 months for 12. Active people are those not marked as exited. Prices on the pricing page are the ones that apply; we'll give admins at least 30 days' notice of any change.",
+        "New companies get Growth free for 30 days, and companies that joined before paid plans began keep it free until 28 February 2027. After a trial, a company with more than 10 active people keeps all its data and features but can't add people until it upgrades.",
+        "Growth is paid through Razorpay, which handles your payment details; we never see card or bank numbers. A subscription renews automatically each month or year until an admin cancels it in Settings → Plan & billing. Cancelling stops the next renewal; Growth stays on until the end of the period you paid for. Seats follow your active headcount at each renewal (never below 11) and are never changed mid-period.",
+        "If HR+ doesn't work for you within 30 days of your first payment, email us and we'll refund that payment in full. Otherwise payments aren't refunded, but you can cancel at any time and export your data whenever you like. Indian companies receive a GST invoice for each payment.",
       ],
     },
     {
@@ -67,7 +69,7 @@ export const TERMS: LegalDoc = {
     {
       heading: "Availability and liability",
       body: [
-        "We work to keep HR+ available and secure but provide it as-is during the preview, without guarantees of uptime or fitness for a particular purpose. To the extent the law allows, we aren't liable for indirect or consequential losses, and our total liability is limited to the amount you paid us in the 12 months before a claim (currently nothing).",
+        "We work to keep HR+ available and secure but provide it as-is, without guarantees of uptime or fitness for a particular purpose. To the extent the law allows, we aren't liable for indirect or consequential losses, and our total liability is limited to the amount you paid us in the 12 months before a claim.",
       ],
     },
     {
@@ -120,6 +122,7 @@ export const PRIVACY: LegalDoc = {
       body: [
         "Cloudflare, Inc. hosts HR+ (Workers, Durable Objects, D1) and runs the assistant's AI model (Workers AI). Data is encrypted in transit and at rest. Cloudflare may process data in data centres outside your country under its data processing addendum and standard contractual clauses.",
         "Your browser's push service (for example Google, Mozilla or Apple) carries push notifications you turn on. Messages are end-to-end encrypted, so the push service can't read them.",
+        "Razorpay Software Private Limited processes Growth plan payments. You pay on Razorpay's own page, so card, UPI and bank details go to Razorpay, not to us; we receive the subscription status and invoices.",
         "Resend, Inc. delivers HR+ emails (invites, password resets and alerts) once a company's email is switched on; it receives the recipient's address and the message.",
         "Slack, Microsoft Teams or other endpoints receive event summaries only if a company admin connects them in Settings; that company is responsible for those destinations.",
         "No other company receives your data. We'll update this list and tell admins before adding a new processor.",

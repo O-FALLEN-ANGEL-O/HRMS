@@ -73,3 +73,16 @@ export async function emailConfigured() {
   const env = await getEnv();
   return !!(env.RESEND_API_KEY && env.EMAIL_FROM);
 }
+
+/** Sends one email straight through Resend, without a company outbox (public contact form). False if email isn't set up. */
+export async function sendDirect(e: { to: string; subject: string; text: string; replyTo?: string }): Promise<boolean> {
+  const env = await getEnv();
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return false;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ from: env.EMAIL_FROM, to: [e.to], reply_to: e.replyTo ?? OPERATOR.email, subject: e.subject.slice(0, 200), text: e.text }),
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  return !!res?.ok;
+}

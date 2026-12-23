@@ -17,6 +17,7 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { ScreenGuard } from "@/components/screen-guard";
 import { LiveSync } from "@/components/live-sync";
 import { VerifyBanner } from "@/components/verify-banner";
+import { PlanBanner } from "@/components/plan-banner";
 import { personaFor } from "@/lib/assistant/intents";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             people={people.map((p) => ({ id: p.id, name: p.name, title: p.title }))}
           >
             {!user.emailVerifiedAt && user.role === "admin" && !org.isDemo ? <VerifyBanner email={user.email} /> : null}
+            {user.role === "admin" && !org.isDemo ? <PlanBanner orgId={user.orgId} today={todayIn(org.timezone)} /> : null}
             {children}
           </AppShell>
         </LiveSync>

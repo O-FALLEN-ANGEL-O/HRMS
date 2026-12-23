@@ -14,6 +14,7 @@ import { getFmt, getOrg, todayFor } from "@/lib/org";
 import { OFFBOARDING_TASKS, ONBOARDING_TASKS } from "@/lib/company-presets";
 import { addDays, newId } from "@/lib/utils";
 import { issueAccessLink } from "@/lib/invites";
+import { assertSeats } from "@/lib/billing";
 import { ROLES, KUDOS_VALUES } from "@/db/schema";
 
 const { employees, lifecycleTasks, salaryStructures, announcements, kudos, assets } = schema;
@@ -58,6 +59,7 @@ export async function addEmployee(_: unknown, fd: FormData) {
     const email = v.email.toLowerCase();
     const dupe = await db.query.employees.findFirst({ where: eq(employees.email, email) });
     if (dupe) throw new UserError(t("{name} already uses that email.", { name: dupe.name }));
+    await assertSeats(user.orgId, 1, t);
     const count = await db.$count(employees);
     const id = newId("emp");
     const code = `E${String(count + 1).padStart(3, "0")}`;

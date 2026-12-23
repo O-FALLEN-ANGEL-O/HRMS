@@ -320,6 +320,27 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
     return sent;
   }
 
+  /** What the onboarding emails need to know: admins who want email, headcount, and first milestones. */
+  onboardingFacts(): { admins: { email: string; name: string }[]; active: number; payrollRuns: number; invitesAccepted: number } {
+    if (!this.exists()) return { admins: [], active: 0, payrollRuns: 0, invitesAccepted: 0 };
+    const admins = this.sql
+      .exec<{ email: string; name: string }>("SELECT email, name FROM employees WHERE role = 'admin' AND status != 'exited' AND email_alerts = 1")
+      .toArray();
+    const n = (q: string) => Number(this.sql.exec<{ n: number }>(q).one().n);
+    return {
+      admins: admins.map((a) => ({ email: a.email, name: a.name })),
+      active: n("SELECT count(*) AS n FROM employees WHERE status != 'exited'"),
+      payrollRuns: n("SELECT count(*) AS n FROM payroll_runs"),
+      invitesAccepted: n("SELECT count(*) AS n FROM employees WHERE password_hash IS NOT NULL"),
+    };
+  }
+
+  /** People not yet exited: the seats a subscription pays for. */
+  activeCount(): number {
+    if (!this.exists()) return 0;
+    return Number(this.sql.exec<{ n: number }>("SELECT count(*) AS n FROM employees WHERE status != 'exited'").one().n);
+  }
+
   /** Deletes all of this company's data. */
   destroy() {
     this.ctx.storage.transactionSync(() => {
