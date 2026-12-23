@@ -354,10 +354,26 @@ function TabBar({
   const moreBadge = (inTabs.has("/approvals") ? 0 : approvals) + documents + (inTabs.has("/feed") ? 0 : feed);
   const outfit = OUTFITS[persona];
 
+  // Scrolling down tucks the bar into icons only (more room to read); any scroll up brings labels back.
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    let last = scrollY;
+    const on = () => {
+      const y = scrollY;
+      if (Math.abs(y - last) < 8) return;
+      setCompact(y > last && y > 120);
+      last = y;
+    };
+    addEventListener("scroll", on, { passive: true });
+    return () => removeEventListener("scroll", on);
+  }, []);
+  useEffect(() => setCompact(false), [pathname]);
+
   return (
     <nav
       aria-label={t("Main")}
-      className="border-line bg-paper/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
+      data-compact={compact}
+      className="tabbar border-line bg-paper/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
     >
       <ul className="mx-auto grid h-16 max-w-xl" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
         {slots.map((slot) => {
@@ -392,7 +408,7 @@ function TabBar({
                     ) : null}
                   </motion.button>
                 )}
-                <span className="text-ink-3 mt-auto pb-2 text-[0.68rem] font-medium" aria-hidden>
+                <span className="tab-label text-ink-3 mt-auto pb-2 text-[0.68rem] font-medium" aria-hidden>
                   Pip
                 </span>
               </li>
@@ -413,14 +429,14 @@ function TabBar({
                     transition={{ type: "spring", stiffness: 500, damping: 38 }}
                   />
                 ) : null}
-                <Icon className={cn("relative size-5", active ? "text-ink" : "text-ink-3")} aria-hidden />
+                <Icon key={active ? "on" : "off"} className={cn("relative size-5", active ? "text-ink tab-icon-pop" : "text-ink-3")} aria-hidden />
                 {badge > 0 ? (
                   <span className="bg-marigold text-on-marigold tabular absolute end-1.5 -top-1 min-w-[1.1rem] rounded-full px-1 text-center text-[0.65rem] leading-[1.1rem] font-bold">
                     {badge > 99 ? "99+" : badge}
                   </span>
                 ) : null}
               </span>
-              <span className={cn("max-w-full truncate text-[0.68rem]", active ? "text-ink font-semibold" : "text-ink-3 font-medium")}>{label}</span>
+              <span className={cn("tab-label max-w-full truncate text-[0.68rem]", active ? "text-ink font-semibold" : "text-ink-3 font-medium")}>{label}</span>
             </>
           );
           const cls = "flex h-full w-full flex-col items-center justify-center gap-0.5 px-1";

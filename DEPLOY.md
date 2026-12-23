@@ -75,3 +75,15 @@ npx wrangler secret put UPSTASH_REDIS_REST_TOKEN
 Without them HR+ uses Cloudflare's Cache API and Rate Limiting bindings, which need no setup.
 
 Contact address used across the app, legal pages, `security.txt`, email reply-to and error pages: contact@praxel.space (`OPERATOR.email` in `src/lib/legal.ts`).
+
+## When a deploy goes wrong
+
+1. **Roll back first, fix second.** In the Cloudflare dashboard open Workers → hr-plus → Deployments and pick "Rollback" on the last good version, or run `npx wrangler rollback`. It takes seconds and doesn't touch data.
+2. **Migrations only ever add.** Every migration adds tables or columns (CI and review check for `DROP` and table rebuilds), so the previous version still runs against the newer database after a rollback.
+3. **Data mistakes:** each company's Durable Object keeps 30 days of point-in-time recovery, and D1 has Time Travel (`npx wrangler d1 time-travel restore hrplus --timestamp=…`). Try a restore on a copy before you need one for real.
+4. **Know it broke:** `.github/workflows/smoke.yml` checks the live site after every deploy and every 6 hours. GitHub emails you when it fails. Run it yourself with `node scripts/smoke.mjs`.
+5. **Logs:** Workers observability is on, so request logs and `console.error` from actions are in Workers → hr-plus → Logs.
+
+## Leaked or old keys
+
+Secrets live only in Cloudflare (`wrangler secret put`), never in the repo. If one leaks: create a new key at the provider (Resend, Upstash), `npx wrangler secret put NAME`, then delete the old key at the provider. Company API keys are hashed in the database; an admin can revoke one in Settings → Integrations and make a new one.

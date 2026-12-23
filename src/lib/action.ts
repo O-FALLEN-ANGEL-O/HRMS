@@ -21,6 +21,10 @@ export async function run<D>(fn: (t: T) => Promise<{ message?: string; data?: D 
       return { ok: false, error: t(Object.values(fieldErrors)[0] ?? "Check the highlighted fields."), fieldErrors };
     }
     if (err instanceof UserError || err instanceof ForbiddenError) return { ok: false, error: err.message };
+    // Signed out mid-form (session expired, or signed out in another tab): say so instead of jumping
+    // to the sign-in page, so what they typed survives. They sign in in another tab and press Save again.
+    if (err && typeof err === "object" && "digest" in err && /^NEXT_REDIRECT;[^;]*;\/login;/.test(String((err as { digest: unknown }).digest)))
+      return { ok: false, error: t("You were signed out. Sign in again in another tab, then come back and save. What you typed is still here.") };
     // Let Next.js redirects and notFound propagate.
     if (
       err &&

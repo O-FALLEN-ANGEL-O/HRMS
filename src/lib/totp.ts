@@ -36,11 +36,23 @@ export async function totpAt(secret: string, counter: number) {
 
 /** Accepts the current code and one step either side, for clock drift. */
 export async function verifyTotp(secret: string, code: string, at = Date.now()) {
+  return (await matchTotp(secret, code, null, at)) !== null;
+}
+
+/**
+ * The step a code belongs to, or null. A code from a step at or before `lastStep` is refused,
+ * so a code someone saw over your shoulder (or replayed from a log) can't be used again.
+ */
+export async function matchTotp(secret: string, code: string, lastStep: number | null, at = Date.now()): Promise<number | null> {
   const c = code.replace(/\s/g, "");
-  if (!/^\d{6}$/.test(c)) return false;
+  if (!/^\d{6}$/.test(c)) return null;
   const step = Math.floor(at / 30_000);
-  for (const d of [0, -1, 1]) if ((await totpAt(secret, step + d)) === c) return true;
-  return false;
+  for (const d of [0, -1, 1]) {
+    const s = step + d;
+    if (lastStep !== null && s <= lastStep) continue;
+    if ((await totpAt(secret, s)) === c) return s;
+  }
+  return null;
 }
 
 export const otpauthUrl = (secret: string, account: string, issuer = "HR+") =>

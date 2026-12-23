@@ -1,0 +1,23 @@
+name: Live smoke test
+
+# Checks the live site after each deploy and every 6 hours. A failure here is the uptime alert:
+# GitHub emails the repo owner when a scheduled run fails.
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Give Cloudflare Workers Builds time to deploy the new version first.
+      - if: github.event_name == 'push'
+        run: sleep 240
+      - run: node scripts/smoke.mjs https://hr.praxel.space

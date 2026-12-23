@@ -166,12 +166,20 @@ ${catalogue.map((c) => `[${c.id}] ${c.label}\n${c.text}`).join("\n\n")}`;
       let full = "";
       if (ai) {
         try {
-          const res = await ai.run(AI_MODEL, {
-            messages: [{ role: "system", content: system }, ...history.slice(-8), { role: "user", content: question }],
-            stream: true,
-            max_tokens: 700,
-            temperature: 0.25,
-          });
+          // A slow or stuck model never leaves someone staring at dots: 12 s to start, 30 s in all, then the
+          // answer so far (or the rules-based answer below) is used.
+          const started = Date.now();
+          const within = <V>(p: Promise<V>, ms: number) =>
+            Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("model timeout")), Math.max(0, ms)))]);
+          const res = await within(
+            ai.run(AI_MODEL, {
+              messages: [{ role: "system", content: system }, ...history.slice(-8), { role: "user", content: question }],
+              stream: true,
+              max_tokens: 700,
+              temperature: 0.25,
+            }),
+            12_000,
+          );
           if (res instanceof ReadableStream) {
             const reader = (res as ReadableStream<Uint8Array>).getReader();
             const dec = new TextDecoder();
@@ -179,7 +187,11 @@ ${catalogue.map((c) => `[${c.id}] ${c.label}\n${c.text}`).join("\n\n")}`;
             let sent = 0;
             const MARK = SOURCES_MARK;
             for (;;) {
-              const { value, done } = await reader.read();
+              const { value, done } = await within(reader.read(), 30_000 - (Date.now() - started)).catch((e) => {
+                reader.cancel().catch(() => {});
+                if (full.trim()) return { value: undefined, done: true as const };
+                throw e;
+              });
               if (done) break;
               buf += dec.decode(value, { stream: true });
               let nl: number;

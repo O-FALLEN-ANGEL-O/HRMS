@@ -124,6 +124,8 @@ export const employees = sqliteTable(
     /** Two-factor sign-in (TOTP). */
     totpSecret: text("totp_secret"),
     totpEnabled: integer("totp_enabled", { mode: "boolean" }).notNull().default(false),
+    /** The 30-second step of the last code accepted, so the same code can't be used twice. */
+    totpLastStep: integer("totp_last_step"),
     /** Someone who approves on this person's behalf while they're away. */
     delegateId: text("delegate_id"),
     delegateUntil: text("delegate_until"),

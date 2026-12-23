@@ -57,6 +57,13 @@
       "when": 1797804521482,
       "tag": "0007_document_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798041647503,
+      "tag": "0008_totp_last_step",
+      "breakpoints": true
     }
   ]
 }

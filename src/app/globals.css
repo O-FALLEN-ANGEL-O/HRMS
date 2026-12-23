@@ -704,16 +704,133 @@
   color: var(--ink-2);
 }
 @keyframes shot-blade {
-  0% { transform: rotate(calc(var(--i) * 60deg)) translate(8vmax, -2vmax); opacity: 0.95; }
-  55% { transform: rotate(calc(var(--i) * 60deg + 24deg)) translate(0, 0); opacity: 0.95; }
-  100% { transform: rotate(calc(var(--i) * 60deg + 40deg)) translate(10vmax, -4vmax); opacity: 0; }
+  0% {
+    transform: rotate(calc(var(--i) * 60deg)) translate(8vmax, -2vmax);
+    opacity: 0.95;
+  }
+  55% {
+    transform: rotate(calc(var(--i) * 60deg + 24deg)) translate(0, 0);
+    opacity: 0.95;
+  }
+  100% {
+    transform: rotate(calc(var(--i) * 60deg + 40deg)) translate(10vmax, -4vmax);
+    opacity: 0;
+  }
 }
 @keyframes shot-card {
-  from { opacity: 0; transform: translateY(-14px) scale(0.96); }
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
 }
 @keyframes shot-slash {
-  to { stroke-dashoffset: 0; }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 @keyframes shot-out {
-  to { opacity: 0; visibility: hidden; }
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Approve/decline stamp: the ring and mark draw themselves, then the row folds away. */
+.stamp {
+  animation: stamp-in 0.18s ease-out both;
+}
+.stamp-ring {
+  stroke-dasharray: 63;
+  stroke-dashoffset: 63;
+  animation: stamp-draw 0.32s ease-out forwards;
+}
+.stamp-mark {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  animation: stamp-draw 0.22s 0.24s ease-out forwards;
+}
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0);
+  }
+}
+@keyframes stamp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Light/dark switch: the new theme spreads in a circle from the button that was pressed. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Number roll-up: each digit slides through a column, like an odometer. */
+.odo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  vertical-align: bottom;
+  line-height: 1.15;
+}
+.odo-col {
+  display: inline-block;
+  height: 1.15em;
+  overflow: hidden;
+}
+.odo-strip {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: calc(var(--i) * 45ms);
+}
+.odo-strip > span {
+  height: 1.15em;
+}
+
+/* Phone tab bar: tucks down to icons while scrolling down, comes back on scroll up. */
+.tabbar ul {
+  transition: height 0.25s ease;
+}
+.tabbar[data-compact="true"] ul {
+  height: 3.25rem;
+}
+.tabbar .tab-label {
+  transition:
+    opacity 0.2s ease,
+    max-height 0.25s ease;
+  max-height: 1rem;
+}
+.tabbar[data-compact="true"] .tab-label {
+  opacity: 0;
+  max-height: 0;
+}
+.tab-icon-pop {
+  animation: tab-pop 0.38s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes tab-pop {
+  40% {
+    transform: scale(1.22) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp,
+  .stamp-ring,
+  .stamp-mark,
+  .tab-icon-pop {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .odo-strip,
+  .tabbar ul,
+  .tabbar .tab-label {
+    transition: none;
+  }
 }

@@ -39,6 +39,24 @@ function apply(scheme: Scheme, mode: Mode) {
   if (!meta.parentNode) document.head.appendChild(meta);
 }
 
+/** Repaints with the new theme spreading in a circle from where you clicked. Instant without View Transitions or with reduced motion. */
+function wipe(change: () => void, e?: React.MouseEvent) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+  if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  const x = e?.clientX ?? innerWidth - 40;
+  const y = e?.clientY ?? 40;
+  const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  doc
+    .startViewTransition(change)
+    .ready.then(() =>
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 520, easing: "cubic-bezier(0.3, 0.7, 0.2, 1)", pseudoElement: "::view-transition-new(root)" },
+      ),
+    )
+    .catch(() => {});
+}
+
 /** Appearance menu: colour scheme plus light, dark or system mode. Remembered in this browser. */
 export function ThemeToggle() {
   const t = useT();
@@ -60,15 +78,15 @@ export function ThemeToggle() {
     return () => mq.removeEventListener("change", on);
   }, [scheme, mode]);
 
-  const pickScheme = (s: Scheme) => {
+  const pickScheme = (s: Scheme, e?: React.MouseEvent) => {
     setScheme(s);
     write("hrp-scheme", s);
-    apply(s, mode);
+    wipe(() => apply(s, mode), e);
   };
-  const pickMode = (m: Mode) => {
+  const pickMode = (m: Mode, e?: React.MouseEvent) => {
     setMode(m);
     write("hrp-theme", m);
-    apply(scheme, m);
+    wipe(() => apply(scheme, m), e);
   };
 
   const modes: { id: Mode; label: string; icon: React.ReactNode }[] = [
@@ -97,7 +115,7 @@ export function ThemeToggle() {
                 key={s.id}
                 role="radio"
                 aria-checked={scheme === s.id}
-                onClick={() => pickScheme(s.id)}
+                onClick={(e) => pickScheme(s.id, e)}
                 className={cn(
                   "hover:bg-surface-2 flex w-full items-center gap-3 rounded-[10px] border px-2.5 py-2 text-start",
                   scheme === s.id ? "border-line-strong bg-surface-2" : "border-transparent",
@@ -123,7 +141,7 @@ export function ThemeToggle() {
                 key={m.id}
                 role="radio"
                 aria-checked={mode === m.id}
-                onClick={() => pickMode(m.id)}
+                onClick={(e) => pickMode(m.id, e)}
                 className={cn(
                   "flex items-center justify-center gap-1.5 rounded-[8px] py-1.5 text-xs font-medium [&_svg]:size-3.5",
                   mode === m.id ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink",

@@ -7,7 +7,7 @@ import { getDb, schema } from "@/db/client";
 import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
 import { dateStr, formObject, run, UserError } from "@/lib/action";
 import { audit, notify } from "@/lib/queries";
-import { newTotpSecret, otpauthUrl, verifyTotp } from "@/lib/totp";
+import { newTotpSecret, otpauthUrl, matchTotp } from "@/lib/totp";
 import { newId, randomToken, safeJson } from "@/lib/utils";
 
 const { employees, profileChanges } = schema;
@@ -64,9 +64,9 @@ export async function confirmTotp(code: string) {
     const user = await requireUser();
     const db = await getDb();
     const me = await db.query.employees.findFirst({ where: eq(employees.id, user.id) });
-    if (!me?.totpSecret || !(await verifyTotp(me.totpSecret, code)))
-      throw new UserError(t("That code didn't match. Check your phone's time and try the newest code."));
-    await db.update(employees).set({ totpEnabled: true }).where(eq(employees.id, user.id));
+    const step = me?.totpSecret ? await matchTotp(me.totpSecret, code, me.totpLastStep ?? null) : null;
+    if (step === null) throw new UserError(t("That code didn't match. Check your phone's time and try the newest code."));
+    await db.update(employees).set({ totpEnabled: true, totpLastStep: step }).where(eq(employees.id, user.id));
     await audit(user.id, "security.totp_on", "employee", user.id);
     revalidatePath("/account");
     return { message: t("Two-step sign-in is on.") };
@@ -78,9 +78,9 @@ export async function disableTotp(code: string) {
     const user = await requireUser();
     const db = await getDb();
     const me = await db.query.employees.findFirst({ where: eq(employees.id, user.id) });
-    if (!me?.totpEnabled || !me.totpSecret || !(await verifyTotp(me.totpSecret, code)))
+    if (!me?.totpEnabled || !me.totpSecret || (await matchTotp(me.totpSecret, code, me.totpLastStep ?? null)) === null)
       throw new UserError(t("Enter a current code from your authenticator app to turn this off."));
-    await db.update(employees).set({ totpEnabled: false, totpSecret: null }).where(eq(employees.id, user.id));
+    await db.update(employees).set({ totpEnabled: false, totpSecret: null, totpLastStep: null }).where(eq(employees.id, user.id));
     await audit(user.id, "security.totp_off", "employee", user.id);
     revalidatePath("/account");
     return { message: t("Two-step sign-in is off.") };

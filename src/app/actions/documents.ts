@@ -241,7 +241,7 @@ async function mergeFields(employeeId: string, extra: Record<string, string>) {
 }
 
 function fill(body: string, vars: Record<string, string>) {
-  return body.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (m, k: string) => vars[k] ?? m);
+  return body.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (m, k: string) => (Object.hasOwn(vars, k) ? vars[k]! : m));
 }
 
 const generateSchema = z.object({
