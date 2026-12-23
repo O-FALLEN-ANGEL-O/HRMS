@@ -8,7 +8,7 @@ import { DEMO_ORG_ID, orgDb, orgDbIfExists, orgStub, schema } from "@/db/client"
 import { clearSignInFailures, orgsForEmail, recordSignInFailure, registerOrg, signInLockedFor, signupAllowed, slugTaken } from "@/db/control";
 import { createSession, destroySession } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { verifyTotp } from "@/lib/totp";
+import { matchTotp } from "@/lib/totp";
 import { companyStatements } from "@/lib/company";
 import { INDUSTRIES, type Industry } from "@/lib/company-presets";
 import { COUNTRIES } from "@/lib/countries";
@@ -38,7 +38,7 @@ export async function signInAs(formData: FormData) {
 
 const signInSchema = z.object({
   email: z.email("Enter your work email."),
-  password: z.string().min(1, "Enter your password."),
+  password: z.string().min(1, "Enter your password.").max(200),
   remember: z.string().optional(),
   code: z.string().optional(),
 });
@@ -65,10 +65,12 @@ export async function signIn(_: unknown, fd: FormData): Promise<FormResult> {
       if (emp.totpEnabled && emp.totpSecret) {
         const code = parsed.data.code?.trim();
         if (!code) return { ok: false, error: "Enter the 6-digit code from your authenticator app.", needCode: true };
-        if (!(await verifyTotp(emp.totpSecret, code))) {
+        const step = await matchTotp(emp.totpSecret, code, emp.totpLastStep ?? null);
+        if (step === null) {
           await recordSignInFailure(email, ip);
-          return { ok: false, error: "That code didn't match. Try the newest one.", needCode: true };
+          return { ok: false, error: "That code didn't match or was already used. Wait for the next one.", needCode: true };
         }
+        await db.update(schema.employees).set({ totpLastStep: step }).where(eq(schema.employees.id, emp.id));
       }
       await clearSignInFailures(email);
       await createSession(org.id, emp.id, { remember: parsed.data.remember === "on" });

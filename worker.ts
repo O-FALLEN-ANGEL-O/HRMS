@@ -33,6 +33,23 @@ async function errorPage(env: CloudflareEnv, request: Request, file: string, sta
   }
 }
 
+/**
+ * Last word on caching for anything the app answers. Pages and APIs carry personal data, so unless a
+ * route chose its own policy (public files, private media), nothing may be stored by browsers,
+ * shared caches or the service worker. `Vary: Cookie` keeps any cache from mixing up two people.
+ */
+function withCachePolicy(request: Request, res: Response): Response {
+  const path = new URL(request.url).pathname;
+  if (path.startsWith("/_next/static/")) return res;
+  const existing = res.headers.get("Cache-Control");
+  const personal = path.startsWith("/api/") || !existing || /private|no-store/.test(existing);
+  if (!personal) return res;
+  const out = new Response(res.body, res);
+  if (!existing || (path.startsWith("/api/") && !/private|no-store/.test(existing))) out.headers.set("Cache-Control", "private, no-store");
+  out.headers.append("Vary", "Cookie");
+  return out;
+}
+
 export default {
   async fetch(request: Request, env: CloudflareEnv, ctx: ExecutionContext) {
     // Maintenance mode: set the MAINTENANCE variable to "true" in the Cloudflare
@@ -89,7 +106,7 @@ export default {
       return stub.fetch(new Request(url, request));
     }
     try {
-      return await handler.fetch(request, env, ctx);
+      return withCachePolicy(request, await handler.fetch(request, env, ctx));
     } catch (err) {
       // An exception would otherwise show Cloudflare's plain 1101 page.
       console.error(err);

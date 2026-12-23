@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { rustWorkingDays } from "./core-wasm";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -65,8 +66,12 @@ export function isWeekend(date: string, weekend: number[] = [0, 6]): boolean {
   return weekend.includes(dayOfWeek(date));
 }
 
-/** Working days in [start, end], skipping the weekend and the given holidays. */
+/** Working days in [start, end], skipping the weekend and the given holidays. Counted by the Rust core when loaded. */
 export function workingDays(start: string, end: string, holidays: string[] = [], weekend: number[] = [0, 6]): number {
+  return rustWorkingDays(start, end, holidays, weekend) ?? workingDaysTs(start, end, holidays, weekend);
+}
+
+export function workingDaysTs(start: string, end: string, holidays: string[] = [], weekend: number[] = [0, 6]): number {
   let count = 0;
   for (let d = start; d <= end; d = addDays(d, 1)) {
     if (!isWeekend(d, weekend) && !holidays.includes(d)) count++;

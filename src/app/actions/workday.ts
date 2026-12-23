@@ -286,6 +286,17 @@ export async function submitExpense(_: unknown, fd: FormData) {
     const db = await getDb();
     const id = newId("exp");
     const amount = Math.round(v.amount * 100) / 100;
+    // Same claim twice (double tap, or a retry after a dropped connection that had actually gone through).
+    const twin = await db.query.expenses.findFirst({
+      where: and(
+        eq(expenses.employeeId, user.id),
+        eq(expenses.amount, amount),
+        eq(expenses.spentOn, v.spentOn),
+        eq(expenses.category, v.category),
+        gte(expenses.createdAt, new Date(Date.now() - 10 * 60_000).toISOString()),
+      ),
+    });
+    if (twin) throw new UserError(t("You filed this same claim a moment ago, so it wasn't added twice. Check Expenses."));
     await db.insert(expenses).values({ id, employeeId: user.id, ...v, amount });
     const money = fmt.moneyExact(amount, v.currency);
     await notifyApprovers(user, "{name} filed a {amount} {category} expense", { name: first(user.name), amount: money, category: v.category });

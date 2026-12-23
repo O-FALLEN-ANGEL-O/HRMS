@@ -1,0 +1,1 @@
+ALTER TABLE `employees` ADD `totp_last_step` integer;

@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/client";
+import { Odometer } from "./odometer";
 
 export { Avatar, Button, SubmitButton, buttonVariants, type ButtonProps } from "./ui-base";
 
@@ -274,7 +275,9 @@ export function Stat({ label, value, sub, href }: { label: string; value: React.
   const body = (
     <>
       <p className="text-ink-2 text-sm">{label}</p>
-      <p className="font-display tabular mt-1 text-2xl font-semibold [overflow-wrap:anywhere] sm:text-3xl">{value}</p>
+      <p className="font-display tabular mt-1 text-2xl font-semibold [overflow-wrap:anywhere] sm:text-3xl">
+        {typeof value === "string" || typeof value === "number" ? <Odometer text={String(value)} /> : value}
+      </p>
       {sub ? <p className="text-ink-3 mt-0.5 text-xs">{sub}</p> : null}
     </>
   );

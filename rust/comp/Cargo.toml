@@ -2,7 +2,7 @@
 name = "hrp-comp"
 version = "0.1.0"
 edition = "2021"
-description = "HR+ compensation engine: compa-ratio, merit guideline, cycle budget and fairness checks. Compiled to WebAssembly and shared by the server and the browser."
+description = "HR+ core engine in Rust: payroll and tax, compensation planning, working days and safe CSV. Compiled to WebAssembly and shared by the server and the browser."
 publish = false
 
 [lib]
@@ -14,3 +14,6 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[dependencies]
+serde_json = { version = "1", default-features = false, features = ["std", "float_roundtrip", "preserve_order"] }

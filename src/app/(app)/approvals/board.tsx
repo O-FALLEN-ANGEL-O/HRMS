@@ -33,15 +33,48 @@ function Row({ row, onDone }: { row: ApprovalRow; onDone: (id: string) => void }
   const t = useT();
   const fmt = useFmt();
 
-  const act = (decision: "approved" | "rejected") =>
+  // Stamp first (a check draws itself, or a cross), then the row folds away while the save runs.
+  const [stamp, setStamp] = useState<"approved" | "rejected" | null>(null);
+  const act = (decision: "approved" | "rejected") => {
+    setStamp(decision);
     start(async () => {
+      const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      await new Promise((ok) => setTimeout(ok, still ? 0 : 520));
       onDone(row.id);
       const r = await decide(row.kind, { id: row.id, decision, note: note || undefined });
-      r.ok ? toast.success(r.message) : toast.error(r.error);
+      if (r.ok) toast.success(r.message);
+      else {
+        setStamp(null);
+        toast.error(r.error);
+      }
     });
+  };
 
   return (
-    <AnimatedItem className="border-line border-b last:border-b-0">
+    <AnimatedItem className="border-line relative border-b last:border-b-0">
+      {stamp ? (
+        <div
+          className={`stamp absolute inset-0 z-10 grid place-items-center ${stamp === "approved" ? "bg-teal-soft/90 text-teal" : "bg-rose-soft/90 text-rose"}`}
+          role="status"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <svg
+              viewBox="0 0 24 24"
+              className="size-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <circle cx="12" cy="12" r="10" className="stamp-ring" />
+              {stamp === "approved" ? <path d="M7 12.5l3.2 3.2L17 9" className="stamp-mark" /> : <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" className="stamp-mark" />}
+            </svg>
+            {stamp === "approved" ? t("Approved") : t("Declined")}
+          </span>
+        </div>
+      ) : null}
       <div className="grid gap-4 px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
         <div className="flex min-w-0 gap-3">
           <Avatar name={row.name} hue={row.hue} size={38} />

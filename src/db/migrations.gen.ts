@@ -199,4 +199,8 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
     name: "0007_document_expiry.sql",
     statements: ["ALTER TABLE `documents` ADD `expires_on` text;", "CREATE INDEX `documents_expires_idx` ON `documents` (`expires_on`);"],
   },
+  {
+    name: "0008_totp_last_step.sql",
+    statements: ["ALTER TABLE `employees` ADD `totp_last_step` integer;"],
+  },
 ];
