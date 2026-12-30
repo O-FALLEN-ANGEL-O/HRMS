@@ -161,18 +161,22 @@ export function DialogContent({
   className?: string;
 }) {
   const t = useT();
+  const closeRef = React.useRef<HTMLButtonElement>(null);
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 fixed inset-0 z-50 bg-[#0b1020]/40 backdrop-blur-[2px]" />
+      <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 fixed inset-0 z-50 bg-scrim/40 backdrop-blur-[2px]" />
       <DialogPrimitive.Content
         className={cn(
           "bg-surface fixed z-50 flex flex-col shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] focus:outline-none",
           side === "right"
             ? "border-line data-[state=open]:animate-in ltr:data-[state=open]:slide-in-from-right rtl:data-[state=open]:slide-in-from-left data-[state=closed]:animate-out ltr:data-[state=closed]:slide-out-to-right rtl:data-[state=closed]:slide-out-to-left inset-y-0 end-0 w-full max-w-xl border-s"
-            : "border-line data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 top-1/2 left-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-panel)] border",
+            : // Phones: a bottom sheet (thumb reach, swipe down to close). Wider screens: a centred dialog.
+              "border-line data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[88dvh] max-sm:rounded-t-[20px] max-sm:border-t max-sm:pb-[env(safe-area-inset-bottom)] max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=closed]:slide-out-to-bottom sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-panel)] sm:border sm:data-[state=open]:zoom-in-95 sm:data-[state=closed]:zoom-out-95",
           className,
         )}
+        data-sheet={side === "right" ? undefined : ""}
       >
+        {side === "right" ? null : <SheetHandle closeRef={closeRef} />}
         <div className="border-line flex items-start justify-between gap-4 border-b px-5 py-4">
           <div>
             <DialogPrimitive.Title className="font-display text-lg font-semibold">{title}</DialogPrimitive.Title>
@@ -182,13 +186,61 @@ export function DialogContent({
               <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
             )}
           </div>
-          <DialogPrimitive.Close className="text-ink-3 hover:bg-surface-2 hover:text-ink -me-1 rounded-md p-1" aria-label={t("Close")}>
+          <DialogPrimitive.Close ref={closeRef} className="text-ink-3 hover:bg-surface-2 hover:text-ink -me-1 rounded-md p-1" aria-label={t("Close")}>
             <X className="size-5" />
           </DialogPrimitive.Close>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4" data-sheet-body>
+          {children}
+        </div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
+  );
+}
+
+/**
+ * The grab bar on top of a phone sheet. Dragging it down more than 80 px (or
+ * flicking) closes the sheet; letting go earlier springs it back. The ✕ button
+ * and Escape still work, so nobody needs the gesture.
+ */
+function SheetHandle({ closeRef }: { closeRef: React.RefObject<HTMLButtonElement | null> }) {
+  const start = React.useRef<{ y: number; t: number } | null>(null);
+  const sheet = (el: HTMLElement) => el.closest<HTMLElement>("[data-sheet]");
+  return (
+    <div
+      aria-hidden
+      className="flex touch-none justify-center pt-2.5 pb-1 sm:hidden"
+      onPointerDown={(e) => {
+        start.current = { y: e.clientY, t: performance.now() };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (!start.current) return;
+        const dy = Math.max(0, e.clientY - start.current.y);
+        const el = sheet(e.currentTarget);
+        if (el) el.style.transform = `translateY(${dy}px)`;
+      }}
+      onPointerUp={(e) => {
+        if (!start.current) return;
+        const dy = e.clientY - start.current.y;
+        const fast = dy > 30 && dy / (performance.now() - start.current.t) > 0.6;
+        start.current = null;
+        const el = sheet(e.currentTarget);
+        if (dy > 80 || fast) closeRef.current?.click();
+        else if (el) {
+          el.style.transition = "transform 180ms ease-out";
+          el.style.transform = "";
+          setTimeout(() => (el.style.transition = ""), 200);
+        }
+      }}
+      onPointerCancel={(e) => {
+        start.current = null;
+        const el = sheet(e.currentTarget);
+        if (el) el.style.transform = "";
+      }}
+    >
+      <span className="bg-line-strong h-1.5 w-10 rounded-full" />
+    </div>
   );
 }
 

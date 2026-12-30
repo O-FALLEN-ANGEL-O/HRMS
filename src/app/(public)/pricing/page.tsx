@@ -35,8 +35,8 @@ export default async function PricingPage() {
       price: `₹${PRICE.INR}`,
       per: t("per person a month, + {gst}% GST · ${usd} outside India", { gst: GST_PCT, usd: PRICE.USD }),
       lead: t("For growing companies. {n}-day free trial, no card needed.", { n: TRIAL_DAYS }),
+      plus: t("Everything in Free, plus"),
       points: [
-        t("Everything in Free"),
         t("Unlimited people, priced by who's active"),
         t("Yearly billing: 2 months free"),
         t("GST invoices, UPI, cards and net banking via Razorpay"),
@@ -50,8 +50,8 @@ export default async function PricingPage() {
       price: t("Let's talk"),
       per: t("from 200 people"),
       lead: t("For larger companies with procurement needs."),
+      plus: t("Everything in Growth, plus"),
       points: [
-        t("Everything in Growth"),
         t("Data processing agreement"),
         t("Invoice and bank transfer billing"),
         t("Help moving your data in"),
@@ -59,6 +59,20 @@ export default async function PricingPage() {
       ],
       cta: { href: "/support?topic=enterprise", label: t("Contact us") },
     },
+  ];
+  // The full list, so the cards above can show only what each plan adds.
+  const compare: [string, ...(string | boolean)[]][] = [
+    [t("People"), t("Up to {n}", { n: FREE_LIMIT }), t("Unlimited"), t("Unlimited")],
+    [t("Every HR+ feature"), true, true, true],
+    [t("Payroll for India, UK, US, UAE and Singapore"), true, true, true],
+    [t("Free trial"), "–", t("{n} days", { n: TRIAL_DAYS }), "–"],
+    [t("Yearly billing: 2 months free"), false, true, true],
+    [t("GST invoices, UPI, cards and net banking"), false, true, true],
+    [t("Invoice and bank transfer billing"), false, false, true],
+    [t("Data processing agreement"), false, false, true],
+    [t("Help moving your data in"), false, false, true],
+    [t("Payroll rules reviewed with you"), false, false, true],
+    [t("Support"), t("Help centre and email"), t("Priority email, one working day"), t("Priority email, one working day")],
   ];
   return (
     <PublicShell current="/pricing">
@@ -74,13 +88,18 @@ export default async function PricingPage() {
             key={p.name}
             className={`border-line bg-surface flex flex-col rounded-[16px] border p-6 ${p.featured ? "ring-ink shadow-[var(--shadow)] ring-2" : ""}`}
           >
-            <h2 className="text-xl">{p.name}</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xl">{p.name}</h2>
+              {p.featured ? <span className="bg-ink text-paper rounded-full px-2.5 py-0.5 text-xs font-medium">{t("Recommended")}</span> : null}
+            </div>
             <p className="text-ink-2 mt-1 text-sm">{p.lead}</p>
             <p className="mt-5">
               <span className="font-display text-4xl font-semibold">{p.price}</span>
             </p>
             <p className="text-ink-3 mt-1 text-sm">{p.per}</p>
-            <ul className="mt-5 flex-1 space-y-2 text-sm">
+            {/* Each card lists only what it adds to the plan before it; the table below has everything. */}
+            {"plus" in p && p.plus ? <p className="text-ink-2 mt-5 text-sm font-medium">{p.plus}</p> : null}
+            <ul className={`flex-1 space-y-2 text-sm ${"plus" in p && p.plus ? "mt-2" : "mt-5"}`}>
               {p.points.map((x) => (
                 <li key={x} className="flex gap-2">
                   <Check className="text-teal mt-0.5 size-4 shrink-0" aria-hidden />
@@ -93,6 +112,53 @@ export default async function PricingPage() {
             </Button>
           </article>
         ))}
+      </section>
+
+      <section className="mx-auto mt-16 max-w-4xl" aria-labelledby="compare">
+        <h2 id="compare" className="text-2xl">
+          {t("Compare plans")}
+        </h2>
+        <div className="border-line mt-4 overflow-x-auto rounded-[16px] border">
+          <table className="w-full min-w-[34rem] text-sm">
+            <thead className="bg-surface-2 text-start">
+              <tr>
+                <th scope="col" className="px-4 py-3 text-start font-medium">
+                  <span className="sr-only">{t("Feature")}</span>
+                </th>
+                {plans.map((p) => (
+                  <th key={p.name} scope="col" className="px-4 py-3 text-start font-semibold">
+                    {p.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-line divide-y">
+              {compare.map(([label, ...cells]) => (
+                <tr key={label}>
+                  <th scope="row" className="text-ink-2 px-4 py-3 text-start font-normal">
+                    {label}
+                  </th>
+                  {cells.map((c, i) => (
+                    <td key={i} className="px-4 py-3">
+                      {c === true ? (
+                        <>
+                          <Check className="text-teal size-4" aria-hidden />
+                          <span className="sr-only">{t("Included")}</span>
+                        </>
+                      ) : c === false ? (
+                        <span className="text-ink-3" aria-label={t("Not included")}>
+                          –
+                        </span>
+                      ) : (
+                        c
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section className="mx-auto mt-16 max-w-3xl">

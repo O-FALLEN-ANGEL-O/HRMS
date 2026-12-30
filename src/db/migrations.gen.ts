@@ -216,5 +216,11 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "ALTER TABLE `org_settings` ADD `version` integer DEFAULT 1 NOT NULL;",
       "ALTER TABLE `policies` ADD `version` integer DEFAULT 1 NOT NULL;"
     ]
+  },
+  {
+    "name": "0010_trash.sql",
+    "statements": [
+      "CREATE TABLE `trash` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`actor_id` text NOT NULL,\n\t`payload` text NOT NULL,\n\t`expires_at` text NOT NULL\n);"
+    ]
   }
 ];

@@ -15,6 +15,7 @@ import { officeStatements } from "@/lib/company";
 import { COUNTRIES } from "@/lib/countries";
 import { isLang } from "@/lib/i18n/core";
 import { newId, todayIn } from "@/lib/utils";
+import { stash } from "@/lib/trash";
 
 const { orgSettings, offices, holidays, leaveTypes, departments, employees, policies } = schema;
 
@@ -224,10 +225,14 @@ export async function deleteOffice(id: string) {
     if (people) throw new UserError(t("Move the {n} people in this office first.", { n: people }));
     const org = await getOrg();
     if (org.offices.length <= 1) throw new UserError(t("A company needs at least one office."));
+    const undo = await stash(db, user.id, [
+      { table: "offices", rows: await db.select().from(offices).where(eq(offices.id, id)) },
+      { table: "holidays", rows: await db.select().from(holidays).where(eq(holidays.officeId, id)) },
+    ]);
     await db.batch([db.delete(holidays).where(eq(holidays.officeId, id)), db.delete(offices).where(eq(offices.id, id))]);
     await audit(user.id, "office.delete", "office", id);
     await refreshSettings();
-    return { message: t("Office removed.") };
+    return { message: t("Office removed."), data: { undo } };
   });
 }
 
@@ -262,11 +267,12 @@ export async function deleteHoliday(id: string) {
   return run(async (t) => {
     const user = await requirePeopleTeam(t("Only the People team can change holidays."));
     const db = await getDb();
+    const undo = await stash(db, user.id, [{ table: "holidays", rows: await db.select().from(holidays).where(eq(holidays.id, id)) }]);
     await db.delete(holidays).where(eq(holidays.id, id));
     await audit(user.id, "holiday.delete", "holiday", id);
     await refreshSettings();
     revalidatePath("/time-off");
-    return { message: t("Holiday removed.") };
+    return { message: t("Holiday removed."), data: { undo } };
   });
 }
 
@@ -327,10 +333,11 @@ export async function deleteLeaveType(id: string) {
     const db = await getDb();
     const used = await db.$count(schema.leaveRequests, eq(schema.leaveRequests.leaveTypeId, id));
     if (used) throw new UserError(t("This leave type has requests on record, so it can't be deleted. Set its quota to 0 instead."));
+    const undo = await stash(db, user.id, [{ table: "leave_types", rows: await db.select().from(leaveTypes).where(eq(leaveTypes.id, id)) }]);
     await db.delete(leaveTypes).where(eq(leaveTypes.id, id));
     await audit(user.id, "leave_type.delete", "leave_type", id);
     await refreshSettings();
-    return { message: t("Leave type removed.") };
+    return { message: t("Leave type removed."), data: { undo } };
   });
 }
 
@@ -356,10 +363,11 @@ export async function deleteDepartment(id: string) {
     const db = await getDb();
     const people = await db.$count(employees, and(eq(employees.departmentId, id)));
     if (people) throw new UserError(t("Move the {n} people in this team first.", { n: people }));
+    const undo = await stash(db, user.id, [{ table: "departments", rows: await db.select().from(departments).where(eq(departments.id, id)) }]);
     await db.delete(departments).where(eq(departments.id, id));
     await audit(user.id, "department.delete", "department", id);
     await refreshSettings();
-    return { message: t("Team removed.") };
+    return { message: t("Team removed."), data: { undo } };
   });
 }
 
@@ -400,10 +408,11 @@ export async function deletePolicy(id: string) {
   return run(async (t) => {
     const user = await requirePeopleTeam(t("Only the People team can edit policies."));
     const db = await getDb();
+    const undo = await stash(db, user.id, [{ table: "policies", rows: await db.select().from(policies).where(eq(policies.id, id)) }]);
     await db.delete(policies).where(eq(policies.id, id));
     await audit(user.id, "policy.delete", "policy", id);
     await refreshSettings();
-    return { message: t("Policy removed.") };
+    return { message: t("Policy removed."), data: { undo } };
   });
 }
 

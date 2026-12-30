@@ -11,6 +11,7 @@ import { draftReview } from "@/lib/ai";
 import { notify } from "@/lib/queries";
 import { newId, quarterLabel } from "@/lib/utils";
 import { todayFor } from "@/lib/org";
+import { stash } from "@/lib/trash";
 
 const { objectives, keyResults, reviews, employees, kudos } = schema;
 
@@ -64,9 +65,13 @@ export async function deleteObjective(id: string) {
     const db = await getDb();
     const obj = await db.query.objectives.findFirst({ where: eq(objectives.id, id) });
     assert(obj && (obj.ownerId === user.id || isPeopleTeam(user)), "You can only remove your own goals.");
+    const undo = await stash(db, user.id, [
+      { table: "objectives", rows: [obj] },
+      { table: "key_results", rows: await db.select().from(schema.keyResults).where(eq(schema.keyResults.objectiveId, id)) },
+    ]);
     await db.delete(objectives).where(eq(objectives.id, id));
     revalidatePath("/performance");
-    return { message: "Goal removed." };
+    return { message: "Goal removed.", data: { undo } };
   });
 }
 

@@ -1243,3 +1243,12 @@ export const courseAssignments = sqliteTable(
   },
   (t) => [uniqueIndex("course_assignments_unique").on(t.courseId, t.employeeId), index("course_assignments_emp_idx").on(t.employeeId)],
 );
+
+/** Recently deleted rows, kept for a few minutes so the person who deleted them can press Undo. */
+export const trash = sqliteTable("trash", {
+  id: text("id").primaryKey(),
+  actorId: text("actor_id").notNull(),
+  /** JSON: [{ table, rows }] in the order they were deleted (parents first). */
+  payload: text("payload").notNull(),
+  expiresAt: text("expires_at").notNull(),
+});

@@ -9,6 +9,7 @@ import { Plus, Loader2, Trash2, Star, Target, PenLine } from "lucide-react";
 import { aiDraftReview, createObjective, deleteObjective, saveReview, updateKeyResult } from "@/app/actions/performance";
 import { Avatar, Button, Dialog, DialogContent, DialogTrigger, EmptyState, Field, Pill, Progress, Segmented } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { deletedToast } from "@/lib/undo-toast";
 
 export type KR = { id: string; title: string; start: number; target: number; current: number; unit: string };
 export type Objective = {
@@ -138,10 +139,8 @@ function ObjectiveCard({ o }: { o: Objective }) {
             aria-label={t("Remove goal")}
             disabled={pending}
             onClick={() =>
-              confirm("Remove this goal and its key results?") &&
               start(async () => {
-                const r = await deleteObjective(o.id);
-                r.ok ? toast.success(r.message) : toast.error(r.error);
+                deletedToast(await deleteObjective(o.id), t);
               })
             }
           >

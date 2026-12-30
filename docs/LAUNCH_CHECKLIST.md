@@ -400,3 +400,12 @@ Every failure someone can hit gets a designed page, not a browser or host defaul
 | Container queries | ✅ | Stat and KPI cards size by their own width; checked at 160/250/400/800 px (`scripts/checks/cards.cjs`). |
 | content-visibility | ✅ | Long sections below the first screen; `/` style+layout 260 → 195 ms at CPU ×4. Anchors, find-in-page, focus and scrollbar checked (`scripts/checks/content-visibility.cjs`). |
 | Idle-time jobs | ✅ | Service worker and console notice wait for idle; no JavaScript task over 50 ms while scrolling the 5 busiest pages. An occasional 51–77 ms browser layout task on /people remains (`scripts/checks/long-tasks.cjs`). |
+
+## Design playbook group
+
+| Item | Status | Note |
+| --- | --- | --- |
+| Design memory | ✅ | `DESIGN.md` (tokens, type, components, motion, words); `CLAUDE.md` points to it; `scripts/checks/tokens.cjs` finds raw colours (none). |
+| Phone popups as bottom sheets | ✅ | Full-width sheet, grab bar closes it, Save row sticks above the keyboard; centred dialog on wider screens (`scripts/checks/playbook.cjs`). |
+| Pricing cards show only what's new | ✅ | "Everything in Free, plus", one Recommended plan, full comparison table. |
+| Undo after delete | ✅ | Offices, holidays, leave types, teams, policies, letter templates, goals: deleted at once with Undo; server keeps rows 10 min; only the deleter can restore, once. |
