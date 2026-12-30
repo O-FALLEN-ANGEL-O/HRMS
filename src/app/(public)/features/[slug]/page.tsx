@@ -69,7 +69,7 @@ export default async function FeaturePage({ params }: { params: Promise<{ slug: 
           />
         </div>
         {help.length ? (
-          <section className="mt-16 max-w-2xl">
+          <section className="cv-auto mt-16 max-w-2xl" style={{ "--cv-h": "360px" } as React.CSSProperties}>
             <h2 className="text-xl">{t("How it works")}</h2>
             <ul className="mt-3 space-y-2">
               {help.map((h) => (

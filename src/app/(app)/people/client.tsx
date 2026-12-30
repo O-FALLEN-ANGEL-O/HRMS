@@ -95,11 +95,14 @@ export function Directory({
         {filtered.length === people.length ? t("{n} people", { n: people.length }) : t("{n} of {total} people", { n: filtered.length, total: people.length })}
       </p>
       {filtered.length ? (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           <AnimatePresence initial={false}>
             {visible.map((p) => (
               <motion.li
                 key={p.id}
+                // Long directories: cards off screen skip layout and paint until scrolled near.
+                className="cv-auto"
+                style={{ "--cv-h": "112px" } as React.CSSProperties}
                 layout
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -125,7 +128,7 @@ export function Directory({
                       </span>
                     </div>
                     {p.status !== "active" || p.role !== "employee" ? (
-                      <div className="mt-2 flex gap-1.5">
+                      <div className="mt-2 flex flex-wrap gap-1.5">
                         {p.status !== "active" ? <Pill t="warn">{p.status === "onboarding" ? t("Joining") : t("Leaving")}</Pill> : null}
                         {p.role !== "employee" ? <Pill>{t(ROLE_LABEL[p.role]!)}</Pill> : null}
                       </div>

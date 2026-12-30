@@ -2,7 +2,7 @@
 
 import Link from "@/components/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, Suspense, useContext, useEffect, useMemo, useState, useTransition } from "react";
+import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Command } from "cmdk";
 import * as Popover from "@radix-ui/react-popover";
@@ -355,24 +355,38 @@ function TabBar({
   const outfit = OUTFITS[persona];
 
   // Scrolling down tucks the bar into icons only (more room to read); any scroll up brings labels back.
-  const [compact, setCompact] = useState(false);
+  // Written straight to the element's data attribute (CSS does the rest), so scrolling never
+  // re-renders the tab bar; that re-render was the one task over 50 ms while scrolling.
+  const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     let last = scrollY;
+    let frame = 0;
     const on = () => {
-      const y = scrollY;
-      if (Math.abs(y - last) < 8) return;
-      setCompact(y > last && y > 120);
-      last = y;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const y = scrollY;
+        if (Math.abs(y - last) < 8) return;
+        const next = String(y > last && y > 120);
+        if (navRef.current && navRef.current.dataset.compact !== next) navRef.current.dataset.compact = next;
+        last = y;
+      });
     };
     addEventListener("scroll", on, { passive: true });
-    return () => removeEventListener("scroll", on);
+    return () => {
+      removeEventListener("scroll", on);
+      cancelAnimationFrame(frame);
+    };
   }, []);
-  useEffect(() => setCompact(false), [pathname]);
+  useEffect(() => {
+    if (navRef.current) navRef.current.dataset.compact = "false";
+  }, [pathname]);
 
   return (
     <nav
       aria-label={t("Main")}
-      data-compact={compact}
+      ref={navRef}
+      data-compact="false"
       className="tabbar border-line bg-paper/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
     >
       <ul className="mx-auto grid h-16 max-w-xl" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>

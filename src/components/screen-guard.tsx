@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { whenIdle } from "@/lib/idle";
 
 /**
  * Browsers can't block screenshots or dev tools. This does what is possible:
@@ -35,8 +36,8 @@ export function ScreenGuard() {
   const [shot, setShot] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => whenIdle(consoleWarning, 4000), []);
   useEffect(() => {
-    consoleWarning();
     const onKey = (e: KeyboardEvent) => {
       if (!isShotKey(e)) return;
       setShot((n) => n + 1);

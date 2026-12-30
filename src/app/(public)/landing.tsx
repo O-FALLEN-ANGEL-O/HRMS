@@ -230,7 +230,7 @@ export function Landing({
           </div>
         </section>
 
-        <section aria-labelledby="features" className="border-line border-t py-14">
+        <section aria-labelledby="features" className="cv-auto border-line border-t py-14">
           <h2 id="features" className="max-w-[24ch] text-3xl">
             {t("Everything a people team does, without the spreadsheets.")}
           </h2>
@@ -245,7 +245,7 @@ export function Landing({
           </ul>
         </section>
 
-        <section aria-labelledby="world" className="border-line grid gap-8 border-t py-14 md:grid-cols-2">
+        <section aria-labelledby="world" className="cv-auto border-line grid gap-8 border-t py-14 md:grid-cols-2">
           <div>
             <h2 id="world" className="text-3xl">
               {t("Set up for where you work")}
@@ -285,7 +285,7 @@ export function Landing({
           </div>
         </section>
 
-        <section id="try" aria-labelledby="who" className="border-line scroll-mt-6 border-t pt-12">
+        <section id="try" aria-labelledby="who" className="cv-auto border-line scroll-mt-6 border-t pt-12" style={{ "--cv-h": "900px" } as React.CSSProperties}>
           <div className="mb-6">
             <h2 id="who" className="text-3xl">
               {t("Try it as someone at Northwind Labs")}
@@ -359,7 +359,7 @@ export function Landing({
           ) : null}
         </section>
 
-        <section aria-labelledby="faq" className="border-line mt-16 border-t pt-12">
+        <section aria-labelledby="faq" className="cv-auto border-line mt-16 border-t pt-12" style={{ "--cv-h": "720px" } as React.CSSProperties}>
           <h2 id="faq" className="text-3xl">
             {t("Questions people ask")}
           </h2>
@@ -378,7 +378,7 @@ export function Landing({
           </div>
         </section>
 
-        <section className="border-line mt-16 rounded-[var(--radius-panel)] border px-6 py-10 text-center">
+        <section className="cv-auto border-line mt-16 rounded-[var(--radius-panel)] border px-6 py-10 text-center" style={{ "--cv-h": "260px" } as React.CSSProperties}>
           <h2 className="text-3xl">{t("Bring your own team")}</h2>
           <p className="text-ink-2 mx-auto mt-2 max-w-[50ch]">
             {t("Create your company, add your offices and invite people. Your data lives in its own database, separate from every other company.")}

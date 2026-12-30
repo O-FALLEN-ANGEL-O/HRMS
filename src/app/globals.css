@@ -844,3 +844,28 @@
     font-size: max(16px, 1em);
   }
 }
+
+/* Long sections below the first screen: the browser skips their layout and paint
+   until they come near the viewport. `auto` remembers the real height once seen,
+   so the scrollbar doesn't jump. Find-in-page, anchor links and focus still reach
+   the content. Never use on the first screen. */
+.cv-auto {
+  content-visibility: auto;
+  /* Height only: the width still comes from the layout, so grids and columns stay intact. */
+  contain-intrinsic-block-size: auto var(--cv-h, 640px);
+}
+
+/* Pip's resting bob: compositor-only CSS, so it costs no JavaScript while you scroll. */
+@keyframes pip-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes pip-shadow {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.86); }
+}
+.pip-bob { animation: pip-bob 3.2s ease-in-out infinite; }
+.pip-shadow { animation: pip-shadow 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pip-bob, .pip-shadow { animation: none; }
+}

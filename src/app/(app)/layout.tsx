@@ -62,7 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             people={people.map((p) => ({ id: p.id, name: p.name, title: p.title }))}
           >
             {!user.emailVerifiedAt && user.role === "admin" && !org.isDemo ? <VerifyBanner email={user.email} /> : null}
-            {user.role === "admin" && !org.isDemo ? <PlanBanner orgId={user.orgId} today={todayIn(org.timezone)} /> : null}
+            {user.role === "admin" && !org.isDemo ? <PlanBanner orgId={user.orgId} /> : null}
             {children}
           </AppShell>
         </LiveSync>

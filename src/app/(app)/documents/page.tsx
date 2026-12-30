@@ -232,7 +232,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                   <li key={r.r.id}>
                     <Link href={`/documents/${r.docId}`} className="hover:bg-surface-2 flex items-center gap-3 px-5 py-2.5 text-sm">
                       <Avatar name={r.name} hue={r.hue} size={26} />
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="min-w-0 flex-1 break-words sm:truncate">
                         <span className="font-medium">{r.name}</span> <span className="text-ink-2">{r.title}</span>
                       </span>
                       <StatusPill status={r.r.status} />
