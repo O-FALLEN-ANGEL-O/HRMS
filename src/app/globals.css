@@ -871,3 +871,17 @@
 @media (prefers-reduced-motion: reduce) {
   .pip-bob, .pip-shadow { animation: none; }
 }
+
+/* Phone sheets: the Save row sticks to the bottom of the sheet, so it stays
+   just above the keyboard while you type. */
+@media (max-width: 639px) {
+  [data-sheet-body] form .flex:has(> button[type="submit"]) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 -1.25rem -1rem;
+    padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+}
