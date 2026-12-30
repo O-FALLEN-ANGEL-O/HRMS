@@ -1,4 +1,5 @@
 import "server-only";
+import { callSignal } from "./deadline";
 import { getEnv } from "@/db/client";
 
 /**
@@ -18,7 +19,7 @@ export async function humanCheck(token: FormDataEntryValue | null | undefined, i
   body.append("secret", env.TURNSTILE_SECRET);
   body.append("response", token);
   if (ip !== "local") body.append("remoteip", ip);
-  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(8000) }).catch(
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: callSignal(8000) }).catch(
     () => null,
   );
   const json = (await res?.json().catch(() => null)) as { success?: boolean } | null;

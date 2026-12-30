@@ -1,5 +1,6 @@
 import "server-only";
 import { getEnv } from "@/db/client";
+import { callSignal } from "./deadline";
 
 /**
  * Razorpay Subscriptions over its REST API (no SDK, no client script: people pay on Razorpay's
@@ -45,7 +46,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     method,
     headers: { authorization: `Basic ${btoa(`${e.RAZORPAY_KEY_ID}:${e.RAZORPAY_KEY_SECRET}`)}`, "content-type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(15_000),
+    signal: callSignal(15_000),
   });
   const json = (await res.json().catch(() => ({}))) as T & { error?: { description?: string } };
   if (!res.ok) throw new Error(`Razorpay ${res.status}: ${json.error?.description ?? "request failed"}`);

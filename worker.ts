@@ -15,6 +15,7 @@ import compWasm from "./src/lib/comp/comp.wasm";
 export { OrgDatabase } from "./src/db/org-do";
 import { guard } from "./src/edge/guard";
 import { ensureTables, isOptedOut, tokenFor } from "./src/lib/unsubscribe";
+import { budgetFor, withBudget } from "./src/lib/deadline";
 
 const SESSION_COOKIE = "hrp_session";
 
@@ -210,7 +211,9 @@ export default {
       return stub.fetch(new Request(url, request));
     }
     try {
-      return withCachePolicy(request, await handler.fetch(request, env, ctx));
+      // Every request has a time budget; database and outside calls stop when it runs out.
+      const budget = budgetFor(new URL(request.url).pathname, Number((env as unknown as Vars & { REQUEST_BUDGET_MS?: string }).REQUEST_BUDGET_MS) || undefined);
+      return withCachePolicy(request, await withBudget(budget, request.signal, () => handler.fetch(request, env, ctx)));
     } catch (err) {
       // An exception would otherwise show Cloudflare's plain 1101 page.
       console.error(err);

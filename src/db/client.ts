@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/sqlite-proxy";
 import { getTableColumns } from "drizzle-orm";
 import * as schema from "./schema";
 import { todayIn } from "@/lib/utils";
+import { checkBudget } from "@/lib/deadline";
 
 export const SESSION_COOKIE = "hrp_session";
 export const DEMO_ORG_ID = "demo";
@@ -52,8 +53,16 @@ export async function orgDb(orgId: string, opts: { creating?: boolean } = {}) {
     await demoReady;
   }
   return drizzle(
-    async (sql, params, method) => stub.query(sql, params, method) as Promise<{ rows: unknown[] }>,
-    async (batch) => stub.batch(batch) as Promise<{ rows: unknown[] }[]>,
+    // Each query first checks the request's time budget, so a request that ran out
+    // of time stops between steps instead of carrying on behind the reply.
+    async (sql, params, method) => {
+      checkBudget();
+      return stub.query(sql, params, method) as Promise<{ rows: unknown[] }>;
+    },
+    async (batch) => {
+      checkBudget();
+      return stub.batch(batch) as Promise<{ rows: unknown[] }[]>;
+    },
     { schema },
   );
 }

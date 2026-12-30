@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { schema, type Db } from "@/db/client";
 import { safeJson } from "./utils";
+import { callSignal } from "./deadline";
 
 /**
  * Company events sent to Slack, Microsoft Teams or any HTTPS endpoint. Generic
@@ -60,7 +61,7 @@ export async function deliverWebhook(hook: typeof schema.webhooks.$inferSelect, 
     headers["x-hrplus-signature"] = await hmac(hook.secret, `${at}.${body}`);
   }
   // No redirects: a public URL must not bounce the request somewhere private.
-  const res = await fetch(hook.url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(8000) });
+  const res = await fetch(hook.url, { method: "POST", headers, body, redirect: "manual", signal: callSignal(8000) });
   return res.status;
 }
 

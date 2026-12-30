@@ -11,6 +11,7 @@ import { saveBilling } from "@/db/control";
 import { FREE_LIMIT } from "@/lib/plans";
 import { billingConfigured, cancelSubscription, createSubscription, razorpayPlanId } from "@/lib/razorpay";
 import { CONTACT } from "@/lib/site-facts";
+import { isTimeout } from "@/lib/deadline";
 
 /** Starts a Growth subscription on Razorpay's hosted page. Admins only. */
 export async function startUpgrade(yearly: boolean) {
@@ -25,7 +26,12 @@ export async function startUpgrade(yearly: boolean) {
     if (!(await billingConfigured()) || !planId)
       throw new UserError(t("Online payment isn't switched on yet. Email {email} and we'll move you to Growth today.", { email: CONTACT.email }));
     const quantity = Math.max(FREE_LIMIT + 1, s.active);
-    const sub = await createSubscription(planId, quantity, user.orgId, yearly);
+    // Creating the subscription charges nothing (that happens on Razorpay's page), so a
+    // timeout here is safe to retry; a late reply only leaves an unused subscription.
+    const sub = await createSubscription(planId, quantity, user.orgId, yearly).catch((e) => {
+      if (isTimeout(e)) throw new UserError(t("Razorpay didn't answer in time. Nothing was charged; try again in a minute."));
+      throw e;
+    });
     if (!sub.short_url) throw new UserError(t("Razorpay didn't return a payment page. Try again in a minute."));
     await saveBilling(user.orgId, {
       plan: "growth",
