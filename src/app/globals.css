@@ -855,3 +855,17 @@
   contain-intrinsic-block-size: auto var(--cv-h, 640px);
 }
 
+/* Pip's resting bob: compositor-only CSS, so it costs no JavaScript while you scroll. */
+@keyframes pip-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes pip-shadow {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.86); }
+}
+.pip-bob { animation: pip-bob 3.2s ease-in-out infinite; }
+.pip-shadow { animation: pip-shadow 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pip-bob, .pip-shadow { animation: none; }
+}

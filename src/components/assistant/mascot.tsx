@@ -1,5 +1,7 @@
 "use client";
 
+import { cn } from "@/lib/utils";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import type { Persona } from "@/lib/assistant/intents";
@@ -78,9 +80,11 @@ export function Mascot({ persona, mood = "idle", size = 64, follow = true }: { p
       width={size}
       height={size}
       aria-hidden
-      className="overflow-visible"
-      animate={still ? undefined : mood === "happy" ? { y: [0, -8, 0, -4, 0] } : { y: [0, -3, 0] }}
-      transition={mood === "happy" ? { duration: 0.7 } : { duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+      // The resting bob is a CSS animation (runs on the compositor, no JavaScript per frame);
+      // only the short happy hop goes through Motion.
+      className={cn("overflow-visible", !still && mood !== "happy" && "pip-bob")}
+      animate={still ? undefined : mood === "happy" ? { y: [0, -8, 0, -4, 0] } : undefined}
+      transition={{ duration: 0.7 }}
     >
       <defs>
         <linearGradient id={`${uid}b`} x1="0" y1="0" x2="0" y2="1">
@@ -98,17 +102,7 @@ export function Mascot({ persona, mood = "idle", size = 64, follow = true }: { p
       </defs>
 
       {/* shadow */}
-      <motion.ellipse
-        cx="60"
-        cy="114"
-        rx="26"
-        ry="4"
-        fill="#000"
-        opacity="0.16"
-        animate={still ? undefined : { scaleX: [1, 0.86, 1] }}
-        transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
-        style={{ transformOrigin: "60px 114px" }}
-      />
+      <ellipse cx="60" cy="114" rx="26" ry="4" fill="#000" opacity="0.16" className={still ? undefined : "pip-shadow"} style={{ transformOrigin: "60px 114px" }} />
 
       {/* arms */}
       <rect x="24" y="86" width="12" height="20" rx="6" fill={o.dark} transform="rotate(18 30 88)" />
