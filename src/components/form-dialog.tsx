@@ -6,8 +6,10 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTrigger } from "./ui";
 import { useT } from "@/lib/i18n/client";
 import { FAILED_MESSAGE, isNetworkError, isNextSignal, NETWORK_MESSAGE } from "@/lib/net-error";
+import { ConflictNote, type Conflict } from "./conflict-note";
+import { restoreForm } from "@/lib/form-restore";
 
-type Result = { ok: true; message?: string; data?: unknown } | { ok: false; error: string; fieldErrors?: Record<string, string> } | null;
+type Result = { ok: true; message?: string; data?: unknown } | { ok: false; error: string; fieldErrors?: Record<string, string>; conflict?: Conflict } | null;
 
 /**
  * A dialog wrapping a form bound to a server action `(prev, formData) => Result`.
@@ -73,19 +75,7 @@ export function FormDialog({
     if (!state || handled.current === state) return;
     handled.current = state;
     // React clears a form after its action runs. On an error, put back what was typed so nothing is lost.
-    if (!state.ok && sent.current) {
-      const fd = sent.current;
-      setTimeout(() => {
-        const form = formRef.current;
-        if (!form) return;
-        for (const el of Array.from(form.elements) as HTMLInputElement[]) {
-          if (!el.name || el.type === "file" || el.type === "hidden" || el.type === "submit") continue;
-          const values = fd.getAll(el.name).map(String);
-          if (el.type === "checkbox" || el.type === "radio") el.checked = values.includes(el.value);
-          else if (values.length) el.value = values[0]!;
-        }
-      }, 0);
-    }
+    if (!state.ok && sent.current) restoreForm(formRef, sent.current);
     if (state.ok) {
       toast.success(t(state.message ?? "Saved."));
       formRef.current?.reset();
@@ -117,6 +107,7 @@ export function FormDialog({
               {t(state.error)}
             </p>
           ) : null}
+          {state && !state.ok && state.conflict ? <ConflictNote conflict={state.conflict} sent={sent.current} form={formRef} /> : null}
         </form>
       </DialogContent>
     </Dialog>

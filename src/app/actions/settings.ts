@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEMO_ORG_ID, forgetOrg, getDb, orgStub, schema } from "@/db/client";
 import { renameOrg, unregisterOrg } from "@/db/control";
 import { assert, destroySession, isPeopleTeam, requireUser } from "@/lib/auth";
 import { dateStr, formObject, run, UserError } from "@/lib/action";
+import { conflict, versionField } from "@/lib/versioned";
 import { audit } from "@/lib/queries";
 import { getOrg, purgeOrgConfig } from "@/lib/org";
 import { officeStatements } from "@/lib/company";
@@ -75,7 +76,16 @@ const companySchema = z.object({
   documents: z.enum(["on"]).optional(),
   timesheets: z.enum(["on"]).optional(),
   learning: z.enum(["on"]).optional(),
+  version: versionField,
 });
+
+const safeFeatures = (raw: string | null): Record<string, boolean> => {
+  try {
+    return JSON.parse(raw ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+};
 
 export async function updateCompany(_: unknown, fd: FormData) {
   return run(async (t) => {
@@ -87,7 +97,7 @@ export async function updateCompany(_: unknown, fd: FormData) {
       throw new UserError(t("That time zone isn't recognised."));
     }
     const db = await getDb();
-    await db
+    const saved = await db
       .update(orgSettings)
       .set({
         name: v.name,
@@ -97,8 +107,19 @@ export async function updateCompany(_: unknown, fd: FormData) {
         language: v.language,
         weekStart: v.weekStart,
         features: JSON.stringify({ shifts: !!v.shifts, documents: !!v.documents, timesheets: !!v.timesheets, learning: !!v.learning }),
+        version: sql`${orgSettings.version} + 1`,
       })
-      .where(eq(orgSettings.id, "org"));
+      .where(v.version ? and(eq(orgSettings.id, "org"), eq(orgSettings.version, v.version)) : eq(orgSettings.id, "org"))
+      .returning({ id: orgSettings.id });
+    if (!saved.length) {
+      const now = (await db.query.orgSettings.findFirst({ where: eq(orgSettings.id, "org") }))!;
+      const f = safeFeatures(now.features);
+      throw conflict(
+        t("Another admin saved company settings while you had this open. Your choices are still in the form; check theirs below, then save again to keep yours."),
+        { ...now, shifts: f.shifts, documents: f.documents, timesheets: f.timesheets, learning: f.learning },
+        ["name", "currency", "timezone", "locale", "language", "weekStart", "shifts", "documents", "timesheets", "learning"],
+      );
+    }
     await renameOrg(user.orgId, v.name);
     await audit(user.id, "company.update", "org", "org");
     await refreshSettings();
@@ -348,10 +369,26 @@ export async function updatePolicy(_: unknown, fd: FormData) {
   return run(async (t) => {
     const user = await requirePeopleTeam(t("Only the People team can edit policies."));
     const v = z
-      .object({ id: z.string().optional(), title: z.string().min(3).max(80), body: z.string().min(40, "Policies need a bit more detail.").max(6000) })
+      .object({
+        id: z.string().optional(),
+        title: z.string().min(3).max(80),
+        body: z.string().min(40, "Policies need a bit more detail.").max(6000),
+        version: versionField,
+      })
       .parse(formObject(fd));
     const db = await getDb();
-    if (v.id) await db.update(policies).set({ title: v.title, body: v.body }).where(eq(policies.id, v.id));
+    if (v.id) {
+      const saved = await db
+        .update(policies)
+        .set({ title: v.title, body: v.body, version: sql`${policies.version} + 1` })
+        .where(v.version ? and(eq(policies.id, v.id), eq(policies.version, v.version)) : eq(policies.id, v.id))
+        .returning({ id: policies.id });
+      if (!saved.length) {
+        const now = await db.query.policies.findFirst({ where: eq(policies.id, v.id) });
+        if (!now) throw new UserError(t("That policy was deleted."));
+        throw conflict(t("Someone else saved this policy while you had it open. Your text is still in the form; check theirs below, then save again to keep yours."), now, ["title", "body"]);
+      }
+    }
     else await db.insert(policies).values({ id: newId("pol"), title: v.title, body: v.body });
     await audit(user.id, "policy.update", "policy", v.id ?? v.title);
     await refreshSettings();

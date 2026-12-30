@@ -6,7 +6,7 @@ import { Panel } from "@/components/ui";
 import { COUNTRIES, timezoneOptions } from "@/lib/countries";
 import { LANGUAGES } from "@/lib/i18n/core";
 import { CompanyData, CompanyForm, FxForm, PayPrivacyForm } from "./client";
-import { ne } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 
 export const metadata = { title: "Settings" };
@@ -15,6 +15,8 @@ export default async function CompanySettings() {
   const user = await requireUser();
   if (user.role !== "admin") redirect("/settings/time-off");
   const [org, t, db] = await Promise.all([getOrg(), getT(), getDb()]);
+  // Read fresh, not from the settings cache, so the form never opens on an old version.
+  const row = await db.query.orgSettings.findFirst({ columns: { version: true }, where: eq(schema.orgSettings.id, "org") });
   const people = await db
     .select({ name: schema.employees.name, role: schema.employees.role, comp: schema.employees.compAccess, conf: schema.employees.payConfidential })
     .from(schema.employees)
@@ -28,6 +30,7 @@ export default async function CompanySettings() {
       <Panel title={t("Company")}>
         <CompanyForm
           org={{
+            version: row?.version ?? 1,
             name: org.name,
             currency: org.currency,
             timezone: org.timezone,

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
@@ -119,6 +119,9 @@ export async function calendarLink(rotate = false) {
 
 const DIRECT = ["phone", "personalEmail", "address", "emergencyName", "emergencyPhone"] as const;
 const REVIEWED = ["bankName", "bankAccount", "bankCode", "statutoryIds"] as const;
+/** Only the reviewed fields ever leave a stored change request, whatever else got into it. */
+const pickProfile = (changes: Record<string, unknown>) =>
+  Object.fromEntries(REVIEWED.filter((k) => Object.hasOwn(changes, k)).map((k) => [k, changes[k]])) as Partial<typeof employees.$inferInsert>;
 
 const detailsSchema = z.object({
   phone: z.string().trim().max(30).optional(),
@@ -156,7 +159,7 @@ export async function saveMyDetails(_: unknown, fd: FormData) {
     const me = (await db.query.employees.findFirst({ where: eq(employees.id, user.id) }))!;
     const direct: Partial<typeof employees.$inferInsert> = {};
     for (const k of DIRECT) if (v[k] !== undefined && (v[k] || null) !== me[k]) direct[k] = v[k] || null;
-    if (Object.keys(direct).length) await db.update(employees).set(direct).where(eq(employees.id, user.id));
+    if (Object.keys(direct).length) await db.update(employees).set({ ...direct, version: sql`${employees.version} + 1` }).where(eq(employees.id, user.id));
 
     const ids = { ...safeJson<Record<string, string>>(me.statutoryIds, {}) };
     for (const k of ["uan", "pan", "taxId"] as const) if (v[k] !== undefined) ids[k] = v[k]!;
@@ -204,7 +207,7 @@ export async function decideProfileChange(id: string, decision: "approved" | "re
     const r = await db.query.profileChanges.findFirst({ where: eq(profileChanges.id, id) });
     if (!r || r.status !== "pending") throw new UserError(t("This request was already handled."));
     assert(r.employeeId !== user.id, t("Someone else has to approve changes to your own bank details."));
-    if (decision === "approved") await db.update(employees).set(JSON.parse(r.changes)).where(eq(employees.id, r.employeeId));
+    if (decision === "approved") await db.update(employees).set({ ...pickProfile(JSON.parse(r.changes)), version: sql`${employees.version} + 1` }).where(eq(employees.id, r.employeeId));
     await db.update(profileChanges).set({ status: decision, approverId: user.id, decidedAt: new Date().toISOString() }).where(eq(profileChanges.id, id));
     await notify(
       r.employeeId,

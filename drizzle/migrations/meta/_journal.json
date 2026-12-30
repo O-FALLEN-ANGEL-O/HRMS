@@ -64,6 +64,13 @@
       "when": 1798041647503,
       "tag": "0008_totp_last_step",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798617951853,
+      "tag": "0009_record_versions",
+      "breakpoints": true
     }
   ]
 }

@@ -163,6 +163,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
               <EditProfile
                 emp={{
                   id: emp.id,
+                  version: emp.version,
                   title: emp.title,
                   departmentId: emp.departmentId,
                   managerId: emp.managerId,

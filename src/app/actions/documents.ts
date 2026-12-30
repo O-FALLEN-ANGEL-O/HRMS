@@ -5,12 +5,13 @@ import { payAccess } from "@/lib/pay-access";
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, insertChunks, schema } from "@/db/client";
 import { DOCUMENT_KINDS } from "@/db/schema";
 import { assert, isPeopleTeam, requireUser } from "@/lib/auth";
 import { formObject, run, UserError } from "@/lib/action";
+import { conflict, versionField } from "@/lib/versioned";
 import { audit, notify } from "@/lib/queries";
 import { getFmt, getOrg, todayFor } from "@/lib/org";
 import { country as countryInfo } from "@/lib/countries";
@@ -183,10 +184,22 @@ export async function saveTemplate(_: unknown, fd: FormData) {
         name: z.string().trim().min(2).max(80),
         kind: z.enum(DOCUMENT_KINDS),
         body: z.string().min(20, "Write the template text.").max(20_000),
+        version: versionField,
       })
       .parse(formObject(fd));
     const db = await getDb();
-    if (v.id) await db.update(documentTemplates).set({ name: v.name, kind: v.kind, body: v.body }).where(eq(documentTemplates.id, v.id));
+    if (v.id) {
+      const saved = await db
+        .update(documentTemplates)
+        .set({ name: v.name, kind: v.kind, body: v.body, version: sql`${documentTemplates.version} + 1` })
+        .where(v.version ? and(eq(documentTemplates.id, v.id), eq(documentTemplates.version, v.version)) : eq(documentTemplates.id, v.id))
+        .returning({ id: documentTemplates.id });
+      if (!saved.length) {
+        const now = await db.query.documentTemplates.findFirst({ where: eq(documentTemplates.id, v.id) });
+        if (!now) throw new UserError(t("That template was deleted."));
+        throw conflict(t("Someone else saved this template while you had it open. Your text is still in the form; check theirs below, then save again to keep yours."), now, ["name", "kind", "body"]);
+      }
+    }
     else await db.insert(documentTemplates).values({ id: newId("tpl"), name: v.name, kind: v.kind, body: v.body });
     await audit(user.id, "template.save", "template", v.id ?? v.name);
     refresh();

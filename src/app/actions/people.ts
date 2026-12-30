@@ -3,12 +3,13 @@
 import { throttle } from "@/lib/ratelimit";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { directoryAdd, directoryRemove } from "@/db/control";
 import { assert, canManagePeople, canPostAnnouncements, hasCompAccess, isPeopleTeam, requireUser } from "@/lib/auth";
 import { dateStr, formObject, run, UserError } from "@/lib/action";
+import { conflict, versionField } from "@/lib/versioned";
 import { audit, notify } from "@/lib/queries";
 import { getFmt, getOrg, todayFor } from "@/lib/org";
 import { OFFBOARDING_TASKS, ONBOARDING_TASKS } from "@/lib/company-presets";
@@ -119,7 +120,10 @@ const editSchema = z.object({
   privacy: z.literal("1").optional(),
   compAccess: z.literal("on").optional(),
   payConfidential: z.literal("on").optional(),
+  version: versionField,
 });
+
+const EDIT_FIELDS = ["title", "email", "departmentId", "managerId", "officeId", "role", "employmentType", "phone", "bio", "skills", "compAccess", "payConfidential"];
 
 export async function updateEmployee(_: unknown, fd: FormData) {
   return run(async (t) => {
@@ -162,7 +166,17 @@ export async function updateEmployee(_: unknown, fd: FormData) {
         patch.managerId = v.managerId || null;
       }
     }
-    await db.update(employees).set(patch).where(eq(employees.id, v.id));
+    // Only lands if nobody else saved this person since the form was opened.
+    const saved = await db
+      .update(employees)
+      .set({ ...patch, version: sql`${employees.version} + 1` })
+      .where(v.version ? and(eq(employees.id, v.id), eq(employees.version, v.version)) : eq(employees.id, v.id))
+      .returning({ id: employees.id });
+    if (!saved.length) {
+      const now = await db.query.employees.findFirst({ where: eq(employees.id, v.id) });
+      if (!now) throw new UserError(t("Employee not found."));
+      throw conflict(t("Someone else saved this profile while you had it open. Your changes are still in the form; check theirs below, then save again to keep yours."), now, EDIT_FIELDS);
+    }
     if (patch.email) {
       await directoryRemove(user.orgId, emp.email);
       await directoryAdd(user.orgId, patch.email);
