@@ -406,7 +406,7 @@ export function KpiTile({
 }) {
   return (
     <Tile className={className} glow={TONE_VAR[tone]} as="div" bodyClassName="p-0">
-      <Link href={href} className="flex h-full flex-col justify-between gap-3 p-4 focus-visible:outline-offset-[-2px]">
+      <Link href={href} data-kpi className="@container flex h-full flex-col justify-between gap-3 p-4 focus-visible:outline-offset-[-2px]">
         <span className="flex items-start justify-between gap-2">
           <span className="text-ink-2 text-sm">{label}</span>
           {icon ? (
@@ -420,13 +420,13 @@ export function KpiTile({
         </span>
         <span className="flex items-end justify-between gap-3">
           <span className="min-w-0">
-            <CountUp value={value} className="font-display block text-3xl leading-none font-semibold" />
-            {sub ? <span className="text-ink-3 mt-1.5 line-clamp-2 block text-xs sm:truncate">{sub}</span> : null}
+            <CountUp value={value} className="font-display block text-2xl leading-none font-semibold @[12rem]:text-3xl" />
+            {sub ? <span className="text-ink-3 mt-1.5 line-clamp-2 block text-xs @[16rem]:truncate">{sub}</span> : null}
           </span>
           {ring !== undefined ? (
             <Ring value={ring} size={46} stroke={5} tone={tone} label={label} />
           ) : series && series.length > 1 ? (
-            <span className="w-14 shrink-0 sm:w-28">
+            <span className="w-14 shrink-0 @[15rem]:w-28">
               <Sparkline data={series} tone={tone} label={`${label}, last ${series.length} working days`} />
             </span>
           ) : null}

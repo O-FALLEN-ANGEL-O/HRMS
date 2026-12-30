@@ -271,15 +271,19 @@ export function AnimatedItem({ children, className, ...rest }: { children: React
 
 /* ---------------- Stat ---------------- */
 
+/**
+ * A number with its label. Sized by its own width (a container query), not the
+ * screen's, because the same card sits in wide rows and narrow five-up grids.
+ */
 export function Stat({ label, value, sub, href }: { label: string; value: React.ReactNode; sub?: React.ReactNode; href?: string }) {
   const body = (
-    <>
+    <div className="@container" data-stat>
       <p className="text-ink-2 text-sm">{label}</p>
-      <p className="font-display tabular mt-1 text-2xl font-semibold [overflow-wrap:anywhere] sm:text-3xl">
+      <p className="font-display tabular mt-1 text-xl font-semibold [overflow-wrap:anywhere] @[11rem]:text-2xl @[16rem]:text-3xl">
         {typeof value === "string" || typeof value === "number" ? <Odometer text={String(value)} /> : value}
       </p>
-      {sub ? <p className="text-ink-3 mt-0.5 text-xs">{sub}</p> : null}
-    </>
+      {sub ? <p className="text-ink-3 mt-0.5 text-xs @[20rem]:text-sm">{sub}</p> : null}
+    </div>
   );
   return href ? (
     <a href={href} className="hover:bg-surface-2 block rounded-[10px] px-1 py-1 transition-colors">
