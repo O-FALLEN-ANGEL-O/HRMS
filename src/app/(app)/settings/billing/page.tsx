@@ -16,7 +16,8 @@ export default async function BillingPage() {
   const user = await requireUser();
   if (user.role !== "admin") redirect("/settings/time-off");
   const [t, fmt, s, online] = await Promise.all([getT(), getFmt(), planState(user.orgId), billingConfigured()]);
-  const today = fmt.today();
+  // Same day the plan was decided on (trials are counted in UTC days), so day one shows 30 days left.
+  const today = new Date().toISOString().slice(0, 10);
   const paid = s.plan === "growth" || s.plan === "enterprise";
   let invoices: RzInvoice[] = [];
   if (paid && s.billing?.provider_sub_id && online) invoices = await listInvoices(s.billing.provider_sub_id).catch(() => []);

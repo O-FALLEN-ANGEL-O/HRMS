@@ -5,13 +5,14 @@ import { getT } from "@/lib/i18n/server";
 import { daysBetween } from "@/lib/utils";
 
 /** For admins: the trial is ending, or the company is past the Free plan's people limit. Silent otherwise. */
-export async function PlanBanner({ orgId, today }: { orgId: string; today: string }) {
-  const s = await planState(orgId, today).catch(() => null);
+export async function PlanBanner({ orgId }: { orgId: string }) {
+  // planState counts in UTC days, the same way trials are set, so the count never runs a day short.
+  const s = await planState(orgId).catch(() => null);
   if (!s) return null;
   const t = await getT();
   let text: string | null = null;
   if (s.plan === "trial" && s.trialEnds) {
-    const left = daysBetween(today, s.trialEnds);
+    const left = daysBetween(new Date().toISOString().slice(0, 10), s.trialEnds);
     if (left <= 7)
       text =
         s.active > 10
