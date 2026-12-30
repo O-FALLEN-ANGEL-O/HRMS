@@ -13,7 +13,7 @@ export const OPERATOR = {
   appUrl: "https://hr.praxel.space",
 };
 
-export const EFFECTIVE = "2026-12-24";
+export const EFFECTIVE = "2026-12-30";
 
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { slug: string; title: string; summary: string; sections: LegalSection[] };
@@ -155,7 +155,10 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "Contact",
-      body: [`${contact} We'll answer privacy requests within 30 days.`],
+      body: [
+        `${contact} We'll answer privacy requests within 30 days.`,
+        `Grievance officer (India): ${OPERATOR.name}, ${OPERATOR.place}, ${OPERATOR.email} (subject "Grievance"). We acknowledge complaints within 24 hours and resolve them within 15 days. If you're not satisfied, you can complain to the Data Protection Board of India.`,
+      ],
     },
   ],
 };
