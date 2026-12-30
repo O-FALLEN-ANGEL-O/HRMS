@@ -54,7 +54,7 @@ async function act(name, args, cookie, { origin = base, form } = {}) {
   if (form) {
     body = new FormData();
     body.append("0", JSON.stringify(args.map((a) => (a === "$FORM" ? "$K1" : a))));
-    for (const [k, v] of Object.entries(form)) body.append(`1_${k}`, v);
+    for (const [k, v] of Object.entries(form)) body.append(`_1_${k}`, v);
   } else {
     body = JSON.stringify(args);
     ct = { "content-type": "text/plain;charset=UTF-8" };
@@ -201,6 +201,51 @@ const denied = (r) =>
       after.role === "employee" && !after.comp_access && after.manager_id === me.manager_id,
       "extra fields in 'my details' can't change role, pay access or manager",
     );
+  }
+  {
+    // Field permissions: an employee editing their own profile can change phone, bio and skills only.
+    const before = T.employees.find((e) => e.id === me.id);
+    const r = await act("updateEmployee", [null, "$FORM"], emp.cookie, {
+      form: { id: me.id, phone: "+91 90000 11111", title: "Chief Everything", role: "admin", compAccess: "on", privacy: "1", managerId: me.id, email: "pwn@x.com" },
+    });
+    const after = (await (await get("/api/export", admin.cookie)).json()).tables.employees.find((e) => e.id === me.id);
+    ok(
+      /"ok":true/.test(r.text) && after.phone === "+91 90000 11111" && after.title === before.title && after.role === before.role && !after.comp_access && after.manager_id === before.manager_id && after.email === before.email,
+      "employee edits own profile with role, title, pay access, manager and email added → only the phone changes",
+    );
+  }
+  {
+    // Another owner's id and a status in a new expense or leave request are ignored.
+    const amount = String(1000 + (Date.now() % 900));
+    await act("submitExpense", [null, "$FORM"], emp.cookie, {
+      form: { category: "meals", amount, currency: "INR", spentOn: new Date().toISOString().slice(0, 10), description: "Team lunch test", employeeId: boss.id, status: "approved", id: "exp_hijack" },
+    });
+    const ex = (await (await get("/api/export", admin.cookie)).json()).tables.expenses.find((e) => String(e.amount) === amount && e.description === "Team lunch test");
+    ok(ex && ex.employee_id === me.id && ex.status === "pending" && ex.id !== "exp_hijack", "expense with someone else's id, 'approved' status and own id → filed as mine, pending");
+    const type = (T.leave_types || [])[0];
+    if (type) {
+      const day = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+      await act("applyLeave", [null, "$FORM"], emp.cookie, {
+        form: { leaveTypeId: type.id, startDate: day, endDate: day, reason: "Field test", employeeId: boss.id, status: "approved", step: "9" },
+      });
+      const lr = (await (await get("/api/export", admin.cookie)).json()).tables.leave_requests.find((l) => l.reason === "Field test");
+      ok(!lr || (lr.employee_id === me.id && lr.status === "pending"), "leave with someone else's id and 'approved' status → mine and pending (or refused)");
+    }
+  }
+  {
+    // Never send fields the screen doesn't need: no secrets in any page, even for an admin.
+    let leaked = [];
+    for (const [who, path] of [[admin, "/people"], [admin, `/people/${boss.id}`], [admin, `/people/${me.id}`], [emp, `/people/${boss.id}`], [emp, "/home"], [admin, "/settings/integrations"], [emp, "/account"]]) {
+      const html = await (await get(path, who.cookie)).text();
+      for (const k of ["passwordHash", "password_hash", "totpSecret", "inviteToken", "emailToken", "calendarToken", "p256dh"]) if (html.includes(k)) leaked.push(`${path}:${k}`);
+    }
+    ok(!leaked.length, `no secret fields in page payloads${leaked.length ? " → " + leaked.join(", ") : ""}`);
+    const bank = T.employees.find((e) => e.id === boss.id)?.bank_account;
+    const theirPage = await (await get(`/people/${boss.id}`, emp.cookie)).text();
+    ok(!bank || !theirPage.includes(bank), "employee viewing someone else's profile → no bank account number in the page");
+    const ex = (await (await get("/api/export", admin.cookie)).json()).tables;
+    const secretCols = ["totp_secret", "calendar_token", "email_token", "password_hash", "invite_token"].filter((k) => ex.employees.some((e) => k in e));
+    ok(!secretCols.length && !(ex.api_keys || []).some((k) => "hash" in k) && !(ex.webhooks || []).some((w) => "secret" in w), `admin export leaves out two-step seeds, tokens, key hashes and webhook secrets${secretCols.length ? " → " + secretCols : ""}`);
   }
   {
     // Approve your own leave / cancel someone else's.

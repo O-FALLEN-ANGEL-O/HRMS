@@ -191,19 +191,21 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
 
   /**
    * Everything the company has stored, as plain rows per table, for a data
-   * export. Secrets (password hashes, session ids, invite tokens) and raw
-   * file bytes are left out.
+   * export. Secrets (password hashes, session ids, invite and email tokens,
+   * two-step seeds, calendar feed tokens, API key hashes, webhook signing
+   * secrets, push keys) and raw file bytes are left out.
    */
   exportAll(): Record<string, Record<string, unknown>[]> {
     const SKIP_TABLES = new Set(["sessions", "document_chunks", "_migrations"]);
-    const SKIP_COLS = new Set(["password_hash", "invite_token", "invite_expires_at", "signature"]);
+    const SKIP_COLS = new Set(["password_hash", "invite_token", "invite_expires_at", "signature", "email_token", "totp_secret", "calendar_token"]);
+    const SKIP_TABLE_COLS: Record<string, string[]> = { api_keys: ["hash"], webhooks: ["secret"], push_subscriptions: ["endpoint", "p256dh", "auth"] };
     const out: Record<string, Record<string, unknown>[]> = {};
     for (const t of [...TABLES_IN_DELETE_ORDER].reverse()) {
       if (SKIP_TABLES.has(t)) continue;
       out[t] = this.sql
         .exec(`SELECT * FROM ${t}`)
         .toArray()
-        .map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !SKIP_COLS.has(k))));
+        .map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !SKIP_COLS.has(k) && !SKIP_TABLE_COLS[t]?.includes(k))));
     }
     return out;
   }
