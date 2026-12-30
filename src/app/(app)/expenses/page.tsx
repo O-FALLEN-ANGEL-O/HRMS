@@ -105,7 +105,7 @@ export default async function ExpensesPage() {
                 {queue.map((q) => (
                   <li key={q.e.id} className="flex items-center gap-3 px-5 py-3 text-sm">
                     <Avatar name={q.name} hue={q.hue} size={28} />
-                    <span className="min-w-0 flex-1 truncate">
+                    <span className="min-w-0 flex-1 break-words sm:truncate">
                       <span className="font-medium">{q.name}</span> <span className="text-ink-2">{q.e.description}</span>
                     </span>
                     <span className="tabular font-medium">{fmt.moneyExact(q.e.amount, q.e.currency)}</span>

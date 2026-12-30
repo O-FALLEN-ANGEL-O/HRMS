@@ -252,6 +252,7 @@ function Orb({ className, delay = 0 }: { className?: string; delay?: number }) {
   const reduce = useReducedMotion();
   return (
     <motion.div
+      aria-hidden="true"
       className={cn("auth-orb pointer-events-none absolute rounded-full", className)}
       animate={reduce ? undefined : { y: [0, -12, 0], rotate: [0, 6, 0] }}
       transition={{ duration: 9, repeat: Infinity, ease: "easeInOut", delay }}
