@@ -69,7 +69,10 @@ export function UpgradeCard({ active, currency, unit, online }: { active: number
         <p className="text-ink-3 text-xs">
           {t("Paid securely on Razorpay (UPI, cards, net banking). Seats follow your headcount at each renewal, never below {n}. Cancel any time.", {
             n: FREE_LIMIT + 1,
-          })}
+          })}{" "}
+          <a className="link" href="/refunds" target="_blank" rel="noopener">
+            {t("Refund policy")}
+          </a>
         </p>
       </div>
     </Panel>

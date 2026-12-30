@@ -22,7 +22,9 @@ Free for up to 10 people; Growth ₹99 per person a month in India ($2 elsewhere
 - [Privacy policy](${u("/privacy")}): what data HR+ keeps, why, for how long, and your rights
 - [Terms of service](${u("/terms")})
 - [Cookie policy](${u("/cookies")}): essential cookies only
+- [Refund policy](${u("/refunds")}): full refund of the first Growth payment within 30 days
 - [Security](${u("/security")}): how HR+ protects data and how to report a problem
+- [Accessibility](${u("/accessibility")}): WCAG 2.2 AA aim, known gaps and how to report a barrier
 
 ## Common questions
 
