@@ -115,6 +115,16 @@ export default async function PricingPage() {
             </details>
           ))}
         </div>
+        <p className="text-ink-3 mt-4 text-sm">
+          {t("Prices exclude GST, which is added at checkout for Indian companies.")}{" "}
+          <Link className="link" href="/refunds">
+            {t("Refund policy")}
+          </Link>{" "}
+          ·{" "}
+          <Link className="link" href="/terms">
+            {t("Terms")}
+          </Link>
+        </p>
       </section>
     </PublicShell>
   );

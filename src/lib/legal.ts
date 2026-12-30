@@ -13,7 +13,7 @@ export const OPERATOR = {
   appUrl: "https://hr.praxel.space",
 };
 
-export const EFFECTIVE = "2026-12-24";
+export const EFFECTIVE = "2026-12-30";
 
 export type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { slug: string; title: string; summary: string; sections: LegalSection[] };
@@ -38,7 +38,7 @@ export const TERMS: LegalDoc = {
         "Free covers every feature for up to 10 active people. Growth costs ₹99 per active person a month plus GST in India, or US$2 elsewhere; yearly billing charges 10 months for 12. Active people are those not marked as exited. Prices on the pricing page are the ones that apply; we'll give admins at least 30 days' notice of any change.",
         "New companies get Growth free for 30 days, and companies that joined before paid plans began keep it free until 28 February 2027. After a trial, a company with more than 10 active people keeps all its data and features but can't add people until it upgrades.",
         "Growth is paid through Razorpay, which handles your payment details; we never see card or bank numbers. A subscription renews automatically each month or year until an admin cancels it in Settings → Plan & billing. Cancelling stops the next renewal; Growth stays on until the end of the period you paid for. Seats follow your active headcount at each renewal (never below 11) and are never changed mid-period.",
-        "If HR+ doesn't work for you within 30 days of your first payment, email us and we'll refund that payment in full. Otherwise payments aren't refunded, but you can cancel at any time and export your data whenever you like. Indian companies receive a GST invoice for each payment.",
+        "If HR+ doesn't work for you within 30 days of your first payment, email us and we'll refund that payment in full. Otherwise payments aren't refunded, but you can cancel at any time and export your data whenever you like. The refund policy has the details. Indian companies receive a GST invoice for each payment.",
       ],
     },
     {
@@ -121,6 +121,7 @@ export const PRIVACY: LegalDoc = {
       heading: "Who else processes it",
       body: [
         "Cloudflare, Inc. hosts HR+ (Workers, Durable Objects, D1) and runs the assistant's AI model (Workers AI). Data is encrypted in transit and at rest. Cloudflare may process data in data centres outside your country under its data processing addendum and standard contractual clauses.",
+        "Cloudflare Turnstile checks that a person, not a bot, is using the sign-up and contact forms. It runs in your browser on those two pages only, looks at signals such as browser behaviour and your IP address, sets no advertising cookies, and isn't used to track you elsewhere. Its result is checked by us and then discarded.",
         "Your browser's push service (for example Google, Mozilla or Apple) carries push notifications you turn on. Messages are end-to-end encrypted, so the push service can't read them.",
         "Razorpay Software Private Limited processes Growth plan payments. You pay on Razorpay's own page, so card, UPI and bank details go to Razorpay, not to us; we receive the subscription status and invoices.",
         "Resend, Inc. delivers HR+ emails (invites, password resets and alerts) once a company's email is switched on; it receives the recipient's address and the message.",
@@ -154,7 +155,10 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "Contact",
-      body: [`${contact} We'll answer privacy requests within 30 days.`],
+      body: [
+        `${contact} We'll answer privacy requests within 30 days.`,
+        `Grievance officer (India): ${OPERATOR.name}, ${OPERATOR.place}, ${OPERATOR.email} (subject "Grievance"). We acknowledge complaints within 24 hours and resolve them within 15 days. If you're not satisfied, you can complain to the Data Protection Board of India.`,
+      ],
     },
   ],
 };
@@ -180,7 +184,7 @@ export const COOKIES: LegalDoc = {
     {
       heading: "What we don't use",
       body: [
-        "No advertising, social media or other third-party cookies. We measure page speed and visits with Cloudflare Web Analytics, which is cookieless and doesn't track you across sites. Because we only use strictly necessary and preference storage, we don't show a consent banner. If that ever changes, we'll ask for consent first.",
+        "No advertising, social media or other third-party cookies. We measure page speed and visits with Cloudflare Web Analytics, which is cookieless and doesn't track you across sites. The sign-up and contact forms run Cloudflare Turnstile, a bot check that may keep a short-lived, strictly necessary token in your browser while you fill in the form. Because we only use strictly necessary and preference storage, we don't show a consent banner. If that ever changes, we'll ask for consent first.",
       ],
     },
   ],
@@ -221,4 +225,72 @@ export const SECURITY: LegalDoc = {
   ],
 };
 
-export const LEGAL_DOCS = [TERMS, PRIVACY, COOKIES, SECURITY];
+export const REFUNDS: LegalDoc = {
+  slug: "refunds",
+  title: "Refund policy",
+  summary: "Free and trial use never cost anything. If Growth doesn't work for you within 30 days of your first payment, we refund it in full.",
+  sections: [
+    {
+      heading: "What's never charged",
+      body: [
+        "The Free plan, the 30-day Growth trial and the free Growth period for companies that joined before paid plans began. No card is needed for any of them, and nothing turns into a charge without an admin choosing to upgrade.",
+      ],
+    },
+    {
+      heading: "Your first 30 days on Growth",
+      body: [
+        "If HR+ doesn't work for you within 30 days of your company's first Growth payment, email us from an admin's address and we'll refund that first payment in full, GST included. No form and no reasons needed. Your company moves back to the Free plan and keeps all its data.",
+      ],
+    },
+    {
+      heading: "After that",
+      body: [
+        "Later payments aren't refunded, but you can cancel at any time in Settings → Plan & billing. Cancelling stops the next renewal and Growth stays on until the end of the period you already paid for. You can export all your data whenever you like, before or after cancelling.",
+        "If we charged you by mistake (a double charge, the wrong number of people, or a renewal after you cancelled), we refund the extra amount in full whenever you tell us.",
+      ],
+    },
+    {
+      heading: "How refunds reach you",
+      body: [
+        "Refunds go back to the card, UPI or bank account you paid with, through Razorpay. We start them within 2 working days of agreeing; your bank usually shows the money within 5 to 7 working days. Indian companies get a GST credit note for the refunded amount.",
+        `To ask for a refund, email ${OPERATOR.email} with your company name. Questions or a refund that hasn't arrived: same address; a person reads it.`,
+      ],
+    },
+  ],
+};
+
+export const ACCESSIBILITY: LegalDoc = {
+  slug: "accessibility",
+  title: "Accessibility",
+  summary: "HR+ aims to work for everyone at work, including people who use a keyboard, a screen reader, zoom or reduced motion.",
+  sections: [
+    {
+      heading: "What we aim for",
+      body: [
+        "We build HR+ to the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA, in light and dark mode, in all its languages, on phones and computers.",
+      ],
+    },
+    {
+      heading: "What we do",
+      body: [
+        "Text and controls meet AA contrast in both colour schemes, and status is never shown by colour alone. Everything can be reached with a keyboard, with a visible focus ring and a skip link; dialogs keep focus inside and return it when they close.",
+        "Every form field has a label, errors say what's wrong next to the field and keep what you typed, and results that arrive later are announced to screen readers. Text fields are at least 16px on phones so they don't zoom unexpectedly, and touch targets are at least 44px.",
+        "Animations follow your system's reduced-motion setting, the page language and direction are set for each language (including right-to-left), and pictures carry text alternatives.",
+      ],
+    },
+    {
+      heading: "Known gaps",
+      body: [
+        "We haven't yet checked every page at 400% zoom; that check is in progress. Photos people post to the company feed only have the description their author gives them.",
+      ],
+    },
+    {
+      heading: "Tell us",
+      body: [
+        `If something in HR+ is hard to use with your setup, email ${OPERATOR.email} (subject "Accessibility") with the page and what happened. We reply within 5 working days and, where we can, offer another way to get the task done while we fix it.`,
+      ],
+    },
+  ],
+};
+
+export const LEGAL_DOCS = [TERMS, PRIVACY, COOKIES, REFUNDS, SECURITY, ACCESSIBILITY];

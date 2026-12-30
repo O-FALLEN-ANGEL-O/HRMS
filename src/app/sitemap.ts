@@ -19,6 +19,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: u("/changelog"), lastModified: CHANGELOG[0]!.date, changeFrequency: "weekly", priority: 0.5 },
     { url: u("/support"), lastModified: SITE_UPDATED, changeFrequency: "yearly", priority: 0.4 },
     { url: u("/status"), lastModified: SITE_UPDATED, changeFrequency: "always", priority: 0.3 },
-    ...["/terms", "/privacy", "/cookies", "/security"].map((p) => ({ url: u(p), lastModified: EFFECTIVE, changeFrequency: "yearly" as const, priority: 0.3 })),
+    ...["/terms", "/privacy", "/cookies", "/refunds", "/security", "/accessibility"].map((p) => ({ url: u(p), lastModified: EFFECTIVE, changeFrequency: "yearly" as const, priority: 0.3 })),
   ];
 }

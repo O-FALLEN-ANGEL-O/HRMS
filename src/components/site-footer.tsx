@@ -41,6 +41,12 @@ export function SiteFooter({ t }: { t: (s: string, v?: Record<string, string | n
           <Link className="hover:text-ink" href="/cookies">
             {t("Cookies")}
           </Link>
+          <Link className="hover:text-ink" href="/refunds">
+            {t("Refunds")}
+          </Link>
+          <Link className="hover:text-ink" href="/accessibility">
+            {t("Accessibility")}
+          </Link>
           <Link className="hover:text-ink" href="/security">
             {t("Security")}
           </Link>
