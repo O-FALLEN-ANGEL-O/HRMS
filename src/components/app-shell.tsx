@@ -138,7 +138,7 @@ function CommandPalette({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-[#0b1020]/40 backdrop-blur-[2px]" />
+        <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-scrim/40 backdrop-blur-[2px]" />
         <DialogPrimitive.Content className="border-line bg-surface data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] fixed top-[12vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-[var(--radius-panel)] border shadow-[0_30px_80px_-24px_rgb(0_0_0/0.5)]">
           <DialogPrimitive.Title className="sr-only">{t("Search HR+")}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">{t("Jump to a page, a person or an action")}</DialogPrimitive.Description>
@@ -505,7 +505,7 @@ function MoreSheet({
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-[#0b1020]/45 backdrop-blur-[2px] lg:hidden"
+                className="fixed inset-0 z-50 bg-scrim/45 backdrop-blur-[2px] lg:hidden"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

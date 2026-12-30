@@ -163,7 +163,7 @@ export function DialogContent({
   const t = useT();
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 fixed inset-0 z-50 bg-[#0b1020]/40 backdrop-blur-[2px]" />
+      <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 fixed inset-0 z-50 bg-scrim/40 backdrop-blur-[2px]" />
       <DialogPrimitive.Content
         className={cn(
           "bg-surface fixed z-50 flex flex-col shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] focus:outline-none",

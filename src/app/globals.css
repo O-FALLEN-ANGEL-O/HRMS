@@ -214,6 +214,8 @@
   --color-rose-soft: var(--rose-soft);
   --color-sky: var(--sky);
   --color-sky-soft: var(--sky-soft);
+  /* Dimmed backdrop behind dialogs and menus */
+  --color-scrim: #0b1020;
 
   --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
