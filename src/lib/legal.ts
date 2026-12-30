@@ -121,6 +121,7 @@ export const PRIVACY: LegalDoc = {
       heading: "Who else processes it",
       body: [
         "Cloudflare, Inc. hosts HR+ (Workers, Durable Objects, D1) and runs the assistant's AI model (Workers AI). Data is encrypted in transit and at rest. Cloudflare may process data in data centres outside your country under its data processing addendum and standard contractual clauses.",
+        "Cloudflare Turnstile checks that a person, not a bot, is using the sign-up and contact forms. It runs in your browser on those two pages only, looks at signals such as browser behaviour and your IP address, sets no advertising cookies, and isn't used to track you elsewhere. Its result is checked by us and then discarded.",
         "Your browser's push service (for example Google, Mozilla or Apple) carries push notifications you turn on. Messages are end-to-end encrypted, so the push service can't read them.",
         "Razorpay Software Private Limited processes Growth plan payments. You pay on Razorpay's own page, so card, UPI and bank details go to Razorpay, not to us; we receive the subscription status and invoices.",
         "Resend, Inc. delivers HR+ emails (invites, password resets and alerts) once a company's email is switched on; it receives the recipient's address and the message.",
@@ -180,7 +181,7 @@ export const COOKIES: LegalDoc = {
     {
       heading: "What we don't use",
       body: [
-        "No advertising, social media or other third-party cookies. We measure page speed and visits with Cloudflare Web Analytics, which is cookieless and doesn't track you across sites. Because we only use strictly necessary and preference storage, we don't show a consent banner. If that ever changes, we'll ask for consent first.",
+        "No advertising, social media or other third-party cookies. We measure page speed and visits with Cloudflare Web Analytics, which is cookieless and doesn't track you across sites. The sign-up and contact forms run Cloudflare Turnstile, a bot check that may keep a short-lived, strictly necessary token in your browser while you fill in the form. Because we only use strictly necessary and preference storage, we don't show a consent banner. If that ever changes, we'll ask for consent first.",
       ],
     },
   ],
