@@ -15,6 +15,7 @@ import type { PayrollRules } from "@/lib/payroll/engine";
 
 type Emp = {
   id: string;
+  version: number;
   title: string;
   email: string;
   departmentId: string | null;
@@ -72,6 +73,7 @@ export function EditProfile({
       {() => (
         <>
           <input type="hidden" name="id" value={emp.id} />
+          <input type="hidden" name="version" value={emp.version} />
           {hr ? (
             <>
               <Field label={t("Job title")} htmlFor="title">

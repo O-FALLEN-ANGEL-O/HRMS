@@ -10,6 +10,8 @@ export type Role = (typeof ROLES)[number];
 
 const now = () => new Date().toISOString();
 const createdAt = () => text("created_at").notNull().$defaultFn(now);
+/** Goes up by one on every edit from a form, so two people saving at once can't silently overwrite each other. */
+const version = () => integer("version").notNull().default(1);
 
 /* ---------------- Company ---------------- */
 
@@ -18,6 +20,7 @@ export const orgSettings = sqliteTable("org_settings", {
   id: text("id").primaryKey(),
   orgId: text("org_id").notNull(),
   name: text("name").notNull(),
+  version: version(),
   industry: text("industry").notNull().default("technology"),
   size: text("size").notNull().default("11-50"),
   country: text("country").notNull(), // ISO 3166-1 alpha-2, headquarters
@@ -77,6 +80,7 @@ export const employees = sqliteTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     phone: text("phone"),
+    version: version(),
     role: text("role", { enum: ROLES }).notNull().default("employee"),
     /** HR people only see and change pay when an admin gives them this. Admins always can. */
     compAccess: integer("comp_access", { mode: "boolean" }).notNull().default(false),
@@ -777,6 +781,7 @@ export const documentTemplates = sqliteTable("document_templates", {
   name: text("name").notNull(),
   kind: text("kind", { enum: DOCUMENT_KINDS }).notNull().default("contract"),
   body: text("body").notNull(), // text with {{merge.fields}}
+  version: version(),
   createdAt: createdAt(),
 });
 
@@ -828,6 +833,7 @@ export const policies = sqliteTable("policies", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   body: text("body").notNull(),
+  version: version(),
 });
 
 export const notifications = sqliteTable(

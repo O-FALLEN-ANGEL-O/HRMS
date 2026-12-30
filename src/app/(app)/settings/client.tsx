@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Download, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import {
@@ -17,11 +17,13 @@ import {
   savePayPrivacy,
 } from "@/app/actions/settings";
 import { FormDialog } from "@/components/form-dialog";
+import { ConflictNote, type Conflict } from "@/components/conflict-note";
+import { restoreForm } from "@/lib/form-restore";
 import { Button, Field, SubmitButton } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { weekendLabel } from "@/lib/countries";
 
-type Result = { ok: true; message?: string } | { ok: false; error: string } | null;
+type Result = { ok: true; message?: string } | { ok: false; error: string; conflict?: Conflict } | null;
 
 function useToastResult(state: Result) {
   const t = useT();
@@ -39,6 +41,7 @@ export function CompanyForm({
   languages,
 }: {
   org: {
+    version: number;
     name: string;
     currency: string;
     timezone: string;
@@ -56,11 +59,19 @@ export function CompanyForm({
   languages: { code: string; name: string }[];
 }) {
   const t = useT();
-  const [state, action] = useActionState(updateCompany, null);
+  const form = useRef<HTMLFormElement>(null);
+  const sent = useRef<FormData | null>(null);
+  const [state, action] = useActionState(async (prev: unknown, fd: FormData) => {
+    sent.current = fd;
+    const r = await updateCompany(prev, fd);
+    if (!r.ok) restoreForm(form, fd);
+    return r;
+  }, null);
   useToastResult(state);
   const days = [0, 1, 6];
   return (
-    <form action={action} className="space-y-4">
+    <form ref={form} action={action} className="space-y-4">
+      <input type="hidden" name="version" value={org.version} />
       <Field label={t("Company name")} htmlFor="name">
         <input id="name" name="name" className="field" defaultValue={org.name} required />
       </Field>
@@ -123,6 +134,7 @@ export function CompanyForm({
           <input type="checkbox" name="documents" defaultChecked={org.documents} className="size-4 accent-[var(--ink)]" /> {t("Documents and e-signatures")}
         </label>
       </fieldset>
+      {state && !state.ok && state.conflict ? <ConflictNote conflict={state.conflict} sent={sent.current} form={form} /> : null}
       <div className="flex justify-end">
         <SubmitButton pendingLabel={t("Saving")}>{t("Save")}</SubmitButton>
       </div>
@@ -518,7 +530,7 @@ export function TeamForm({ team }: { team?: { id: string; name: string } }) {
   );
 }
 
-export function PolicyEditor({ policy }: { policy?: { id: string; title: string; body: string } }) {
+export function PolicyEditor({ policy }: { policy?: { id: string; title: string; body: string; version: number } }) {
   const t = useT();
   const key = policy?.id ?? "new";
   return (
@@ -541,7 +553,12 @@ export function PolicyEditor({ policy }: { policy?: { id: string; title: string;
     >
       {() => (
         <>
-          {policy ? <input type="hidden" name="id" value={policy.id} /> : null}
+          {policy ? (
+            <>
+              <input type="hidden" name="id" value={policy.id} />
+              <input type="hidden" name="version" value={policy.version} />
+            </>
+          ) : null}
           <Field label={t("Title")} htmlFor={`pt-${key}`}>
             <input id={`pt-${key}`} name="title" className="field" defaultValue={policy?.title} required />
           </Field>

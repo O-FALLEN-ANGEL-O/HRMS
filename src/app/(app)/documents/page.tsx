@@ -251,7 +251,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                 <li key={x.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                   <FileText className="text-ink-3 size-4" aria-hidden />
                   <span className="flex-1 font-medium">{t(x.name)}</span>
-                  <TemplateEditor kinds={kinds} template={{ id: x.id, name: x.name, kind: x.kind, body: x.body }} />
+                  <TemplateEditor kinds={kinds} template={{ id: x.id, name: x.name, kind: x.kind, body: x.body, version: x.version }} />
                 </li>
               ))}
             </ul>

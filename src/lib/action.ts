@@ -4,7 +4,11 @@ import { ForbiddenError } from "./auth";
 import { getT } from "./i18n/server";
 import type { T } from "./i18n/core";
 
-export type ActionResult<D = undefined> = { ok: true; message?: string; data?: D } | { ok: false; error: string; fieldErrors?: Record<string, string> };
+/** Someone else saved the record first: their version number and the values they saved. */
+export type Conflict = { version: number; theirs: Record<string, string> };
+export type ActionResult<D = undefined> =
+  | { ok: true; message?: string; data?: D }
+  | { ok: false; error: string; fieldErrors?: Record<string, string>; conflict?: Conflict };
 
 export class UserError extends Error {}
 
@@ -20,6 +24,8 @@ export async function run<D>(fn: (t: T) => Promise<{ message?: string; data?: D 
       for (const issue of err.issues) fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
       return { ok: false, error: t(Object.values(fieldErrors)[0] ?? "Check the highlighted fields."), fieldErrors };
     }
+    if (err instanceof UserError && "theirs" in err && "version" in err)
+      return { ok: false, error: err.message, conflict: { version: err.version as number, theirs: err.theirs as Record<string, string> } };
     if (err instanceof UserError || err instanceof ForbiddenError) return { ok: false, error: err.message };
     // Signed out mid-form (session expired, or signed out in another tab): say so instead of jumping
     // to the sign-in page, so what they typed survives. They sign in in another tab and press Save again.

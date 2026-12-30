@@ -834,3 +834,13 @@
     transition: none;
   }
 }
+
+/* Phones zoom into any field under 16px when it's tapped. Kept outside the
+   layers so it also beats text-sm on fields that don't use .field. */
+@media (pointer: coarse), (max-width: 640px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}

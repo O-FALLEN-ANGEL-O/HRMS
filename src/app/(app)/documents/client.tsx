@@ -157,7 +157,7 @@ export function NewFromTemplate({ templates, people }: { templates: { id: string
   );
 }
 
-export function TemplateEditor({ kinds, template }: { kinds: Kind[]; template?: { id: string; name: string; kind: string; body: string } }) {
+export function TemplateEditor({ kinds, template }: { kinds: Kind[]; template?: { id: string; name: string; kind: string; body: string; version: number } }) {
   const t = useT();
   const [pending, start] = useTransition();
   return (
@@ -181,7 +181,12 @@ export function TemplateEditor({ kinds, template }: { kinds: Kind[]; template?: 
       >
         {() => (
           <>
-            {template ? <input type="hidden" name="id" value={template.id} /> : null}
+            {template ? (
+              <>
+                <input type="hidden" name="id" value={template.id} />
+                <input type="hidden" name="version" value={template.version} />
+              </>
+            ) : null}
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("Name")} htmlFor={`tn-${template?.id ?? "new"}`}>
                 <input id={`tn-${template?.id ?? "new"}`} name="name" className="field" defaultValue={template?.name} required />
