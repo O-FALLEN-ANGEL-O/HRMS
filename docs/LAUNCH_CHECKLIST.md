@@ -32,6 +32,29 @@ Last reviewed: 2026-12-13.
 
 | Selfie, geofence and push disclosure | ✅ | Privacy policy names what's collected, who sees selfies (self, manager, People team), no face recognition, push services as carriers. |
 
+### 1a. The 20 "before your app gets you sued" checks
+
+| Check | Status | Note |
+| --- | --- | --- |
+| Privacy policy | ✅ | `/privacy`; names a grievance officer for India; dated 30 Dec 2026. |
+| Terms of service | ✅ | `/terms`; India law, Karnataka courts. |
+| Refund policy | ✅ | `/refunds`; linked from pricing, billing, terms and the footer. |
+| Cookie policy | ✅ | `/cookies`; lists every cookie and browser item, plus Turnstile's token. |
+| Cookie consent | ➖ | Only essential and preference storage; cookieless analytics. A banner comes first if that ever changes. |
+| No pre-ticked boxes | ✅ | Only "Remember me" is ticked (a convenience, not consent); terms are a link, not a box. |
+| Only needed data | ✅ | Sign-up's country, size and industry pick the payroll and leave presets. |
+| Third-party SDKs | ✅ | Cloudflare Web Analytics and Turnstile, both in the privacy policy; nothing else loads. |
+| No dark patterns | ✅ | Cancel is one button in Settings → Plan & billing; no fake urgency; data never locked. |
+| No hidden fees | ✅ | "+18% GST" on pricing and in the calculator; trial-ending email; renewal in the terms. |
+| No fake reviews | ✅ | No testimonials anywhere. |
+| Claims you can prove | ✅ | No uptime figures, certifications, "best" or customer counts. |
+| Alt text, contrast, keyboard | ✅ | Design checks; `/accessibility` statement with known gaps and a contact. |
+| Business details | ⏳ | Name, place and email shown. Prajwal: add a GST or registration number if registered, and a full postal address for marketing email. |
+| Parental consent | ➖ | Workplace tool for adults; privacy policy says not for anyone under 18. |
+| Unsubscribe link | ✅ | Tip emails carry a one-click link and List-Unsubscribe headers; opted-out people never get another (`src/lib/unsubscribe.ts`, tested). |
+| Licensed images | ✅ | Own screenshots; open-licence fonts. |
+| Data deletion | ✅ | Download my data, admin export, delete company; 30-day reply; backups gone within 30 days. |
+
 ## 2. Security
 
 | Item                                                                     |     | Notes                                                                                                                                                                              |
