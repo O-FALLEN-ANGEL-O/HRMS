@@ -4,6 +4,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getEnv, schema, type Db } from "@/db/client";
 import { OPERATOR } from "./legal";
 import { newId } from "./utils";
+import { callSignal } from "./deadline";
 
 /**
  * Email. Every message goes into the company's outbox first; if a provider
@@ -82,7 +83,7 @@ export async function sendDirect(e: { to: string; subject: string; text: string;
     method: "POST",
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({ from: env.EMAIL_FROM, to: [e.to], reply_to: e.replyTo ?? OPERATOR.email, subject: e.subject.slice(0, 200), text: e.text }),
-    signal: AbortSignal.timeout(10_000),
+    signal: callSignal(10_000),
   }).catch(() => null);
   return !!res?.ok;
 }

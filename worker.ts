@@ -15,6 +15,7 @@ import compWasm from "./src/lib/comp/comp.wasm";
 export { OrgDatabase } from "./src/db/org-do";
 import { guard } from "./src/edge/guard";
 import { ensureTables, isOptedOut, tokenFor } from "./src/lib/unsubscribe";
+import { budgetFor, withBudget } from "./src/lib/deadline";
 
 const SESSION_COOKIE = "hrp_session";
 
@@ -169,6 +170,8 @@ export default {
       }
       if (!key || !cookie.split(/;\s*/).includes(`hrp_bypass=${key}`)) return errorPage(env, request, "maintenance", 503, { "Retry-After": "900" });
     }
+    // Operator-only point-in-time restore. Off unless the OPS_KEY secret is set.
+    if (new URL(request.url).pathname === "/__ops/restore") return opsRestore(request, env);
     // Edge guard: unsupported methods, oversize bodies, scanner probes and rate limits,
     // answered here before Next.js or a database is woken.
     const verdict = await guard(request, env);
@@ -208,7 +211,9 @@ export default {
       return stub.fetch(new Request(url, request));
     }
     try {
-      return withCachePolicy(request, await handler.fetch(request, env, ctx));
+      // Every request has a time budget; database and outside calls stop when it runs out.
+      const budget = budgetFor(new URL(request.url).pathname, Number((env as unknown as Vars & { REQUEST_BUDGET_MS?: string }).REQUEST_BUDGET_MS) || undefined);
+      return withCachePolicy(request, await withBudget(budget, request.signal, () => handler.fetch(request, env, ctx)));
     } catch (err) {
       // An exception would otherwise show Cloudflare's plain 1101 page.
       console.error(err);
@@ -241,3 +246,36 @@ export default {
     ctx.waitUntil(onboardingEmails(env).catch((err) => console.warn("onboarding emails failed", err)));
   },
 } satisfies ExportedHandler<CloudflareEnv>;
+
+/**
+ * POST /__ops/restore with `Authorization: Bearer <OPS_KEY>` and JSON
+ * { orgId, at } (a time in the last 30 days) or { orgId, bookmark } (to undo).
+ * `confirm` must repeat the orgId. Overwrites that company's live data, so it's
+ * for real incidents only; practise with scripts/restore-drill.mjs instead.
+ */
+async function opsRestore(request: Request, env: CloudflareEnv): Promise<Response> {
+  const key = (env as unknown as { OPS_KEY?: string }).OPS_KEY;
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (!key || key.length < 32) return new Response("Not found", { status: 404 });
+  if (request.method !== "POST") return json(405, { error: "POST only" });
+  const given = new TextEncoder().encode(request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "");
+  const want = new TextEncoder().encode(key);
+  let diff = given.length ^ want.length;
+  for (let i = 0; i < want.length; i++) diff |= want[i]! ^ (given[i] ?? 0);
+  if (diff) return json(401, { error: "Wrong key" });
+  const body = (await request.json().catch(() => null)) as { orgId?: string; at?: string; bookmark?: string; confirm?: string } | null;
+  if (!body?.orgId || body.confirm !== body.orgId) return json(400, { error: "Send orgId, and confirm with the same orgId." });
+  if (!body.bookmark && (!body.at || Number.isNaN(Date.parse(body.at)) || Date.now() - Date.parse(body.at) > 30 * 86400_000 || Date.parse(body.at) > Date.now()))
+    return json(400, { error: "Send `at` (a time in the last 30 days) or `bookmark`." });
+  const known = await env.DB.prepare("SELECT 1 AS x FROM orgs WHERE id = ?").bind(body.orgId).first().catch(() => null);
+  if (!known) return json(404, { error: "No such company." });
+  let result: { restoredTo: string; undo: string };
+  try {
+    result = await env.ORG.get(env.ORG.idFromName(body.orgId)).restoreTo({ at: body.at, bookmark: body.bookmark });
+  } catch (e) {
+    return json(500, { error: `Restore failed, nothing changed: ${(e as Error).message}` });
+  }
+  console.warn(`point-in-time restore: ${body.orgId} → ${result.restoredTo} (undo: ${result.undo})`);
+  return json(200, { ...result, note: "Restored. Keep the undo bookmark: send it back as `bookmark` to reverse this." });
+}
+

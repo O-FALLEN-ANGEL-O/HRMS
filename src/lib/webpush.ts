@@ -1,3 +1,4 @@
+import { callSignal } from "./deadline";
 /**
  * Web Push from a Worker, with nothing but Web Crypto: VAPID (RFC 8292) to
  * identify the sender and aes128gcm payload encryption (RFC 8291 / 8188).
@@ -82,7 +83,7 @@ export async function sendPush(target: PushTarget, message: unknown, keys: Vapid
       urgency: "normal",
     },
     body,
-    signal: AbortSignal.timeout(8000),
+    signal: callSignal(8000),
   });
   return res.status;
 }

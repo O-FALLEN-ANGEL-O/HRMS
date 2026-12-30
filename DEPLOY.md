@@ -80,9 +80,42 @@ Contact address used across the app, legal pages, `security.txt`, email reply-to
 
 1. **Roll back first, fix second.** In the Cloudflare dashboard open Workers → hr-plus → Deployments and pick "Rollback" on the last good version, or run `npx wrangler rollback`. It takes seconds and doesn't touch data.
 2. **Migrations only ever add.** Every migration adds tables or columns (CI and review check for `DROP` and table rebuilds), so the previous version still runs against the newer database after a rollback.
-3. **Data mistakes:** each company's Durable Object keeps 30 days of point-in-time recovery, and D1 has Time Travel (`npx wrangler d1 time-travel restore hrplus --timestamp=…`). Try a restore on a copy before you need one for real.
+3. **Data mistakes:** see "Restoring data" below. Practise on a copy first.
 4. **Know it broke:** `.github/workflows/smoke.yml` checks the live site after every deploy and every 6 hours. GitHub emails you when it fails. Run it yourself with `node scripts/smoke.mjs`.
 5. **Logs:** Workers observability is on, so request logs and `console.error` from actions are in Workers → hr-plus → Logs.
+
+## Restoring data
+
+**What's switched on (nothing to turn on, no extra cost):**
+- Each company's database (a Durable Object) keeps every change for **30 days**: any minute in that window can be read back or restored.
+- The shared control database (D1 `hrplus`: company list, billing, directory) has **Time Travel**: 7 days on the Workers Free plan, 30 days on Workers Paid.
+
+**Practise (do this once now, then every few months):**
+
+```sh
+npm i -g cf && cf login          # Cloudflare CLI 1.2+, for company snapshots
+npx wrangler login
+node scripts/restore-drill.mjs <company-id> 2026-12-30T10:15:00Z
+```
+
+It reads the live data only: a snapshot of that company at that minute goes into a new file under `drill/`, and the control database is copied to `hrplus-drill`, changed, and the copy restored to before the change. It times each step and writes `drill/REPORT.md`. Wrangler asks you to confirm before loading and restoring the copy. Afterwards: `npx wrangler d1 delete hrplus-drill`, and delete `drill/` (it holds real data; it's git-ignored).
+
+Company ids are in D1: `npx wrangler d1 execute hrplus --remote --command "SELECT id, name FROM orgs"`.
+
+**For real (this overwrites live data):**
+
+- **One company** (someone deleted a lot by mistake): first set a long random operator key once, `npx wrangler secret put OPS_KEY` (32+ characters; the route doesn't exist until it's set). Then
+
+  ```sh
+  curl -X POST https://hr.praxel.space/__ops/restore \
+    -H "Authorization: Bearer $OPS_KEY" -H "content-type: application/json" \
+    -d '{"orgId":"<id>","confirm":"<id>","at":"2026-12-30T10:14:00Z"}'
+  ```
+
+  The reply has an `undo` bookmark. Keep it: sending `{"orgId":"<id>","confirm":"<id>","bookmark":"<undo>"}` reverses the restore. Everything that company did after that minute is gone, so export it first if you can (`cf durable-objects export --worker hr-plus --class OrgDatabase --name <id>`). Delete `OPS_KEY` afterwards (`npx wrangler secret delete OPS_KEY`).
+- **The control database:** `npx wrangler d1 time-travel restore hrplus --timestamp=2026-12-30T10:14:00Z`. Note the "previous bookmark" it prints; restoring to it undoes this.
+
+Record each drill's date and times in docs/LAUNCH_CHECKLIST.md.
 
 ## Leaked or old keys
 

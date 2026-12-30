@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ForbiddenError } from "./auth";
 import { getT } from "./i18n/server";
 import type { T } from "./i18n/core";
+import { isTimeout } from "./deadline";
 
 /** Someone else saved the record first: their version number and the values they saved. */
 export type Conflict = { version: number; theirs: Record<string, string> };
@@ -19,6 +20,9 @@ export async function run<D>(fn: (t: T) => Promise<{ message?: string; data?: D 
     const r = (await fn(t)) ?? {};
     return { ok: true, ...r };
   } catch (err) {
+    // Out of time (the request's budget) or a slow outside service: say so plainly.
+    if (isTimeout(err))
+      return { ok: false, error: "This took too long, so we stopped it. It may not have finished: check, then try again in a minute." };
     if (err instanceof z.ZodError) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of err.issues) fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;

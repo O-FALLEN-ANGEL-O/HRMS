@@ -343,6 +343,21 @@ export class OrgDatabase extends DurableObject<CloudflareEnv> {
     return Number(this.sql.exec<{ n: number }>("SELECT count(*) AS n FROM employees WHERE status != 'exited'").one().n);
   }
 
+  /**
+   * Point-in-time recovery, for the operator only (worker.ts /__ops/restore).
+   * Puts this company's whole database back to how it was at `at` (or at an
+   * exact bookmark, which is how a restore is undone), then restarts the object.
+   * Returns the bookmark from just before, so the restore can be reversed.
+   */
+  async restoreTo(target: { at?: string; bookmark?: string }): Promise<{ restoredTo: string; undo: string }> {
+    const undo = await this.ctx.storage.getCurrentBookmark();
+    const restoredTo = target.bookmark ?? (await this.ctx.storage.getBookmarkForTime(new Date(target.at!)));
+    await this.ctx.storage.onNextSessionRestoreBookmark(restoredTo);
+    // Restart after replying, so the restore takes effect on the next request.
+    setTimeout(() => this.ctx.abort("point-in-time restore"), 50);
+    return { restoredTo, undo };
+  }
+
   /** Deletes all of this company's data. */
   destroy() {
     this.ctx.storage.transactionSync(() => {
