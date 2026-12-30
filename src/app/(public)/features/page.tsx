@@ -20,8 +20,9 @@ export default async function FeaturesPage() {
         <p className="text-ink-2 mx-auto mt-4 max-w-xl text-lg">{t("All of it is in every plan, including Free.")}</p>
       </section>
       <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURE_PAGES.map((f) => (
-          <li key={f.slug}>
+        {FEATURE_PAGES.map((f, i) => (
+          // The first row is on screen; the rest skip layout until scrolled near.
+          <li key={f.slug} className={i > 2 ? "cv-auto" : undefined} style={i > 2 ? ({ "--cv-h": "380px" } as React.CSSProperties) : undefined}>
             <Link
               href={`/features/${f.slug}`}
               className="border-line bg-surface hover:border-line-strong block h-full overflow-hidden rounded-[16px] border transition-colors"

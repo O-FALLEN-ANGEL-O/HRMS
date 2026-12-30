@@ -100,6 +100,9 @@ export function Directory({
             {visible.map((p) => (
               <motion.li
                 key={p.id}
+                // Long directories: cards off screen skip layout and paint until scrolled near.
+                className="cv-auto"
+                style={{ "--cv-h": "112px" } as React.CSSProperties}
                 layout
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}

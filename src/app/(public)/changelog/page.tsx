@@ -14,8 +14,8 @@ export default async function ChangelogPage() {
       <section className="mx-auto max-w-2xl pt-8">
         <h1 className="text-4xl">{t("What's new")}</h1>
         <ol className="border-line mt-10 space-y-10 border-s ps-6">
-          {CHANGELOG.map((c) => (
-            <li key={c.date} className="relative">
+          {CHANGELOG.map((c, i) => (
+            <li key={c.date} className={i > 1 ? "cv-auto relative" : "relative"} style={i > 1 ? ({ "--cv-h": "220px" } as React.CSSProperties) : undefined}>
               <span className="bg-ink absolute -start-[1.85rem] top-2 size-2.5 rounded-full" aria-hidden />
               <time dateTime={c.date} className="text-ink-3 text-sm">
                 {date(c.date)}
