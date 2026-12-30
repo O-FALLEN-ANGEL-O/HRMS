@@ -14,6 +14,7 @@ import compWasm from "./src/lib/comp/comp.wasm";
 
 export { OrgDatabase } from "./src/db/org-do";
 import { guard } from "./src/edge/guard";
+import { ensureTables, isOptedOut, tokenFor } from "./src/lib/unsubscribe";
 
 const SESSION_COOKIE = "hrp_session";
 
@@ -84,6 +85,7 @@ async function onboardingEmails(env: CloudflareEnv) {
   const e = env as unknown as { RESEND_API_KEY?: string; EMAIL_FROM?: string };
   if (!e.RESEND_API_KEY || !e.EMAIL_FROM) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS nudges (org_id TEXT NOT NULL, kind TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (org_id, kind))").run();
+  await ensureTables(env.DB);
   const since = new Date(Date.now() - 40 * 86_400_000).toISOString();
   const { results } = await env.DB.prepare(
     "SELECT o.id, o.name, o.created_at FROM orgs o LEFT JOIN billing b ON b.org_id = o.id WHERE o.is_demo = 0 AND o.created_at >= ? AND (b.status IS NULL OR b.status NOT IN ('active','past_due'))",
@@ -131,6 +133,9 @@ async function onboardingEmails(env: CloudflareEnv) {
       .run();
     if (!fresh.meta.changes) continue;
     for (const a of facts.admins) {
+      // Tips are optional: anyone who unsubscribed never gets another, and every one carries a one-click way out.
+      if (await isOptedOut(env.DB, a.email)) continue;
+      const stop = `${app}/api/unsubscribe?t=${await tokenFor(env.DB, a.email)}`;
       await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${e.RESEND_API_KEY}`, "content-type": "application/json" },
@@ -139,7 +144,8 @@ async function onboardingEmails(env: CloudflareEnv) {
           reply_to: "contact@praxel.space",
           to: [a.email],
           subject: pick.subject,
-          text: `Hi ${a.name.split(" ")[0]},\n\n${pick.text}\n\n${pick.label}: ${app}${pick.path}\n\nReply to this email if anything is unclear; a person reads it.\n\nPrajwal, HR+\n\nYou get this because you're an admin of ${org.name} on HR+. Turn off emails in My profile.`,
+          headers: { "List-Unsubscribe": `<${stop}>, <mailto:contact@praxel.space?subject=unsubscribe>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+          text: `Hi ${a.name.split(" ")[0]},\n\n${pick.text}\n\n${pick.label}: ${app}${pick.path}\n\nReply to this email if anything is unclear; a person reads it.\n\nPrajwal, HR+\n\nYou get this because you're an admin of ${org.name} on HR+. Stop these tips: ${stop}\nPrajwal DL, Mangaluru, Karnataka, India`,
         }),
       }).catch(() => null);
     }
