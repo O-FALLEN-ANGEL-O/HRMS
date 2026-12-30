@@ -391,3 +391,12 @@ Every failure someone can hit gets a designed page, not a browser or host defaul
 | Point-in-time recovery | ⏳ | Built and documented (DEPLOY.md → Restoring data). Needs one real drill run with Cloudflare access. |
 | Request time budget | ✅ | 10 s per request (30 s exports/payroll/imports, 40 s assistant), checked before every database query and passed to every outside call; cancelled when the person leaves (`src/lib/deadline.ts`, 7 tests, `scripts/checks/deadline.cjs`). |
 
+
+## Speed and layout group
+
+| Item | Status | Note |
+| --- | --- | --- |
+| 400% zoom (320 px) | ✅ | 21 pages incl. sign-in, time off, expenses, people, billing: nothing cut off, no sideways scroll (`scripts/checks/zoom.cjs`). |
+| Container queries | ✅ | Stat and KPI cards size by their own width; checked at 160/250/400/800 px (`scripts/checks/cards.cjs`). |
+| content-visibility | ✅ | Long sections below the first screen; `/` style+layout 260 → 195 ms at CPU ×4. Anchors, find-in-page, focus and scrollbar checked (`scripts/checks/content-visibility.cjs`). |
+| Idle-time jobs | ✅ | Service worker and console notice wait for idle; no JavaScript task over 50 ms while scrolling the 5 busiest pages. An occasional 51–77 ms browser layout task on /people remains (`scripts/checks/long-tasks.cjs`). |
