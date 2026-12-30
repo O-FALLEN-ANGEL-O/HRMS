@@ -19,6 +19,7 @@ import {
 import { FormDialog } from "@/components/form-dialog";
 import { Button, Dialog, DialogContent, DialogTrigger, Field, SubmitButton } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { deletedToast } from "@/lib/undo-toast";
 
 type Kind = { value: string; label: string };
 
@@ -223,10 +224,8 @@ export function TemplateEditor({ kinds, template }: { kinds: Kind[]; template?: 
           aria-label={t("Delete")}
           disabled={pending}
           onClick={() =>
-            confirm(t("Delete this template?")) &&
             start(async () => {
-              const r = await deleteTemplate(template.id);
-              r.ok ? toast.success(r.message) : toast.error(r.error);
+              deletedToast(await deleteTemplate(template.id), t);
             })
           }
         >

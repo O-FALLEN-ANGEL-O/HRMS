@@ -19,6 +19,7 @@ import {
 import { FormDialog } from "@/components/form-dialog";
 import { ConflictNote, type Conflict } from "@/components/conflict-note";
 import { restoreForm } from "@/lib/form-restore";
+import { deletedToast } from "@/lib/undo-toast";
 import { Button, Field, SubmitButton } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
 import { weekendLabel } from "@/lib/countries";
@@ -292,20 +293,20 @@ export function DeleteOffice({ id }: { id: string }) {
   return <DeleteButton id={id} action={deleteOffice} confirm="Remove this office?" />;
 }
 
-export function DeleteButton({ id, action, confirm: question }: { id: string; action: (id: string) => Promise<Result>; confirm: string }) {
+/** Deletes straight away, then offers Undo in the toast (no "Are you sure?" box). `confirm` names the thing for screen readers. */
+export function DeleteButton({ id, action, confirm: question }: { id: string; action: (id: string) => Promise<Result & { data?: unknown }>; confirm: string }) {
   const t = useT();
   const [pending, start] = useTransition();
   return (
     <Button
       variant="ghost"
       size="sm"
-      aria-label={t("Delete")}
+      aria-label={t(question).replace(/\?$/, "")}
       disabled={pending}
       onClick={() =>
-        confirm(t(question)) &&
         start(async () => {
           const r = await action(id);
-          if (r) r.ok ? toast.success(t(r.message ?? "Done.")) : toast.error(t(r.error));
+          if (r) deletedToast(r, t);
         })
       }
     >

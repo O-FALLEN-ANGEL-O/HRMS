@@ -14,6 +14,7 @@ import { formObject, run, UserError } from "@/lib/action";
 import { conflict, versionField } from "@/lib/versioned";
 import { audit, notify } from "@/lib/queries";
 import { getFmt, getOrg, todayFor } from "@/lib/org";
+import { stash } from "@/lib/trash";
 import { country as countryInfo } from "@/lib/countries";
 import { sha256Hex } from "@/lib/password";
 import { newId } from "@/lib/utils";
@@ -212,9 +213,10 @@ export async function deleteTemplate(id: string) {
     const user = await requireUser();
     assert(isPeopleTeam(user), t("Only the People team manages templates."));
     const db = await getDb();
+    const undo = await stash(db, user.id, [{ table: "document_templates", rows: await db.select().from(documentTemplates).where(eq(documentTemplates.id, id)) }]);
     await db.delete(documentTemplates).where(eq(documentTemplates.id, id));
     refresh();
-    return { message: t("Template deleted.") };
+    return { message: t("Template deleted."), data: { undo } };
   });
 }
 
