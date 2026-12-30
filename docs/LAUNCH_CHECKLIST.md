@@ -361,7 +361,7 @@ Every failure someone can hit gets a designed page, not a browser or host defaul
 | Multiple devices                  | ✅  | Every page × 4 roles × phone and desktop sweep: no errors, no sideways scroll.                                                                                               |
 | Logs, error tracking, alerting    | ✅  | Workers observability logs every request and `console.error`. Smoke failures alert by email.                                                                                 |
 | Spend caps                        | ✅  | Workers Free plan has hard limits (no surprise bills). Workers AI stays in the free daily allocation, and the assistant is rate limited to 20 requests a minute per address. |
-| Backups and a tested restore      | ⏳  | 30-day point-in-time recovery (Durable Objects) and D1 Time Travel. Prajwal: run one restore on a copy.                                                                      |
+| Backups and a tested restore      | ⏳  | 30 days per company (Durable Objects) and D1 Time Travel (7 days Free, 30 Paid), always on. `scripts/restore-drill.mjs` restores a chosen minute into a new copy and times it; `/__ops/restore` (off until OPS_KEY is set) for real incidents. Prajwal: run the drill once and note the times here. |
 | Rollback plan                     | ✅  | `DEPLOY.md` → "When a deploy goes wrong": roll back in the dashboard or with `wrangler rollback`. Migrations only add.                                                       |
 | Secrets out of the repo, rotation | ✅  | `wrangler secret put` only. Rotation steps in `DEPLOY.md`.                                                                                                                   |
 | Staging                           | ⏳  | PR previews on Workers Builds fail at the moment, so local `wrangler dev` builds are the staging step.                                                                       |
@@ -383,3 +383,11 @@ Every failure someone can hit gets a designed page, not a browser or host defaul
 | Contact and support  | ✅  | `/support` form (honeypot, rate limit, Turnstile) emails contact@praxel.space with reply-to set to the sender. Falls back to a plain email address if sending isn't set up.                                                                                                           |
 | Onboarding emails    | ✅  | Nightly, once each: day 1 invite your team (if under 3 people), day 7 try payroll (if none run), a week before the trial ends (if over 10 people). Only to admins with email on.                                                                                                      |
 | No "(s)" plurals     | ✅  | Visible leave, approval and timesheet strings use proper singular and plural.                                                                                                                                                                                                         |
+
+## Reliability group
+
+| Item | Status | Note |
+| --- | --- | --- |
+| Point-in-time recovery | ⏳ | Built and documented (DEPLOY.md → Restoring data). Needs one real drill run with Cloudflare access. |
+| Request time budget | ✅ | 10 s per request (30 s exports/payroll/imports, 40 s assistant), checked before every database query and passed to every outside call; cancelled when the person leaves (`src/lib/deadline.ts`, 7 tests, `scripts/checks/deadline.cjs`). |
+
