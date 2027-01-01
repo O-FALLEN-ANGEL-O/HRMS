@@ -19,7 +19,15 @@ type Latest = { id: string; title: string; vars: string | null; href: string | n
  * company's database object says which tables changed; we then re-fetch the
  * current page (server components only, client state is kept). New
  * notifications pop up as a toast. Reconnects with backoff.
+ *
+ * Each connect and each refresh is a Worker request, so on the free plan this
+ * stays frugal: refreshes are at least 5 s apart, hidden tabs don't reconnect
+ * until they're shown again, and after several failed connects in a row (for
+ * example a session ended by the nightly demo reset) it stops until the tab
+ * is shown again or the network comes back.
  */
+const MIN_REFRESH_GAP = 5000;
+const MAX_FAILED_CONNECTS = 5;
 export function LiveSync({ latest, children }: { latest: Latest; children: React.ReactNode }) {
   const router = useRouter();
   const t = useT();
@@ -43,6 +51,8 @@ export function LiveSync({ latest, children }: { latest: Latest; children: React
   useEffect(() => {
     let ws: WebSocket | null = null;
     let retry = 0;
+    let failed = 0;
+    let opened = false;
     let closed = false;
     let ping: ReturnType<typeof setInterval> | null = null;
     let reconnect: ReturnType<typeof setTimeout> | null = null;
@@ -52,7 +62,7 @@ export function LiveSync({ latest, children }: { latest: Latest; children: React
         stale.current = true;
         return;
       }
-      const wait = Math.max(0, 1200 - (Date.now() - lastRefresh.current));
+      const wait = Math.max(0, MIN_REFRESH_GAP - (Date.now() - lastRefresh.current));
       if (pending.current) return;
       pending.current = setTimeout(() => {
         pending.current = null;
@@ -62,11 +72,15 @@ export function LiveSync({ latest, children }: { latest: Latest; children: React
     };
 
     const connect = () => {
+      reconnect = null;
       if (closed) return;
+      opened = false;
       setLive((l) => ({ ...l, status: "connecting" }));
       ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/live`);
       ws.onopen = () => {
         retry = 0;
+        failed = 0;
+        opened = true;
         setLive((l) => ({ ...l, status: "live" }));
         ping = setInterval(() => ws?.readyState === 1 && ws.send("ping"), 30_000);
         // Catch up on anything missed while disconnected.
@@ -89,6 +103,10 @@ export function LiveSync({ latest, children }: { latest: Latest; children: React
         setLive((l) => ({ ...l, status: "offline" }));
         stale.current = true;
         if (closed) return;
+        if (!opened) failed++;
+        // Hidden tab, or the server keeps refusing (e.g. signed out): wait for the
+        // tab to be shown again or the network to come back instead of retrying.
+        if (document.hidden || failed >= MAX_FAILED_CONNECTS) return;
         const delay = Math.min(30_000, 1000 * 2 ** retry++) + Math.random() * 500;
         reconnect = setTimeout(connect, delay);
       };
@@ -99,12 +117,17 @@ export function LiveSync({ latest, children }: { latest: Latest; children: React
         stale.current = false;
         refresh();
       }
-      if (!document.hidden && ws?.readyState === WebSocket.CLOSED && !reconnect) connect();
+      if (!document.hidden && ws?.readyState === WebSocket.CLOSED && !reconnect) {
+        failed = 0;
+        retry = 0;
+        connect();
+      }
     };
     const onOnline = () => {
       if (ws?.readyState !== WebSocket.OPEN) {
         if (reconnect) clearTimeout(reconnect);
         retry = 0;
+        failed = 0;
         connect();
       }
     };
